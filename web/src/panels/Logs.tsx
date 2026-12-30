@@ -16,32 +16,36 @@ function room(every: number) {
   return next ? `${all} ${t.log.replaces(sectors ? lasts(sectors, every) : '', t.log.day(next.start))}` : all;
 }
 
-function Running() {
-  const { every, rows, room: left, marks } = dev.value.log;
-  return <>
+function Form() {
+  const choice = useSignal('10'), own = useSignal('120'), output = useSignal(true), { end } = dev.value.log;
+  const every = choice.value == 'own' ? num(own.value) : +choice.value, good = Number.isInteger(every) && every >= 1 && every <= 3600;
+  return <div id="lognew" popover="auto">
+    <div class="row"><label for="logevery">{t.log.every}</label>
+      <select id="logevery" class="sp" value={choice.value} onChange={e => { choice.value = e.currentTarget.value; }}>
+        {INTERVALS.map(s => <option key={s} value={s}>{t.log.each(s)}</option>)}<option value="own">{t.log.own}</option>
+      </select>
+      {choice.value == 'own' && <label><input id="logown" inputMode="numeric" aria-label={t.log.seconds} value={own.value} onInput={e => { own.value = e.currentTarget.value; }} /> s</label>}
+    </div>
+    <label><input type="checkbox" id="logoff" checked={output.value} onChange={e => { output.value = e.currentTarget.checked; }} /> {t.log.output}</label>
+    <p id="logsay" class="dim">{t.log.ended[end]} {good ? room(every) : t.log.wrong}</p>
+    <Act id="logstart" class="pri" disabled={!good} act={() => startLog(every, output.value)}>{t.log.go}</Act>
+  </div>;
+}
+
+/** The button that opens the form for a new log. Gone while one is running. */
+export function StartLog() {
+  const { on } = dev.value.log;
+  useEffect(() => { loadLogs().catch(() => {}); }, [on]);
+  return on ? null : <><button type="button" id="logopen" popovertarget="lognew">{t.log.start}</button><Form /></>;
+}
+
+/** The running log, or why the last one ended by itself: nobody may have been looking. */
+export function LogStatus() {
+  const { on, end, every, rows, room: left, marks } = dev.value.log;
+  if (!on) return end > 2 ? <p id="logend" class="dim">{t.log.ended[end]}</p> : null;
+  return <div id="logs" class="row">
     <p id="logsay" role="status"><b>{t.log.running(t.log.each(every))}</b> <span>{hms(rows * every)}</span> <span class="dim">{t.log.left(t.log.long((left * every) / 60))}</span></p>
     <Act id="logmark" act={markLog}>{t.log.mark(marks + 1)}</Act>
     <Act id="logstop" act={stopLog}>{t.log.stop}</Act>
-  </>;
-}
-
-function Idle() {
-  const choice = useSignal('10'), own = useSignal('120'), output = useSignal(true), { end } = dev.value.log;
-  const every = choice.value == 'own' ? num(own.value) : +choice.value, good = Number.isInteger(every) && every >= 1 && every <= 3600;
-  return <>
-    <label>{t.log.every} <select id="logevery" value={choice.value} onChange={e => { choice.value = e.currentTarget.value; }}>
-      {INTERVALS.map(s => <option key={s} value={s}>{t.log.each(s)}</option>)}<option value="own">{t.log.own}</option>
-    </select></label>
-    {choice.value == 'own' && <label><input id="logown" inputMode="numeric" aria-label={t.log.seconds} value={own.value} onInput={e => { own.value = e.currentTarget.value; }} /> s</label>}
-    <label><input type="checkbox" id="logoff" checked={output.value} onChange={e => { output.value = e.currentTarget.checked; }} /> {t.log.output}</label>
-    <Act id="logstart" class="pri" disabled={!good} act={() => startLog(every, output.value)}>{t.log.start}</Act>
-    <p id="logsay" class="dim">{t.log.ended[end]} {good ? room(every) : t.log.wrong}</p>
-  </>;
-}
-
-/** Starts and stops logging on the board. */
-export function Logs() {
-  const { on } = dev.value.log;
-  useEffect(() => { loadLogs().catch(() => {}); }, [on]);
-  return <div id="logs" class="row">{on ? <Running /> : <Idle />}</div>;
+  </div>;
 }

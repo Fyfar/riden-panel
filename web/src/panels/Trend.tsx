@@ -5,7 +5,7 @@ import { BAD, columns, csv, figures, inside, labels, marks, places, stamp, type 
 import { follow, loading, logs, open, opened } from '../state/logs';
 import { dev, hist } from '../state/supply';
 import { t } from '../text/en';
-import { Logs } from './Logs';
+import { LogStatus, StartLog } from './Logs';
 import { Cursors } from '../ui/Cursors';
 import { Plot } from '../ui/Plot';
 import { useSize } from '../ui/useSize';
@@ -136,13 +136,14 @@ export function Trend() {
   return <section id="trend" class="scr">
     <div class="row"><h2 title={t.trend.hint}>{t.trend.title}</h2>
       <Source choose={id => { hover.value = null; open(id); }} />
+      <StartLog />
       <div class="seg sp" id="win" hidden={!!log}>{[60, 300, 1800].map(s => <button key={s} data-s={s} aria-pressed={!view.value && win.value == s}
         onClick={() => { win.value = s; if (view.value) look([to - s * 1000, to]); }}>{t.trend.minutes(s / 60)}</button>)}</div>
       <button id="pause" class={log && 'sp'} disabled={!!log && !view.value} onClick={() => look(view.value ? null : [from, to])}>{log ? t.trend.all : view.value ? t.trend.resume : t.trend.pause}</button>
       <button id="cur" title={t.trend.cursorsHint} aria-pressed={!!cursors.value} disabled={!still} onClick={() => toggle(from, to)}>{t.trend.cursors}</button>
       <button id="csv" title={t.trend.saveHint} disabled={!rows.length} onClick={() => save(rows, every, all)}>{t.trend.save}</button>
     </div>
-    <Logs />
+    <LogStatus />
     {note() && <p id="lognote" class="dim">{note()}</p>}
     <div id="strips" ref={strips} {...touch}>
       <span id="at">{time != null && when(time)}</span>
