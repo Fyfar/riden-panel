@@ -19,6 +19,7 @@ table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:6px 16
 <body>
 <h1>Install Riden Panel</h1>
 <p class="dim"><span id="version"></span>For an ESP8266 board with 4 MB of flash, such as a NodeMCU, and a Riden RK6006.</p>
+<p>This firmware is for the ESP8266 board that you install inside the supply. <b>The supply keeps its own firmware, unchanged.</b></p>
 <h2>1. Put the firmware on the board</h2>
 <p class="warn"><b>Disconnect the board from the supply first.</b> Never connect USB and the supply's 5V at the same time.</p>
 <p>Connect the board to this computer over USB, press the button and choose the board's serial port.</p>
@@ -29,7 +30,7 @@ table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:6px 16
 </esp-web-install-button>
 <p class="dim" style="margin-top:14px">No port in the list? Try another USB cable, because some only charge. The board may also need a driver for its USB chip, CP2102 or CH340.</p>
 <h2>2. Wire it to the supply</h2>
-<p>Unplug USB, switch the supply off, and connect the board to the supply's Bluetooth connector.</p>
+<p>Unplug USB. Disconnect the supply from its input power and from everything on its output, then open it. Wire the board to the Bluetooth connector inside, and make sure it can't touch metal or other electronics.</p>
 <table><tr><th>Supply</th><th>ESP8266</th></tr><tr><td>Rx</td><td>D4</td></tr><tr><td>Tx</td><td>D7</td></tr><tr><td>GND</td><td>GND</td></tr><tr><td>5V</td><td>5V</td></tr></table>
 <p style="margin-top:14px">Then set <b>Interface</b> to <b>Bluetooth</b> on the supply.</p>
 <h2>3. Connect it to your Wi-Fi</h2>
