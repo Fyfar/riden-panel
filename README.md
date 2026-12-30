@@ -1,72 +1,101 @@
-# RK6006 web panel
+# Riden Panel
 
-Control a Riden RK6006 bench supply from a browser, through an ESP8266 on its Bluetooth connector.
-Work in progress, not released yet.
+**Control your Riden RK6006 bench power supply from a browser.** A small ESP8266 board connects to the supply's
+Bluetooth connector and serves the panel over your Wi-Fi. Open it on a computer, tablet or phone. You don't need an
+app, a cloud account or an internet connection.
 
-## Output rules
+[![Checks](https://img.shields.io/github/actions/workflow/status/Fyfar/riden-panel/checks.yml?branch=main&label=checks)](https://github.com/Fyfar/riden-panel/actions/workflows/checks.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](./LICENSE)
+![Tested on: RK6006](https://img.shields.io/badge/tested%20on-RK6006-f59e0b)
+![Stack: ESP8266 · C++ · Preact · TypeScript](https://img.shields.io/badge/stack-ESP8266%20·%20C%2B%2B%20·%20Preact%20·%20TypeScript-3b82f6)
 
-- The output goes on only when you press the output button (or its key on the supply). Nothing else switches it on.
-- Running a sequence with the output off only approves it. It starts when you press the output button.
-- Anything unusual switches the output off: the board restarting while it is on, a lost link to the supply,
-  a setting the supply does not take, a firmware update.
-- A command line with a mistake or an impossible value is refused as a whole: you get the error, nothing changes.
-- The board can't act while it, or its link, is down. Set the supply's own over-voltage and over-current cutoffs.
+![Riden Panel in a browser: output button, voltage and current settings, presets and an operating point map on the left, large live readings and a trend chart on the right](./images/panel.png)
 
-The panel is meant for a home network you trust. Do not expose it to the internet.
+> [!NOTE]
+> This is an early version. For now you build it yourself and put your Wi-Fi password in a file. Setup from a phone
+> and ready-made downloads are planned.
 
-## Scripts and lab software
+## What it does
 
-SCPI over TCP, port 5025. Allow it in Settings first. Commands and examples: [docs/scpi.md](docs/scpi.md).
+- Shows voltage, current and power in large digits, with charge, energy and a chart of the last 30 minutes.
+- Sets voltage, current limit and both cutoffs. Type a value, step a digit, or drag the point on the map.
+- Loads and saves the supply's own memories, M1 to M9.
+- Switches the output off by itself after a set time or charge, or when the current drops.
+- Runs sequences of up to 10 voltage and current steps. These and auto-off run on the board, so you can close the page.
+- Takes [SCPI commands](docs/scpi.md) over the network, for Python scripts and lab software.
+- Has three themes. The one in the screenshot copies the supply's screen.
 
-## The supply's keypad
+## What you need
 
-The RK6006 locks its keypad while anything talks to it. "Unlock keypad" makes the board go silent; the keypad works after
-about 5 seconds. Until you lock it again there are no readings, and the board can't switch anything off, so it is refused
-while a sequence is running or approved, or auto-off guards a live output. "Switch output off" still works: it takes over first.
+- A **Riden RK6006**. It is the only model I have, so it is the only one supported today. I'd like to support the rest
+  of the RK and RD family. If you own one and can help test, [open an issue](https://github.com/Fyfar/riden-panel/issues).
+- An **ESP8266 board with 4 MB of flash**, such as a NodeMCU. The supply powers it.
+- Four wires.
 
-## Wiring (NodeMCU, 4 MB)
+## Get started
 
-| Supply connector | ESP8266 |
+**1. Put the firmware on the board.** Install [PlatformIO](https://platformio.org/install/cli) and
+[Node.js](https://nodejs.org) 22 or newer, then connect the board over USB:
+
+```sh
+git clone https://github.com/Fyfar/riden-panel.git && cd riden-panel
+cp firmware/include/secrets.example.h firmware/include/secrets.h
+```
+
+Fill in your Wi-Fi name, its password and an update password in `secrets.h`, then run:
+
+```sh
+pio run -t upload
+```
+
+**2. Unplug USB and wire the board to the supply's Bluetooth connector.**
+
+| Supply | ESP8266 |
 |---|---|
 | Rx | D4 |
 | Tx | D7 |
 | GND | GND |
 | 5V | 5V |
 
-Never connect USB and the supply's 5V at the same time. On the supply, set Interface to Bluetooth.
+> [!WARNING]
+> Never connect USB and the supply's 5V at the same time.
 
-## Build
+**3. On the supply, set Interface to Bluetooth.**
 
-1. Copy `firmware/include/secrets.example.h` to `secrets.h` and fill it in.
-2. `pio run -t upload` over USB. Later over Wi-Fi: `pio run -e ota -t upload`, with this in `ota.ini`:
+**4. Open [http://riden.local](http://riden.local).** If your device can't find that name, use the board's IP address
+from your router.
 
-   ```ini
-   [env:ota]
-   upload_flags = --auth=your OTA_PASS
-   ```
-3. Open http://rk6006.local/
+## Safety
 
-## Checks
+The output goes on when you ask for it: with the button on the page, on the supply itself, or with an explicit command
+from your script. A sequence waits for that button too. If the board restarts, loses contact with the supply, or the
+supply doesn't take a setting, the panel switches the output off and tells you why.
 
-- `pio test -e native`: output rules, without hardware
-- `npm test` in `web/`: types and logic of the page
-- `python3 web/test/run.py`: the whole page in headless Chrome, against a simulated supply
-- `python3 tools/check_board.py <ip>`: a real board; never switches the output on
-- `python3 tools/check_port.py <ip>`: a real board; never switches the output on
-- `python3 tools/check_output.py <ip> --nothing-connected`: the output rules on a real board; **switches the output on**
-- `python3 tools/check_load.py <ip>`: a real board under load, with its free memory
+It can't do that while the board itself is down, so always set the supply's own voltage and current cutoffs.
 
-## Working on the page
+There is no password. Use the panel on a home network you trust, and don't open it to the internet.
 
-`web/` is Preact and TypeScript, built by Vite into one file that goes into the firmware. `pio run` builds it when needed (Node.js 22 or newer).
+## Good to know
 
-- `npm ci`, then `npm run dev` in `web/`: the page with a simulated supply, no hardware needed
-- `BOARD=rk6006.local npm run dev`: the same with a real board
-- `npm run demo`: one file with the simulated supply, `web/dist-demo/index.html`
+- The supply locks its own keypad while the panel talks to it. **Unlock keypad** pauses the panel, and the buttons work
+  again after about 5 seconds.
+- The panel shows about two readings a second, because the supply's connection is slow.
+- SCPI over the network is off until you allow it in Settings.
 
-| `web/src/` | |
-|---|---|
-| `state/supply.ts` | everything the board tells us, and sending commands |
-| `state/draft.ts` | changed settings: when they apply at once and when they wait |
-| `panels/`, `styles/` | the parts of the page |
-| `text/en.ts` | every text |
+## Try it without hardware
+
+The page can run with a simulated supply:
+
+```sh
+cd web && npm ci && npm run dev
+```
+
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the code and the tests.
+
+> Independent project, not affiliated with or endorsed by Riden. Product names are used only to identify the hardware.
+
+## License
+
+[MIT](./LICENSE). The Barlow font in `web/fonts` has its own [license](web/fonts/OFL.txt).

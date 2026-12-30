@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 
-// npm run dev: the page with a simulated supply. BOARD=rk6006.local npm run dev: with a real one.
+// npm run dev: the page with a simulated supply. BOARD=riden.local npm run dev: with a real one.
 // npm run build: the page for the board, one file. npm run demo: one file with the simulated supply.
 const board = process.env.BOARD;
 

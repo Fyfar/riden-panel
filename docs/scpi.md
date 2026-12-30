@@ -1,10 +1,10 @@
 # SCPI
 
 Allow it first: Settings, "Allow SCPI control over the network". The choice is kept. Then connect to TCP port 5025 on
-`rk6006.local` or the board's address (VISA: `TCPIP::rk6006.local::5025::SOCKET`). Lines end with `\n`. Two clients at a time.
+`riden.local` or the board's address (VISA: `TCPIP::riden.local::5025::SOCKET`). Lines end with `\n`. Two clients at a time.
 
 ```
-$ nc rk6006.local 5025
+$ nc riden.local 5025
 *IDN?
 Riden,RK6006,1234,0.1.0
 APPL 5,0.5;OUTP ON

@@ -1,4 +1,4 @@
-// RK6006 web panel. See control.h for the rules about the output.
+// Riden Panel. See control.h for the rules about the output.
 #ifdef ARDUINO
 #include <ArduinoOTA.h>
 #include <ESP8266WiFi.h>
@@ -21,7 +21,7 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.setSleepMode(WIFI_NONE_SLEEP);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
-  ArduinoOTA.setHostname("rk6006");  // also registers rk6006.local
+  ArduinoOTA.setHostname("riden");  // also registers riden.local
   ArduinoOTA.setPassword(OTA_PASS);
   ArduinoOTA.onStart([] { control.off(UPDATING); });
   ArduinoOTA.begin();

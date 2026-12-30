@@ -1,4 +1,4 @@
-"""Steps the voltage and prints a table: python3 examples/sweep.py rk6006.local
+"""Steps the voltage and prints a table: python3 examples/sweep.py riden.local
 SWITCHES THE OUTPUT ON, 1 to 5 V with a 0.1 A limit. Needs nothing but Python. Allow SCPI in the panel's Settings first."""
 import socket, sys, time
 

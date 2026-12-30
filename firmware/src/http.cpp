@@ -57,8 +57,8 @@ static bool ownHost(AsyncWebServerRequest *r) {
   int colon = h.indexOf(':');
   if (colon >= 0) h = h.substring(0, colon);
   h.toLowerCase();
-  if (h == "rk6006.local" || h == "rk6006" || h == WiFi.localIP().toString()) return true;
-  r->send(403, "text/plain", "open the panel by its address or rk6006.local");
+  if (h == "riden.local" || h == "riden" || h == WiFi.localIP().toString()) return true;
+  r->send(403, "text/plain", "open the panel by its address or riden.local");
   return false;
 }
 

@@ -1,10 +1,37 @@
+# Build output
 .pio/
-firmware/include/secrets.h
 firmware/include/page.h
-ota.ini
-__pycache__/
-.DS_Store
-design/
 web/node_modules/
 web/dist/
 web/dist-demo/
+__pycache__/
+
+# Your Wi-Fi and update passwords
+firmware/include/secrets.h
+ota.ini
+.env*
+
+# AI assistant, agent and planning files: kept local, not published
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+.claude/
+.agents/
+.codex/
+.cursor/
+.gemini/
+.remember/
+.superpowers/
+.mcp.json
+.cursorrules
+.github/copilot-instructions.md
+openspec/
+docs/superpowers/
+skills-lock.json
+design/
+
+# Editors and OS files
+.vscode/
+.idea/
+.DS_Store
