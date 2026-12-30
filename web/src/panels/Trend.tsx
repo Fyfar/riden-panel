@@ -1,65 +1,74 @@
 import { useSignal } from '@preact/signals';
-import { nice } from '../format';
-import { hist, type Point } from '../state/supply';
+import { useMemo, useRef } from 'preact/hooks';
+import { clock, hms } from '../format';
+import { columns, csv, figures, labels, marks, stamp, type Kind, type Mark, type Row } from '../rows';
+import { hist } from '../state/supply';
 import { t } from '../text/en';
+import { Plot } from '../ui/Plot';
 import { useSize } from '../ui/useSize';
+import { useTouchZoom } from '../ui/touchZoom';
 import '../styles/trend.css';
 
 // One strip per quantity, never two scales on one plot.
-const STRIPS = [{ unit: 'V', colour: '--v', digits: 2 }, { unit: 'A', colour: '--a', digits: 3 }, { unit: 'W', colour: '--w', digits: 2 }];
+const STRIPS = [{ unit: 'V', colour: '--v', digits: 2, of: 'v' }, { unit: 'A', colour: '--a', digits: 3, of: 'i' }, { unit: 'W', colour: '--w', digits: 2, of: 'p' }] as const;
+const SHORTEST = 5000;
+
+function save(rows: Row[], from: number, to: number) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv(rows, from, to)], { type: 'text/csv' }));
+  a.download = `riden ${stamp(to).replaceAll(':', '-')}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+const Marks = ({ all, from, to }: { all: Mark[]; from: number; to: number }) => {
+  const { ref, size } = useSize<HTMLDivElement>(), { W } = size.value;
+  const shown = labels(all.filter(m => m.t >= from && m.t <= to), at => ((at - from) / (to - from)) * W, kind => t.trend.marks[kind], text => text.length * 8 + 8, W);
+  const say = (kind: Kind) => (kind == 'power' ? t.trend.guess : t.trend.marks[kind]);
+  return <div id="marks" ref={ref}>{shown.map(l => <span key={l.all[0].t + l.all[0].kind} style={{ left: `${l.x}px` }}
+    title={l.all.map(m => `${clock(m.t)} ${say(m.kind)}`).join('\n')}>{l.text}</span>)}</div>;
+};
 
 export function Trend() {
-  const { ref, size } = useSize<SVGSVGElement>(), win = useSignal(300), frozen = useSignal(0), hover = useSignal<number | null>(null), copy = useSignal(t.trend.copy);
-  const { W, H } = size.value, all = hist.value, end = frozen.value || Date.now(), span = win.value * 1000, from = end - span;
-  const pts = all.filter(p => p[0] >= from && p[0] <= end), X = (time: number) => ((time - from) / span) * W;
-  const target = from + (hover.value ?? 0) * span;
-  const at = hover.value == null || !pts.length ? null : pts.reduce((a, b) => (Math.abs(b[0] - target) < Math.abs(a[0] - target) ? b : a));
+  const win = useSignal(300), view = useSignal<[number, number] | null>(null), hover = useSignal<number | null>(null), strips = useRef<HTMLDivElement>(null);
+  const rows = hist.value, end = rows.at(-1)?.t ?? Date.now(), [from, to] = view.value ?? [end - win.value * 1000, end];
+  const data = useMemo(() => columns(rows), [rows]), all = useMemo(() => marks(rows), [rows]), f = figures(rows, from, to);
+  const at = hover.value, time = at == null ? undefined : data[0][at];
 
-  function line(j: number, Y: (y: number) => number) {
-    const every = Math.max(1, Math.floor(pts.length / W));
-    let d = '', before = 0;
-    for (let m = 0; m < pts.length; m += every) { // a gap in the readings is a gap in the line
-      d += `${pts[m][0] - before < every * 1000 + 3000 ? 'L' : 'M'}${X(pts[m][0]).toFixed(1)} ${Y(pts[m][j + 1]).toFixed(1)}`;
-      before = pts[m][0];
-    }
-    return d;
+  function show(a: number, b: number) { // only where there are readings
+    const first = rows[0]?.t ?? a, span = Math.min(Math.max(b - a, SHORTEST), Math.max(end - first, SHORTEST));
+    const start = Math.max(first, Math.min(a, end - span));
+    view.value = [start, start + span];
   }
-  async function csv() {
-    const row = (p: Point) => [new Date(p[0]).toISOString(), p[1].toFixed(2), p[2].toFixed(3), p[3].toFixed(2)].join();
-    try {
-      await navigator.clipboard.writeText(['time,volts,amps,watts', ...hist.value.map(row)].join('\n'));
-      copy.value = t.trend.copied;
-    } catch {
-      copy.value = t.trend.blocked;
-    }
-    setTimeout(() => { copy.value = t.trend.copy; }, 1500);
-  }
-  function strip({ unit, colour, digits }: (typeof STRIPS)[number], j: number) {
-    const ys = pts.map(p => p[j + 1]), lo = Math.min(...ys), hi = Math.max(0, ...ys), name = t.trend.names[j];
-    const top = nice(Math.max(hi * 1.3, 0.1)), Y = (y: number) => H - ((H - 6) * y) / top;
-    return <div key={j} class="strip">
-      <div><span>{name}</span>
-        <b id={`c${j}`} style={{ color: `var(${colour})` }}>{pts.length > 0 && `${(at ? at[j + 1] : ys.reduce((a, b) => a + b, 0) / ys.length).toFixed(digits)} ${unit}`}</b>
-        <span class="dim" id={`m${j}`}>{at ? t.trend.ago((end - at[0]) / 1000) : pts.length > 0 && t.trend.average(lo.toFixed(digits - 1), hi.toFixed(digits - 1))}</span>
-      </div>
-      <div class="plot"><svg id={`g${j}`} ref={j ? undefined : ref} role="img" aria-label={t.trend.over(name)}>
-        {W > 0 && pts.length > 0 && <>
-          <path d={`M0 ${Y(top)}H${W}M0 ${Y(top / 2)}H${W}`} stroke="var(--sline)" />
-          <path d={line(j, Y)} fill="none" stroke={`var(${colour})`} stroke-width="2" stroke-linejoin="round" />
-          <text x="5" y={Y(top) + 14} fill="var(--sdim)" stroke="var(--sbg)" stroke-width="4" paint-order="stroke">{`${+top.toFixed(2)} ${unit}`}</text>
-          {at && <><path d={`M${X(at[0])} 0V${H}`} stroke="var(--sink)" /><circle cx={X(at[0])} cy={Y(at[j + 1])} r="4" fill={`var(${colour})`} /></>}
-        </>}
-      </svg></div>
-    </div>;
-  }
+  const touch = useTouchZoom(() => strips.current!.querySelector('.plot')!.getBoundingClientRect(), from, to, !!view.value, show);
+
   return <section id="trend" class="scr">
-    <div class="row"><h2>{t.trend.title}</h2>
-      <div class="seg sp" id="win">{[60, 300, 1800].map(s => <button key={s} data-s={s} aria-pressed={win.value == s} onClick={() => { win.value = s; }}>{t.trend.minutes(s / 60)}</button>)}</div>
-      <button id="pause" onClick={() => { frozen.value = frozen.value ? 0 : Date.now(); }}>{frozen.value ? t.trend.resume : t.trend.pause}</button>
-      <button id="csv" onClick={csv}>{copy.value}</button>
+    <div class="row"><h2 title={t.trend.hint}>{t.trend.title}</h2>
+      <div class="seg sp" id="win">{[60, 300, 1800].map(s => <button key={s} data-s={s} aria-pressed={!view.value && win.value == s}
+        onClick={() => { win.value = s; if (view.value) view.value = [to - s * 1000, to]; }}>{t.trend.minutes(s / 60)}</button>)}</div>
+      <button id="pause" onClick={() => { view.value = view.value ? null : [from, to]; }}>{view.value ? t.trend.resume : t.trend.pause}</button>
+      <button id="csv" title={t.trend.saveHint} disabled={!f.time} onClick={() => save(rows, from, to)}>{t.trend.save}</button>
     </div>
-    <div id="strips" onPointerLeave={() => { hover.value = null; }}
-      onPointerMove={e => { const r = ref.current!.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; hover.value = x >= 0 && x <= 1 ? x : null; }}>{STRIPS.map(strip)}</div>
-    <div id="axis"><span id="t0">{t.trend.since(win.value / 60)}</span><span id="t1">{frozen.value ? t.trend.paused(new Date(frozen.value).toLocaleTimeString()) : t.trend.now}</span></div>
+    <div id="strips" ref={strips} {...touch}>
+      <Marks all={all} from={from} to={to} />
+      {STRIPS.map(({ unit, colour, digits, of }, j) => {
+        const [lo, average, hi] = f[of], value = time == null ? f.time ? average : null : data[j + 1][at!];
+        return <div key={unit} class="strip">
+          <div><span>{t.trend.names[j]}{time == null && t.trend.average}</span>
+            <b id={`c${j}`} style={{ color: `var(${colour})` }}>{value == null ? '–' : `${value.toFixed(digits)} ${unit}`}</b>
+            <span class="dim" id={`m${j}`}>{time != null ? clock(time) : f.time > 0 && `${lo.toFixed(digits)}–${hi.toFixed(digits)}`}</span>
+          </div>
+          <Plot id={`g${j}`} label={t.trend.over(t.trend.names[j])} unit={unit} colour={colour} times={data[0]} values={data[j + 1]} from={from} to={to} marks={all}
+            strip={j ? undefined : rows} axis={j == 2} onHover={k => { hover.value = k; }} onZoom={show} />
+        </div>;
+      })}
+    </div>
+    <dl id="fig" aria-labelledby="part">
+      <div><dt>{t.trend.part}</dt><dd id="part">{view.value ? `${clock(from)} – ${clock(to)}` : t.trend.last(win.value / 60)}</dd></div>
+      <div><dt>{t.trend.charge}</dt><dd id="fah">{f.ah.toFixed(4)} Ah</dd></div>
+      <div><dt>{t.trend.energy}</dt><dd id="fwh">{f.wh.toFixed(3)} Wh</dd></div>
+      <div><dt>{t.trend.time}</dt><dd id="ftime">{hms(f.time / 1000)}</dd></div>
+      {f.missing > 0 && <div><dt>{t.trend.missing}</dt><dd id="fmiss">{hms(f.missing / 1000)}</dd></div>}
+    </dl>
   </section>;
 }

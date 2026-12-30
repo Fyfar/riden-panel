@@ -60,6 +60,7 @@ After changing the voltage give the supply about a second before measuring.
 ## Auto-off and sequence
 
 They run on the board, so they keep working after your script ends. They never switch the output on.
+Changes work at once. To spare the board's flash they are saved at most once a minute, so a power cut can lose the last minute's.
 
 | Command | |
 |---|---|

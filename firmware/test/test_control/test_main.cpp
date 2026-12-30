@@ -1,5 +1,7 @@
 // The output rules, tested against a simulated supply: pio test -e native
 #include "../sim.h"
+#include "../../src/history.h"
+#include "../../src/saver.h"
 
 struct Rig {
   Supply s;
@@ -234,6 +236,51 @@ void keypad_switch_on_does_not_start_a_sequence() {
   TEST_ASSERT_EQUAL(-1, r.c.step);
   TEST_ASSERT_EQUAL(500, reg[R_VSET]);
 }
+static Saved inFlash;
+static int saves;
+static bool save(const Saved &s) {
+  if (!memcmp(&s, &inFlash, sizeof s)) return false;
+  inFlash = s;
+  return ++saves;
+}
+void settings_are_saved_once_a_minute() {
+  Saver q(save);
+  Saved s;
+  saves = 0, inFlash = s;
+  q.store(s);  // nothing new, so the next change still goes at once
+  TEST_ASSERT_EQUAL(0, saves);
+  now = 0u - 300000;  // millis() starts again halfway
+  for (int k = 1; k <= 600; k++, now = uint32_t(now + 1000)) {
+    s.ruleVal[BY_TIME] = k;
+    q.store(s), q.tick();
+    if (k == 1) TEST_ASSERT_EQUAL(1, saves);
+  }
+  TEST_ASSERT_LESS_OR_EQUAL(11, saves);
+  now += 60000, q.tick();
+  TEST_ASSERT_LESS_OR_EQUAL(11, saves);
+  TEST_ASSERT_EQUAL_FLOAT(600, inFlash.ruleVal[BY_TIME]);
+  s.ruleVal[BY_TIME] = 7, q.store(s);
+  TEST_ASSERT_EQUAL_FLOAT(600, inFlash.ruleVal[BY_TIME]);
+  q.flush();  // a restart is coming
+  TEST_ASSERT_EQUAL_FLOAT(7, inFlash.ruleVal[BY_TIME]);
+}
+void chart_readings() {
+  Rig r;
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, readingOf(r.s, false).v);
+  reg[R_V] = 6200, reg[R_I] = 6200, reg[R_CC] = 1, reg[R_PROTECT] = 2;
+  r.run(1);
+  Reading a = readingOf(r.s, false);
+  TEST_ASSERT_EQUAL_HEX16(6200 | 0x4000, a.v);
+  TEST_ASSERT_EQUAL_HEX16(6200 | 0x4000, a.i);
+  reg[R_ON] = 1, reg[R_V] = 0xFFFF, reg[R_CC] = 0, reg[R_PROTECT] = 9;  // nonsense must not look like "no reading"
+  r.s.poll();
+  a = readingOf(r.s, false);
+  TEST_ASSERT_EQUAL_HEX16(0x3FFF, a.v);
+  TEST_ASSERT_EQUAL_HEX16(6200 | 0x6000, a.i);
+  a = readingOf(r.s, true);
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, a.v);
+  TEST_ASSERT_EQUAL(1, a.i);
+}
 
 int main() {
   UNITY_BEGIN();
@@ -261,5 +308,7 @@ int main() {
   RUN_TEST(voltage_limits);
   RUN_TEST(released_keypad);
   RUN_TEST(release_refused_while_guarding);
+  RUN_TEST(settings_are_saved_once_a_minute);
+  RUN_TEST(chart_readings);
   return UNITY_END();
 }

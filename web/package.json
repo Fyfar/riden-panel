@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@preact/signals": "^2.12.0",
-    "preact": "^11.3.0"
+    "preact": "^11.3.0",
+    "uplot": "1.6.32"
   },
   "devDependencies": {
     "fallow": "4.1.0",

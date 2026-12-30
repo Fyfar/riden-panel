@@ -66,9 +66,13 @@ export const t = {
   map: { title: 'Operating point', hint: 'Drag the corner to set', label: 'Voltage and current map with the operating point and limits', cutoff: 'cutoff' },
   trend: {
     title: 'Trend', names: ['Voltage', 'Current', 'Power'], minutes: (n: number) => `${n} min`, pause: 'Pause', resume: 'Resume',
-    copy: 'Copy CSV', copied: 'Copied', blocked: 'Copy blocked', over: (name: string) => `${name} over time`,
-    average: (lo: string, hi: string) => `avg (${lo}–${hi})`, since: (min: number) => `${min} min ago`, now: 'Now', paused: (time: string) => `Paused ${time}`,
-    ago: (s: number) => (s < 1 ? 'now' : s < 100 ? `${Math.round(s)} s ago` : `${Math.round(s / 60)} min ago`),
+    save: 'Save CSV', saveHint: 'Saves the visible part as a file', over: (name: string) => `${name} over time`,
+    average: ', average', last: (min: number) => `Last ${min} min`, part: 'Shown',
+    charge: 'Charge', energy: 'Energy', time: 'Time', missing: 'No readings for',
+    hint: 'Drag across the chart to zoom in. With a finger: pinch.',
+    marks: { on: 'On', off: 'Off', cc: 'CC', cv: 'CV', ovp: 'Over-voltage', ocp: 'Over-current', trip: 'Tripped', keypad: 'Keypad unlocked', silent: 'No readings',
+      back: 'Readings back', power: 'Constant power?' },
+    guess: 'It looks like constant power. The supply does not report it.',
   },
   footer: {
     wifi: 'Wi-Fi', own: 'own network', address: 'Address', updates: 'Updates', up: 'Board up', fw: 'Supply firmware', serial: 'Serial', panel: 'Panel',

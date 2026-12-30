@@ -20,6 +20,8 @@ export interface Dev {
   /** Full power is used instead, because the Wi-Fi was lost since the start. */
   txFull: boolean;
   fw: number; sn: number; ver: string; ip: string; rssi: number; uptime: number;
+  /** How often the board has erased flash since its start. */
+  erases: number;
 }
 /** Volts, amps, seconds. */
 export type Step = [number, number, number];
