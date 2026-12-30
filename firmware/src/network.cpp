@@ -17,11 +17,12 @@ static AsyncWebServer *web;
 static std::unique_ptr<DNSServer> dns;
 static Wifi known, wanted;
 static char name[24];
+static SetupPass own;
 static String networks;
 static enum { IDLE, ASKED, TRYING, JOINED, FAILED } state;  // of a network chosen on the setup page
 static const char *problem = "";
-static bool open, guarded, automatic, looking, scanAsked;
-static uint32_t openedAt, triedAt, joinedAt, seenAt;
+static bool open, automatic, passChanged, looking, scanAsked;
+static uint32_t openedAt, triedAt, joinedAt, seenAt, changedAt;
 
 static bool joined() { return WiFi.status() == WL_CONNECTED && WiFi.localIP().isSet(); }
 static void join(const Wifi &w) {
@@ -38,7 +39,18 @@ static void rest() {  // looking for a network disturbs whoever is connected to 
 
 const char *setupName() { return open ? name : ""; }
 
-bool setupUnguarded() { return open && !guarded; }
+const char *setupPass() { return own.pass; }
+bool setSetupPass(const String &p) {
+  if (p.length() < 8 || p.length() > 63) return false;  // the limits of WPA2
+  for (char ch : p)
+    if (ch < ' ' || ch > '~' || ch == '"' || ch == '\\') return false;  // the last two would need care in the JSON
+  strlcpy(own.pass, p.c_str(), sizeof own.pass);
+  storeSetupPass(own);
+  changedAt = millis();
+  passChanged = true;
+  return true;
+}
+String address() { return (joined() ? WiFi.localIP() : WiFi.softAPIP()).toString(); }
 
 static void closeSetup();
 static void openNetwork(bool byItself) {
@@ -49,11 +61,9 @@ static void openNetwork(bool byItself) {
   open = scanAsked = true;
   if (!joined()) rest();
   WiFi.mode(WIFI_AP_STA);
-  // The password of the known Wi-Fi: its owner knows it, a neighbour doesn't. WPA2 needs 8 characters.
-  guarded = strlen(known.pass) >= 8;
-  if (!WiFi.softAP(name, guarded ? known.pass : nullptr)) return closeSetup();  // never open instead; tried again later
+  if (!WiFi.softAP(name, own.pass)) return closeSetup();  // tried again later
   dns.reset(new DNSServer);
-  dns->start(53, "*", WiFi.softAPIP());  // every address leads to the setup page
+  dns->start(53, "*", WiFi.softAPIP());  // every name leads here
 }
 void openSetup() { openNetwork(false); }
 
@@ -74,6 +84,7 @@ void networkBegin() {
   WiFi.mode(WIFI_STA);
   WiFi.setSleepMode(WIFI_NONE_SLEEP);
   WiFi.hostname("riden");
+  loadSetupPass(own);
   if (!loadWifi(known)) {
     strlcpy(known.ssid, WIFI_SSID, sizeof known.ssid);
     strlcpy(known.pass, WIFI_PASS, sizeof known.pass);
@@ -126,6 +137,10 @@ void networkLoop() {
   static bool added;
   if (!added) addRoutes(), added = true;
   dns->processNextRequest();
+  if (passChanged && millis() - changedAt > 1000) {  // after the answer; everyone on it has to join again
+    passChanged = false;
+    WiFi.softAP(name, own.pass);
+  }
   int found = WiFi.scanComplete();
   if (found >= 0) listNetworks(found);
   uint32_t tried = millis() - triedAt;
@@ -155,19 +170,15 @@ void networkLoop() {
   }
   if (!known.ssid[0]) return;  // nothing to go back to
   bool guest = WiFi.softAPgetStationNum();
-  if (millis() - openedAt > OPEN_MS || (automatic && joined() && !guest)) closeSetup();
+  if (!guest && (millis() - openedAt > OPEN_MS || (automatic && joined()))) closeSetup();  // not while someone uses it
   else if (joined()) return;
   else if (looking && tried > TRY_MS) rest();
-  else if (!looking && tried > RETRY_MS && !guest) join(known);
+  else if (!looking && tried > (guest ? OPEN_MS : RETRY_MS)) join(known);
 }
 
-// The board answers to its home address on the setup network too, so the sender counts as well.
-bool fromSetup(const IPAddress &local, const IPAddress &remote) {
-  uint32_t ap = WiFi.softAPIP(), mask = IPAddress(255, 255, 255, 0);
-  return open && (uint32_t(local) == ap || (uint32_t(remote) & mask) == (ap & mask));
-}
+bool viaSetup(AsyncWebServerRequest *r) { return open && r->client()->localIP() == WiFi.softAPIP(); }
 
-void sendSetupPage(AsyncWebServerRequest *r) {
+static void sendSetupPage(AsyncWebServerRequest *r) {
   auto *res = r->beginResponse(200, "text/html; charset=utf-8", SETUP_PAGE, sizeof SETUP_PAGE);
   res->addHeader("Content-Encoding", "gzip");
   res->addHeader("Cache-Control", "no-store");
@@ -181,6 +192,7 @@ static void addRoutes() {
     res->addHeader("Cache-Control", "no-store");
     r->send(res);
   };
+  web->on("/setup", HTTP_GET, sendSetupPage).setFilter(viaSetup);
   web->on("/networks", HTTP_GET, [send](AsyncWebServerRequest *r) {
     if (r->hasParam("again")) networks = String(), scanAsked = true;
     send(r, 200, networks.isEmpty() ? String("[]") : networks);
@@ -205,11 +217,13 @@ static void addRoutes() {
   }).setFilter(viaSetup);
 }
 
+void toSetup(AsyncWebServerRequest *r) { r->redirect("http://" + WiFi.softAPIP().toString() + "/setup"); }
+
 void networkRoutes(AsyncWebServer &server) {
   web = &server;
   // Phones look for the internet after joining; sent here, they open the setup page by themselves.
   web->onNotFound([](AsyncWebServerRequest *r) {
-    if (viaSetup(r)) r->redirect("http://" + WiFi.softAPIP().toString() + "/");
+    if (viaSetup(r)) toSetup(r);
     else r->send(404, "text/plain", "not found");
   });
 }

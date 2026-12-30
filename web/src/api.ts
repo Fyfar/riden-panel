@@ -13,6 +13,8 @@ export interface Dev {
   armed: boolean; released: boolean; online: boolean; port: boolean;
   /** Name of the setup network while it is open. */
   setup: string;
+  /** The password of that network. */
+  setupPass: string;
   fw: number; sn: number; ver: string; ip: string; rssi: number; uptime: number;
 }
 /** Volts, amps, seconds. */

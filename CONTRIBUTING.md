@@ -11,7 +11,7 @@ page) and what you did. Leave out the serial number and your Wi-Fi details.
 | `firmware/src/control` | decides when the output is on: safety rules, auto-off, sequences |
 | `firmware/src/scpi` | the commands that the page and scripts use |
 | `firmware/src/http`, `port` | the web server, and SCPI on port 5025 |
-| `firmware/src/network`, `web/setup.html` | joining the Wi-Fi, and the setup network with its page |
+| `firmware/src/network`, `web/setup.html` | joining the Wi-Fi, the board's own network and its setup page |
 | `firmware/src/update` | installs a file sent from Settings |
 | `firmware/src/model.h` | registers and limits of the RK6006 |
 | `web/src/state` | what the board tells the page, and changes that wait to be applied |
@@ -26,7 +26,6 @@ Changes must keep these:
 
 - Only the output button, the supply's own key or an explicit `OUTP ON` switches the output on.
 - A restart with the output on, a lost link, a setting the supply doesn't take, or a firmware update switches it off.
-- Nothing on the setup network can reach the supply. While that network has no password, nobody can.
 - A command line with any mistake in it is refused as a whole and changes nothing.
 
 ## Working on the page

@@ -1,16 +1,27 @@
 import { computed, useSignal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
-import { dev, openSetup } from '../state/supply';
+import { dev, openSetup, setSetupPass } from '../state/supply';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
 import { imageVersion, install, restarted } from '../update';
 
-const setup = computed(() => dev.value.setup), on = computed(() => !!dev.value.on), version = computed(() => dev.value.ver);
+const setup = computed(() => dev.value.setup), saved = computed(() => dev.value.setupPass), here = computed(() => dev.value.ip == '192.168.4.1'), on = computed(() => !!dev.value.on), version = computed(() => dev.value.ver);
 
 export function WifiSetup() {
+  const typed = useSignal<string | null>(null), pass = typed.value ?? saved.value;
   return <div class="part">
-    <Act id="wifi" disabled={!!setup.value} act={openSetup}>{t.wifi.open}</Act>
-    <p class="note dim" role="status">{setup.value ? t.wifi.join(setup.value) : t.wifi.hint}</p>
+    {here.value ? <a id="tosetup" href="/setup">{t.wifi.choose}</a> : <>
+      <Act id="wifi" disabled={!!setup.value} act={openSetup}>{t.wifi.open}</Act>
+      <p class="note dim" role="status">{setup.value ? t.wifi.join(setup.value, saved.value) : t.wifi.hint}</p>
+    </>}
+    <label class="own" for="appass">{t.wifi.pass}</label>
+    <div class="row">
+      <input id="appass" class="sp" maxLength={63} autocomplete="off" autocapitalize="off" spellcheck={false} value={pass}
+        onInput={e => { typed.value = e.currentTarget.value; }} />
+      <Act id="appasssave" disabled={pass == saved.value || !/^[ !#-[\]-~]{8,63}$/.test(pass)}
+        act={async () => { await setSetupPass(pass); typed.value = null; }}>{t.wifi.save}</Act>
+    </div>
+    <p class="note dim">{t.wifi.passHint}</p>
   </div>;
 }
 

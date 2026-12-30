@@ -55,8 +55,11 @@ pio run -t upload
 
 **3. On the supply, set Interface to Bluetooth.**
 
-**4. Connect it to your Wi-Fi.** Join the network `Riden-Panel-` and four characters with your phone. A page opens where
-you choose your Wi-Fi and type its password. If it doesn't open, go to `http://192.168.4.1`.
+**4. Connect it to your Wi-Fi.** With your phone, join the network `Riden-Panel-` and four characters. The password is
+`ridenpanel`. A page opens where you choose your Wi-Fi. If it doesn't open, go to `http://192.168.4.1/setup`.
+
+You can also skip this and use the panel right there, at `http://192.168.4.1`. Turn mobile data off if the page doesn't
+load.
 
 **5. Open [http://riden.local](http://riden.local)** on your own Wi-Fi. If your device can't find that name, use the
 address the setup page showed you.
@@ -72,15 +75,18 @@ supply doesn't take a setting, the panel switches the output off and tells you w
 
 It can't do that while the board itself is down, so always set the supply's own voltage and current cutoffs.
 
-There is no password. Use the panel on a home network you trust, and don't open it to the internet.
+The panel has no login. Use it on a home network you trust, and don't open it to the internet.
+
+Anyone nearby can read the password `ridenpanel` here and control your supply while the board's own network is open.
+**Choose your own password in Settings.**
 
 ## Good to know
 
 - The supply locks its own keypad while the panel talks to it. **Unlock keypad** pauses the panel, and the buttons work
   again after about 5 seconds.
 - The panel shows about two readings a second, because the supply's connection is slow.
-- If the board can't reach your Wi-Fi for 3 minutes, it opens its setup network for 10 minutes, and repeats that until
-  it has a connection. The password is the one of your old Wi-Fi. The old network stays saved until a new one works.
+- If the board can't reach your Wi-Fi for 3 minutes, it opens its own network for 10 minutes, and repeats that until it
+  has a connection. The panel works there too. Your Wi-Fi stays saved until a new one works.
 - SCPI over the network is off until you allow it in Settings.
 
 ## Try it without hardware

@@ -71,13 +71,15 @@ export const t = {
     ago: (s: number) => (s < 1 ? 'now' : s < 100 ? `${Math.round(s)} s ago` : `${Math.round(s / 60)} min ago`),
   },
   footer: {
-    wifi: 'Wi-Fi', address: 'Address', updates: 'Updates', up: 'Board up', fw: 'Supply firmware', serial: 'Serial', panel: 'Panel',
+    wifi: 'Wi-Fi', own: 'own network', address: 'Address', updates: 'Updates', up: 'Board up', fw: 'Supply firmware', serial: 'Serial', panel: 'Panel',
     rate: (x: string) => `${x} per second`,
     uptime: (min: number) => (min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.floor(min / 1440)} d ${Math.floor(min / 60) % 24} h`),
   },
   wifi: {
-    open: 'Set up another Wi-Fi', hint: 'The panel stays on this network until it has joined the new one.',
-    join: (name: string) => `Join the Wi-Fi "${name}" with your phone and follow the page that opens. Its password is the one of your current Wi-Fi. It closes after 10 minutes.`,
+    open: 'Set up another Wi-Fi', choose: 'Choose a Wi-Fi network', hint: 'The panel stays on this network until it has joined the new one.',
+    join: (name: string, pass: string) => `Join the Wi-Fi "${name}" with your phone, password "${pass}", and follow the page that opens. It closes after 10 minutes.`,
+    pass: "Password of the panel's own Wi-Fi", save: 'Save',
+    passHint: "The panel opens its own Wi-Fi when it can't reach yours. The first password is public, so choose your own and write it down. 8 characters or more.",
   },
   update: {
     choose: 'Update from a file…', install: (v: string) => `Install ${v}`, hint: (v: string) => `Version ${v} is installed.`, where: 'Get new versions',

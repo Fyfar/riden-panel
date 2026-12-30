@@ -1,14 +1,15 @@
-// Joins your Wi-Fi. When it can't, it opens its own network for a while with a page to choose another, again and again.
-// The known Wi-Fi is replaced only after the new one has been joined. That network has the password of the known Wi-Fi;
-// it is open only when there is none, and then nobody can control the supply.
+// Joins your Wi-Fi. When it can't, it opens its own network for a while, again and again, until it is back. Without a known
+// Wi-Fi its own network stays open. The panel works there too, and /setup chooses another Wi-Fi. The known one is replaced
+// only after the new one has been joined.
 #pragma once
 #include <ESPAsyncWebServer.h>
 void networkBegin();
 void networkLoop();
 void networkRoutes(AsyncWebServer &web);
-void sendSetupPage(AsyncWebServerRequest *r);
 void openSetup();                         // for ten minutes, or until a new network has been joined
-bool setupUnguarded();                    // the setup network is open to anyone
-const char *setupName();                  // the name of the setup network while it is open, else ""
-bool fromSetup(const IPAddress &local, const IPAddress &remote);  // the connection came in over the setup network
-inline bool viaSetup(AsyncWebServerRequest *r) { return fromSetup(r->client()->localIP(), r->client()->remoteIP()); }
+const char *setupName();                  // the name of the board's own network while it is open, else ""
+const char *setupPass();
+bool setSetupPass(const String &pass);    // false if it can't be used
+String address();                         // where the panel is found
+bool viaSetup(AsyncWebServerRequest *r);  // the request came in over the board's own network
+void toSetup(AsyncWebServerRequest *r);   // sends the browser to the setup page
