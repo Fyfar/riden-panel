@@ -95,6 +95,29 @@ cd web && npm ci && npm run dev
 Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the code and the tests.
 For anything else, write to github@fyfar.uk.
 
+## Support
+
+Riden Panel is free and will stay free. I build it in my spare time, on my own supply. If it
+saved you some time at the bench, or you just want to say thanks, you can chip in. It's entirely
+optional and unlocks nothing.
+
+Ko-fi doesn't work in my country, so these are the options that do:
+
+| Method | How |
+|---|---|
+| PayPal | Send to `github@fyfar.uk` |
+| Card, Apple Pay, Google Pay | [Monobank jar](https://send.monobank.ua/jar/3AkjJ2Sdzm). Any Visa or Mastercard from any bank works. The jar is in Ukrainian hryvnia and your bank converts it: 200 UAH is about $5, 400 UAH about $10, 600 UAH about $15 |
+| USDT | `TJRxeLnhz9HVtbNYGnABvd7nodz2A7381f` on the TRON network (TRC-20 only; other networks will lose the funds) |
+
+If none of these work for you, that's fine. Money isn't the only way to help:
+
+- Tell me what broke. A bug report with your supply's model and firmware version is worth more than a coffee.
+- Help me test another RK or RD model. My bench only has an RK6006.
+- Tell other owners of these supplies that it exists.
+- Send a small pull request: a typo, a doc fix, anything.
+
+Thanks for using it either way.
+
 > Independent project, not affiliated with or endorsed by Riden. Product names are used only to identify the hardware.
 
 ## License
