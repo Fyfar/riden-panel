@@ -7,6 +7,7 @@ void loadSaved(Saved &out) {
   Saved s;
   uint32_t magic = s.magic;
   EEPROM.get(0, s);
+  if (s.magic == 0x524B3031) s.magic = magic, s.scpiPort = false;  // saved before there was a port
   if (s.magic == magic && s.steps && s.steps <= MAX_STEPS) out = s;
 }
 

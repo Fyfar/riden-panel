@@ -1,0 +1,43 @@
+// A simulated supply for the tests.
+#pragma once
+#include <string.h>
+#include <unity.h>
+#include "../src/control.h"
+
+extern const char VERSION[];
+const char VERSION[] = "test";
+
+static unsigned long now;
+static uint16_t reg[128];
+static bool dead;          // the supply doesn't answer
+static int loseReplies;    // carries out the next writes but loses the replies
+static int onWrites;       // how often the output was told to go on
+static int ignoreReg = -1; // writes to this register are confirmed but ignored
+static int badReg = -1;    // writes to this register fail
+
+unsigned long millis() { return now; }
+
+bool lineAsk(const uint8_t *q, size_t n, uint8_t *r, size_t len) {
+  now += dead ? 300 : 142;
+  uint16_t addr = q[2] << 8 | q[3], val = q[4] << 8 | q[5];
+  if (dead || n != 8 || crc16(q, 6) != (q[6] | q[7] << 8) || (q[1] == 6 && addr == badReg)) return false;
+  if (q[1] == 6) {
+    if (addr == R_ON && val) onWrites++;
+    if (addr != ignoreReg) reg[addr] = val;
+    if (loseReplies > 0) return loseReplies--, false;
+    memcpy(r, q, 8);
+    return true;
+  }
+  r[0] = 1, r[1] = 3, r[2] = 2 * val;
+  for (int i = 0; i < val; i++) r[3 + 2 * i] = reg[addr + i] >> 8, r[4 + 2 * i] = reg[addr + i];
+  uint16_t c = crc16(r, len - 2);
+  r[len - 2] = c, r[len - 1] = c >> 8;
+  return true;
+}
+
+void setUp() {
+  now = 1000;
+  memset(reg, 0, sizeof reg);
+  dead = false, loseReplies = onWrites = 0, badReg = ignoreReg = -1;
+  reg[R_VIN] = 2008, reg[R_VSET] = 500, reg[R_ISET] = 1000, reg[R_OVP] = 1600, reg[R_OCP] = 3000, reg[R_I] = 500;
+}

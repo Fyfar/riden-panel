@@ -1,6 +1,7 @@
 // Decides when the output is on. The rules:
 // - Only change() with ON = 1 ever switches it on, and only a deliberate press or command calls that.
-// - Anything unusual switches it off: a restart, a lost link, an unconfirmed change, a refused command.
+// - Anything unusual switches it off: a restart, a lost link, an unconfirmed change, an update.
+// - A change we refuse ourselves changes nothing.
 #pragma once
 #include "supply.h"
 
@@ -9,16 +10,17 @@ struct Field { const char *name; uint16_t reg; int scale; };
 extern const Field FIELD[FIELDS];
 
 enum Rule { BY_TIME, BY_CHARGE, BY_CURRENT, RULES };  // minutes, Ah, amps
-enum Why : uint8_t { NONE, RULE_TIME, RULE_CHARGE, RULE_CURRENT, FINISHED, RESTARTED, LINK_LOST, UNCONFIRMED, REFUSED, UPDATING };
+enum Why : uint8_t { NONE, RULE_TIME, RULE_CHARGE, RULE_CURRENT, FINISHED, RESTARTED, LINK_LOST, UNCONFIRMED, UPDATING };
 
 const uint8_t MAX_STEPS = 10;
 struct Step { float v, i, secs; };
 struct Saved {  // kept in flash
-  uint32_t magic = 0x524B3031;
+  uint32_t magic = 0x524B3032;
   bool ruleOn[RULES] = {false, false, false};
   float ruleVal[RULES] = {60, 2, 0.1};
   uint8_t steps = 3;
   Step step[MAX_STEPS] = {{5, 1, 10}, {9, 1, 10}, {12, 1, 10}};
+  bool scpiPort = false;  // SCPI over TCP has to be allowed first
 };
 
 class Control {
@@ -38,11 +40,15 @@ class Control {
   bool change(const int32_t (&want)[FIELDS]);
   void off(Why reason);  // keeps trying until the supply reports the output off
   void setRule(Rule r, bool on, float value);
-  int badStep() const;   // the first step the supply can't do safely, -1 = all fine
+  // The first step the supply can't do safely, -1 = all fine. cut: the over-voltage cutoff about to be set, if any.
+  int badStep(const Saved &q, int32_t cut = -1) const;
+  bool fits(const int32_t (&want)[FIELDS]) const;  // false: it would start an approved sequence that is no longer safe
+  bool saveMemory(int n);             // stores the settings in use as M1..M9
   bool runSequence(bool repeat);  // with the output off it only arms
   void stopSequence() { armed = false; step = -1; }
   // The supply locks its keypad while anything talks to it (writing R_LOCK is confirmed but ignored) and unlocks it after
   // 4 to 5 s of silence. Nothing here can act meanwhile, so it is refused while a sequence or auto-off is at work.
+  bool canRelease() const;
   bool release(bool on);
   double secondsLeft() const { return step < 0 ? 0 : saved.step[step].secs - (millis() - stepAt) / 1000.0; }
   uint32_t secondsOn() const { return s.on() ? (millis() - onSince) / 1000 : 0; }

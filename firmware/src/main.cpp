@@ -4,6 +4,7 @@
 #include <ESP8266WiFi.h>
 #include "board.h"
 #include "http.h"
+#include "port.h"
 #include "secrets.h"  // WIFI_SSID, WIFI_PASS, OTA_PASS
 #include "storage.h"
 
@@ -31,6 +32,7 @@ void loop() {
   static uint32_t lastPoll, lastRecord;
   ArduinoOTA.handle();
   httpLoop();
+  portLoop(supply, control);
   if (millis() - lastPoll >= 400) {
     lastPoll = millis();
     control.tick();

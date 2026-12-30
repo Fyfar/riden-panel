@@ -8,10 +8,15 @@ Work in progress, not released yet.
 - The output goes on only when you press the output button (or its key on the supply). Nothing else switches it on.
 - Running a sequence with the output off only approves it. It starts when you press the output button.
 - Anything unusual switches the output off: the board restarting while it is on, a lost link to the supply,
-  a change the supply does not confirm, a refused command, a firmware update.
+  a setting the supply does not take, a firmware update.
+- A command line with a mistake or an impossible value is refused as a whole: you get the error, nothing changes.
 - The board can't act while it, or its link, is down. Set the supply's own over-voltage and over-current cutoffs.
 
 The panel is meant for a home network you trust. Do not expose it to the internet.
+
+## Scripts and lab software
+
+SCPI over TCP, port 5025. Allow it in Settings first. Commands and examples: [docs/scpi.md](docs/scpi.md).
 
 ## The supply's keypad
 

@@ -43,10 +43,14 @@ void Control::off(Why reason) {
   if (s.write(R_ON, 0)) s.regs[R_ON] = 0;
 }
 
+bool Control::canRelease() const {
+  bool rules = saved.ruleOn[BY_TIME] || saved.ruleOn[BY_CHARGE] || saved.ruleOn[BY_CURRENT];
+  return !(armed || step >= 0 || pendingOff || (s.on() && rules));
+}
+
 bool Control::release(bool on) {
   if (on) {
-    bool rules = saved.ruleOn[BY_TIME] || saved.ruleOn[BY_CHARGE] || saved.ruleOn[BY_CURRENT];
-    if (armed || step >= 0 || pendingOff || (s.on() && rules)) return false;
+    if (!canRelease()) return false;
   } else if (released) {
     resumedAt = stamp();  // our own silence is not a lost link
     wasOn = false;        // the keypad may have switched it since
@@ -86,13 +90,15 @@ void Control::tick() {
   } else off(UNCONFIRMED);
 }
 
+bool Control::fits(const int32_t (&want)[FIELDS]) const {
+  bool starts = want[ON] == 1 && armed && want[VSET] < 0 && want[ISET] < 0;  // a manual setting cancels the sequence
+  return !starts || badStep(saved, want[OVP]) < 0;
+}
+
 bool Control::change(const int32_t (&want)[FIELDS]) {
+  if (!fits(want)) return false;
   if (want[ON] == 1 && pendingOff && (!poll() || s.on())) {  // still busy switching off
     off(why);
-    return false;
-  }
-  if (want[ON] == 1 && armed && badStep() >= 0) {  // limits have moved since it was approved
-    off(REFUSED);
     return false;
   }
   if (want[VSET] >= 0 || want[ISET] >= 0) stopSequence();  // a manual change takes over
@@ -133,10 +139,21 @@ void Control::setRule(Rule r, bool on, float value) {
   if (r == BY_CURRENT) lowSince = 0;
 }
 
-int Control::badStep() const {
-  for (int k = 0; k < saved.steps; k++) {
-    const Step &q = saved.step[k];
-    if (!(q.v >= 0 && q.v <= s.acceptVolts() && lround(q.v * 100) < s.prot[0] && q.i >= 0 && q.i <= MAX_AMPS + 1e-6 && q.secs >= 1))
+bool Control::saveMemory(int n) {
+  const uint16_t v[4] = {s.regs[R_VSET], s.regs[R_ISET], s.prot[0], s.prot[1]};
+  for (int k = 0; k < 4; k++)
+    if (!s.write(R_MEMORY + 4 * n + k, v[k])) {
+      off(UNCONFIRMED);
+      return false;
+    }
+  return true;
+}
+
+int Control::badStep(const Saved &all, int32_t cut) const {
+  if (cut < 0) cut = s.prot[0];
+  for (int k = 0; k < all.steps; k++) {
+    const Step &q = all.step[k];
+    if (!(q.v >= 0 && q.v <= s.acceptVolts() && lround(q.v * 100) < cut && q.i >= 0 && q.i <= MAX_AMPS + 1e-6 && q.secs >= 1))
       return k;
   }
   return -1;

@@ -23,22 +23,42 @@ function step(dt){
 const past=[];for(let s=0;s<1800;s++){step(1);past.push(v*100,i*1000)}
 let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);while(n-at>=1000){at+=1000;past.push(v*100,i*1000);past.splice(0,2)}},250);
 const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left))],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'rk6006.local',rssi,uptime:8040+(Date.now()-started)/1000}},started=Date.now();
+// The few SCPI commands the page uses. Like the board: check the whole line, then do it.
+const KEY={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
+let port=false;
+function run(line){
+  const todo=[];let path='',on=null;
+  const no=(code,text)=>new Response(`${code},"Error;${text}"\n`,{status:code==-240?502:400});
+  for(let part of line.split(';')){
+    part=part[0]==':'?part.slice(1):part[0]=='*'?part:path+part;
+    const [,name,arg]=part.match(/^(\S+) ?(.*)$/);path=name.includes(':')?name.replace(/[^:]*$/,''):'';
+    const auto_=name.match(/^OUTP:AUTO:(\w+)(:STAT)?$/),k=KEY[name];
+    if(released&&!['OUTP','SYST:REM'].includes(name))return no(-221,'the keypad is unlocked, send SYST:REM first');
+    if(k){const x=+arg;if(k=='vset'&&x>19.03)return no(-222,'voltage must be 0 to 19.03');todo.push(()=>{if(k=='vset'||k=='iset'){seq=-1;armed=false}D[k]=x})}
+    else if(name=='OUTP')arg=='ON'?on=1:todo.push(()=>{D.on=0;released=false;seq=-1;armed=false;why=0});
+    else if(auto_){const r=RULE.indexOf(auto_[1]);todo.push(()=>{auto[r][auto_[2]?0:1]=+arg;low=0})}
+    else if(name=='SEQ:LIST'){const a=arg.split(',').map(Number);todo.push(()=>{steps=[];while(a.length)steps.push(a.splice(0,3))})}
+    else if(name=='SEQ:RUN')todo.push(()=>{loop=arg=='LOOP';if(D.on)go(0);else armed=true});
+    else if(name=='SEQ:STOP')todo.push(()=>{seq=-1;armed=false});
+    else if(name=='SYST:LOC'){if(armed||seq>=0||D.on&&auto.some(a=>a[0]))return no(-221,"auto-off or a sequence is active and can't work while the keypad is unlocked");todo.push(()=>released=true)}
+    else if(name=='SYST:REM')todo.push(()=>released=false);
+    else if(name=='*SAV')todo.push(()=>P[arg-1]=[D.vset,D.iset,D.ovp,D.ocp]);
+    else return no(-113,part);
+  }
+  if(T.fail){off(7);return no(-240,'the supply did not take the change, the output is switched off')}
+  todo.forEach(f=>f());
+  if(on&&!D.on){D.on=1;ah=wh=ah0=on0=low=protect=why=0;if(armed){armed=false;go(0)}}
+  step(0);return new Response('');
+}
+T.set=o=>Object.assign(D,o);
 window.fetch=async(url,o={})=>{
   const json=x=>new Response(JSON.stringify(x)),f=Object.fromEntries(o.body||[]);
+  if(url=='/scpi')return run(f.cmd);
   if(url=='/api/history')return new Response(Uint16Array.from(past));
-  if(url=='/api/sequence'&&!o.method)return json(steps);
-  if(url=='/api/presets'){if(o.method)P[f.slot-1]=[D.vset,D.iset,D.ovp,D.ocp];return json(P)}
-  if(o.method){
-    const refuse=(text,status=400)=>{if(D.on)off(status==502?7:8);return new Response(text+', so the output was switched off',{status})};
-    if(url=='/api/keypad'){if(+f.free&&(armed||seq>=0||D.on&&auto.some(a=>a[0])))return new Response("auto-off or a sequence is active and can't work while the keypad is unlocked",{status:409});released=!!+f.free;return json(state())}
-    if(released){if(f.on!=='0'&&f.on!==0)return new Response('the keypad is unlocked, lock it first',{status:409});released=false}
-    if(T.fail)return refuse('RK6006 did not confirm the change',502);
-    const on=()=>{if(!D.on){D.on=1;ah=wh=ah0=on0=low=protect=why=0;if(armed){armed=false;go(0)}}};
-    if(url=='/api/auto'){auto[f.rule]=[+f.on,+f.value];low=0}
-    else if(url=='/api/sequence'){if(+f.run){const bad=f.steps.split(';').findIndex(q=>parseFloat(q)>=D.ovp);if(bad>=0)return refuse(`step ${bad+1} would trip the over-voltage cutoff`);steps=f.steps.split(';').map(q=>q.split(',').map(Number));loop=+f.loop;if(D.on)go(0);else armed=true}else{seq=-1;armed=false}}
-    else for(const k in f){if(k=='vset'||k=='iset'){seq=-1;armed=false}if(k=='on'&&!+f[k]){seq=-1;armed=false;why=0}if(k=='on'&&+f[k])on();else D[k]=+f[k]}
-    step(0)}
-  return json(state());
+  if(url=='/api/sequence')return json(steps);
+  if(url=='/api/presets')return json(P);
+  if(url=='/api/port')port=!!+f.on;
+  return json({...state(),port});
 };
 document.getElementById('load').onchange=e=>{load=e.target.value;if(load=='vary')R=goal};
 }

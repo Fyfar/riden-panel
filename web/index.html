@@ -229,6 +229,8 @@ dialog label{display:flex;align-items:center;gap:12px;min-height:44px}dialog inp
 <label id="bootrow" hidden><input type="checkbox" id="boot"> The supply switches its output on at power-up</label>
 <label><input type="checkbox" id="ask"> Ask before every change to a live output</label>
 <p class="hint dim">When off, only presets ask. Changes always apply at once while the output is off.</p>
+<label><input type="checkbox" id="port"> Allow SCPI control over the network</label>
+<p class="hint dim">For scripts and lab software: <span id="portat"></span>, port 5025. Anyone on your network can then switch the output on.</p>
 <label>Screen brightness <input type="range" id="light" min="0" max="5"></label>
 <div class="row" style="margin-top:14px"><button class="pri sp">Done</button></div></form></dialog>
 <script>
@@ -244,12 +246,17 @@ async function api(path,form){
   const r=await fetch('/api/'+path,{signal:AbortSignal.timeout(9000),...(form&&{method:'POST',headers:{'X-Panel':'1'},body:new URLSearchParams(form)})});
   if(!r.ok)throw Error(await r.text());return r;
 }
-// Sends changes and returns whether the supply confirmed them.
-async function send(form){
+// Runs one SCPI line, the same commands scripts use on port 5025. Returns whether it was carried out.
+async function tell(cmd){
   busy++;$('err').textContent='';
-  try{const s=await(await api('set',form)).json();busy--;accept(s);return true}
-  catch(e){busy--;$('err').textContent='Change not confirmed: '+e.message+'. Check the values shown before relying on them.';return false}
+  try{
+    const r=await fetch('/scpi',{signal:AbortSignal.timeout(9000),method:'POST',headers:{'X-Panel':'1'},body:new URLSearchParams({cmd})}),text=await r.text();
+    if(!r.ok)throw Error((r.status==400?'Not changed: ':'')+(text.match(/;([^"]*)"/)?.[1]||text));
+    const s=await(await api('state')).json();busy--;accept(s);return true}
+  catch(e){busy--;$('err').textContent=/^Not changed/.test(e.message)?e.message+'.':e.message+'. Check the values shown before relying on them.';return false}
 }
+const SCPI={vset:'VOLT',iset:'CURR',ovp:'VOLT:PROT',ocp:'CURR:PROT',buzz:'SYST:BEEP:STAT',boot:'OUTP:PON',light:'DISP:BRIG'};
+const send=form=>tell(Object.keys(form).map(k=>`:${SCPI[k]} ${form[k]}`).join(';'));
 const vmax=()=>dev.vmax;
 // The board keeps half an hour, so a reload or a sleeping tab loses nothing.
 async function loadHistory(){
@@ -317,7 +324,7 @@ for(const box of document.querySelectorAll('[data-k]')){
 }
 function undo(){draft={};held=false;drawSet();drawMap()}
 $('apply').onclick=commit;$('undo').onclick=undo;
-$('out').onclick=()=>send({on:dev.on?0:1});
+$('out').onclick=()=>tell(dev.on?'OUTP OFF':'OUTP ON');
 /* ---------- operating point map ---------- */
 const nice=x=>{const p=10**Math.floor(Math.log10(x));return [1,1.5,2,3,4,5,6,8,10].find(m=>m*p>=x*.9999)*p};
 const quart=x=>{const p=10**Math.floor(Math.log10(x));return [1,1.2,1.6,2,4,6,8,10].find(m=>m*p>=x*.9999)*p}; // splits into four round steps
@@ -357,32 +364,26 @@ function drawSlots(){
     b.innerHTML=`<b>M${n+1}</b> <span>${+s[0].toFixed(2)} V, ${+s[1].toFixed(3)} A</span>`;
     if(KS.every((k,j)=>Math.abs(dev[k]-s[j])<1e-6))b.className='cur';
     b.onclick=async()=>{if(!saving)return stage(Object.fromEntries(KS.map((k,j)=>[k,s[j]])),'preset');
-      $('err').textContent='';try{slots=await(await api('presets',{slot:n+1})).json()}catch(e){$('err').textContent='Preset not saved: '+e.message}setSaving(false)};
+      $('err').textContent='';if(await tell('*SAV '+(n+1)))await loadSlots();else setSaving(false)};
     g.append(b)});
 }
 function setSaving(x){saving=x;$('save').textContent=x?'Cancel':'Save current settings';
   $('prehint').textContent=x?'Pick a memory to overwrite':'';drawSlots()}
 $('save').onclick=()=>setSaving(!saving);
 async function loadSlots(){
-  try{steps=await(await api('sequence')).json();drawSteps()}catch{}
+  try{if(dev.seq[0]<0&&!steps.length){steps=await(await api('sequence')).json();drawSteps()}else if(!steps.length)steps=await(await api('sequence')).json()}catch{}
   try{slots=await(await api('presets')).json();setSaving(false)}catch{$('prehint').textContent='Presets could not be read. Reload to try again.'}}
 /* ---------- tabs ---------- */
 const tabs=[...document.querySelectorAll('[data-t]')];
 tabs.forEach((b,n)=>{b.onclick=()=>tabs.forEach(o=>{const on=o==b;o.setAttribute('aria-selected',on);o.tabIndex=on?0:-1;$(o.dataset.t).hidden=!on});
   b.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const o=tabs[(n+d+3)%3];o.click();o.focus()}}});
 const num=t=>/^\s*\d*[.,]?\d+\s*$/.test(t)?parseFloat(t.replace(',','.')):NaN;
-// Like send(), for the board's own features.
-async function ctl(path,form){
-  busy++;$('err').textContent='';
-  try{const s=await(await api(path,form)).json();busy--;accept(s);return true}
-  catch(e){busy--;$('err').textContent='Not changed: '+e.message;return false}
-}
 /* ---------- auto-off: the rules live on the board ---------- */
-const RULES=[['After','min'],['After charge of','Ah'],['Current below, for 10 s','A']];
+const RULES=[['After','min','TIME'],['After charge of','Ah','CHAR'],['Current below, for 10 s','A','CURR']];
 $('rules').innerHTML=RULES.map(([t,u],n)=>`<div class="rule"><input type="checkbox" id="r${n}"><label for="r${n}">${t}</label><input id="rv${n}" inputmode="decimal" aria-label="${t}, ${u}"><span>${u}</span><progress id="rp${n}" max="1" value="0" aria-label="Progress"></progress></div>`).join('');
 RULES.forEach((_,n)=>{const c=$('r'+n),f=$('rv'+n),go=async()=>{const x=num(f.value);
     if(!(x>0)){$('err').textContent='Auto-off needs a number above zero.';c.checked=dev.auto[n][0];f.value=dev.auto[n][1];return}
-    if(!await ctl('auto',{rule:n,on:+c.checked,value:x})){c.checked=dev.auto[n][0];f.value=dev.auto[n][1]}};
+    if(!await tell(`:OUTP:AUTO:${RULES[n][2]} ${x};${RULES[n][2]}:STAT ${+c.checked}`)){c.checked=dev.auto[n][0];f.value=dev.auto[n][1]}};
   c.onchange=f.onchange=go;f.onkeydown=e=>{if(e.key=='Enter')f.blur()}});
 function drawAuto(){
   dev.auto.forEach(([on,val,p],n)=>{if(!busy)$('r'+n).checked=on;if(!busy&&document.activeElement!==$('rv'+n))$('rv'+n).value=val;$('rp'+n).value=p});
@@ -403,7 +404,7 @@ function drawSeq(){
 $('steps').onchange=e=>{const [n,j]=e.target.id.slice(1).split('-').map(Number),x=num(e.target.value);if(x>=0)steps[n][j]=Math.min([vmax(),6.1,86400][j],j==2?Math.max(1,Math.round(x)):x);e.target.value=steps[n][j]};
 $('steps').onclick=e=>{const n=e.target.dataset.n;if(n!=null){steps.splice(n,1);drawSteps()}};
 $('add').onclick=()=>{steps.push([...steps.at(-1)]);drawSteps();$('steps').scrollTop=1e4};
-$('run').onclick=()=>dev.armed||dev.seq[0]>=0?ctl('sequence',{run:0}):steps.some(q=>q[0]>=dev.ovp||q[0]>vmax())?void($('err').textContent=`Not started: step ${steps.findIndex(q=>q[0]>=dev.ovp||q[0]>vmax())+1} is above the over-voltage cutoff or what the supply can deliver.`):ctl('sequence',{run:1,loop:+$('loop').checked,steps:steps.map(q=>q.join()).join(';')}).then(ok=>{if(ok)undo()});
+$('run').onclick=()=>dev.armed||dev.seq[0]>=0?tell(':SEQ:STOP'):steps.some(q=>q[0]>=dev.ovp||q[0]>vmax())?void($('err').textContent=`Not started: step ${steps.findIndex(q=>q[0]>=dev.ovp||q[0]>vmax())+1} is above the over-voltage cutoff or what the supply can deliver.`):tell(`:SEQ:LIST ${steps.map(q=>q.join()).join()};RUN ${$('loop').checked?'LOOP':'ONCE'}`).then(ok=>{if(ok)undo()});
 /* ---------- trend: one strip per quantity, never two scales on one plot ---------- */
 const CH=[['Voltage','V','--v',2],['Current','A','--a',3],['Power','W','--w',2]];
 $('strips').innerHTML=CH.map(([n,,c],j)=>`<div class="strip"><div><span>${n}</span><b id="c${j}" style="color:var(${c})"></b><span class="dim" id="m${j}"></span></div><div class="plot"><svg id="g${j}" role="img" aria-label="${n} over time"></svg></div></div>`).join('');
@@ -445,8 +446,8 @@ let released=false;
 function keypad(on){released=on;put('kp',on?'Lock keypad':'Unlock keypad');$('kpoff').hidden=!on;$('cfg').hidden=on;
   if(on){for(const id of ['v','i','p'])put(id,'–');put('mode','Paused');$('mode').className='';put('why','Someone may be changing the supply by hand. The last known values are not shown.');
     const o=$('out');o.dataset.key='';o.className='';o.textContent='Output state not known'}}
-$('kp').onclick=()=>ctl('keypad',{free:+!released});
-$('kpoff').onclick=()=>send({on:0});
+$('kp').onclick=()=>tell(released?'SYST:REM':'SYST:LOC');
+$('kpoff').onclick=()=>tell('OUTP OFF');
 function accept(s){
   if(s.released!==released)keypad(s.released);
   if(released)return link(false,'Keypad unlocked on the supply. Readings and control are paused');
@@ -466,7 +467,7 @@ function tick(){
   put('ton',on?hms(dev.ton):'–');put('ah',dev.ah.toFixed(3)+' Ah');put('wh',dev.wh.toFixed(2)+' Wh');
   const m=trip?['Tripped','trip']:!on?['Off','']:cc?['CC','cc']:['CV','cv'];put('mode',m[0]);$('mode').className=m[1];
   put('why',trip?trip+', so the output is off. Check the load, then turn it on again.'
-    :!on?['','Auto-off: the time is up. ','Auto-off: the charge was reached. ','Auto-off: the current dropped. ','Sequence finished. ','Switched off for safety: the panel restarted while the output was on. ','Switched off for safety: the panel lost contact with the supply. ','Switched off for safety: the supply did not take a change. ','Switched off for safety: a command was refused. ','Switched off for the update. '][dev.why||0]+'Output is off.'
+    :!on?['','Auto-off: the time is up. ','Auto-off: the charge was reached. ','Auto-off: the current dropped. ','Sequence finished. ','Switched off for safety: the panel restarted while the output was on. ','Switched off for safety: the panel lost contact with the supply. ','Switched off for safety: the supply did not take a change. ','Switched off for the update. '][dev.why||0]+'Output is off.'
     :cc?`Holding current at ${fmt('iset',dev.iset)} A. The load wants more, so the voltage has dropped.`
     :dev.vset>vmax()-1&&v<dev.vset-.1?`The input is too low for ${fmt('vset',dev.vset)} V, so the output stays at ${v.toFixed(2)} V.`
     :`Holding voltage at ${fmt('vset',dev.vset)} V. The load can take ${Math.max(0,dev.iset-i).toFixed(1)} A more before the limit.`);
@@ -477,8 +478,9 @@ function tick(){
   drawMap();if(!frozen)drawTrend();
 }
 /* ---------- settings ---------- */
-$('cfg').onclick=()=>{$('bootrow').hidden=!dev.boot;$('buzz').checked=dev.buzz;$('boot').checked=dev.boot;$('light').value=dev.light;$('dlg').showModal()};
+$('cfg').onclick=()=>{$('bootrow').hidden=!dev.boot;$('buzz').checked=dev.buzz;$('port').checked=dev.port;$('portat').textContent=dev.ip;$('boot').checked=dev.boot;$('light').value=dev.light;$('dlg').showModal()};
 for(const k of ['buzz','boot'])$(k).onchange=async e=>{if(!await send({[k]:+e.target.checked}))e.target.checked=dev[k]};
+$('port').onchange=async e=>{try{accept(await(await api('port',{on:+e.target.checked})).json())}catch(x){e.target.checked=dev.port;$('err').textContent='Not changed: '+x.message}};
 $('light').onchange=async e=>{if(!await send({light:e.target.value}))e.target.value=dev.light};
 $('ask').checked=ask;$('ask').onchange=e=>{ask=e.target.checked;try{localStorage.setItem('rk-ask',+ask)}catch{}drawSet()};
 $('theme').value=themeOf();$('theme').onchange=e=>{try{localStorage.setItem('rk-theme',e.target.value)}catch{}paint(e.target.value)};

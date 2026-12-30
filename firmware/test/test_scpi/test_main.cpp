@@ -1,0 +1,221 @@
+// The SCPI commands against a simulated supply: pio test -e native
+#include "../sim.h"
+#include "../../src/scpi.h"
+
+static int stored;
+
+struct Rig {
+  Supply s;
+  Control c{s};
+  Scpi p{s, c, [](const Saved &) { stored++; }};
+  Rig() { c.tick(); }
+  void run(double seconds) {
+    for (unsigned long end = now + seconds * 1000; now < end; now += 400) c.tick();
+  }
+};
+void tearDown() {}
+
+#define ASK(line, answer) TEST_ASSERT_EQUAL_STRING(answer, r.p.run(line).c_str()); TEST_ASSERT_EQUAL_STRING("", r.p.errors().c_str())
+#define DO(line) ASK(line, "")
+// Refused as a whole: the error is reported and nothing has reached the supply.
+#define REFUSED(line, code) { \
+  uint16_t before[128]; memcpy(before, reg, sizeof reg); \
+  TEST_ASSERT_EQUAL_STRING("", r.p.run(line).c_str()); \
+  TEST_ASSERT_TRUE_MESSAGE(r.p.refused, line); \
+  std::string e = r.p.errors(); \
+  TEST_ASSERT_EQUAL_STRING_LEN_MESSAGE(code, e.c_str(), strlen(code), e.c_str()); \
+  TEST_ASSERT_EQUAL_MEMORY(before, reg, sizeof reg); }
+
+void settings() {
+  Rig r;
+  DO("VOLT 5.25;CURR 500 mA");
+  TEST_ASSERT_EQUAL(525, reg[R_VSET]);
+  TEST_ASSERT_EQUAL(500, reg[R_ISET]);
+  ASK("volt?;:source:current:level?", "5.25;0.500\n");
+  DO("APPL 3.3,0.25");
+  ASK("APPL?", "3.30,0.250\n");
+  DO("VOLT:PROT 18V;:CURR:PROT 2");
+  TEST_ASSERT_EQUAL(1800, reg[R_OVP]);
+  ASK("VOLT MAX;VOLT?;VOLT MIN;VOLT?", "19.03;0.00\n");
+  ASK("*IDN?", "Riden,RK6006,0,test\n");
+  DO("DISP:BRIG 3;:SYST:BEEP:STAT ON;:OUTP:PON OFF");
+}
+void a_bad_part_stops_the_whole_line() {
+  Rig r;
+  REFUSED("VOLT 99;OUTP ON", "-222,");
+  REFUSED("OUTP ON;VOLT 99", "-222,");
+  REFUSED("VOLT 6;CURR 99", "-222,");
+  REFUSED("VOLT -1", "-222,");
+  REFUSED("VOLT 6;FOO", "-113,");
+  REFUSED("VOLT 6;FOO?", "-113,");
+  REFUSED("VOLT 6;CURR", "-109,");
+  REFUSED("VOLT 6;CURR 1,2", "-108,");
+  REFUSED("VOLT 6;CURR abc", "-");
+  REFUSED("VOLT 6;CURR 1 V", "-131,");
+  REFUSED("VOLT 6;OUTP MAYBE", "-");
+  REFUSED("VOLT NAN", "-");
+  REFUSED("OUTP:PON ON", "-222,");
+  REFUSED("*SAV 0", "-222,");
+  REFUSED("*RCL 10", "-222,");
+  REFUSED("OUTP:AUTO:TIME 0", "-222,");
+  REFUSED("OUTP:AUTO:TIME:STAT ON;:VOLT 99", "-222,");
+  TEST_ASSERT_FALSE(r.c.saved.ruleOn[BY_TIME]);
+  TEST_ASSERT_EQUAL(0, onWrites);
+  r.p.run("VOLT 99");
+  TEST_ASSERT_EQUAL_STRING("-222,\"Data out of range;voltage must be 0 to 19.03\"\n", r.p.errors().c_str());
+}
+void a_bad_line_leaves_a_live_output_on() {
+  Rig r;
+  DO("OUTP ON");
+  REFUSED("OUTP OFF;VOLT 99", "-222,");
+  REFUSED("GARBAGE", "-113,");
+  r.run(2);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  DO("OUTP OFF");
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+}
+void output_order() {
+  Rig r;
+  badReg = R_VSET;  // the setting fails, so the output must never go on
+  r.p.run("OUTP ON;VOLT 6");
+  TEST_ASSERT_TRUE(r.p.failed);
+  TEST_ASSERT_EQUAL_STRING_LEN("-240,", r.p.errors().c_str(), 5);
+  TEST_ASSERT_EQUAL(0, onWrites);
+  badReg = -1;
+  ASK("OUTP ON;OUTP?;OUTP:MODE?;:OUTP OFF;:OUTP?;:OUTP:MODE?;OFF:REAS?", "1;CV;0;OFF;NONE\n");
+  TEST_ASSERT_EQUAL(1, onWrites);
+}
+void a_failure_stops_the_rest() {
+  Rig r;
+  badReg = R_VSET;
+  TEST_ASSERT_EQUAL_STRING("", r.p.run("VOLT 6;VOLT?;CURR 2;OUTP ON;*IDN?").c_str());
+  TEST_ASSERT_TRUE(r.p.failed);
+  TEST_ASSERT_EQUAL(1000, reg[R_ISET]);
+  TEST_ASSERT_EQUAL(0, onWrites);
+}
+void readings() {
+  Rig r;
+  reg[R_V] = 498, reg[R_P + 1] = 249;
+  ASK("MEAS:VOLT?;CURR?;POW?", "4.98;0.500;2.49\n");
+  reg[R_V] = 400;
+  ASK("FETC:VOLT?", "4.98\n");
+  ASK("MEAS:ALL?", "4.00,0.500,2.49\n");
+  ASK("MEAS:INP?", "20.08\n");
+}
+void auto_off() {
+  Rig r;
+  stored = 0;
+  DO("OUTP:AUTO:TIME 0.1;TIME:STAT ON");
+  ASK("OUTP:AUTO:TIME?;TIME:STAT?", "0.100;1\n");
+  TEST_ASSERT_TRUE(stored > 0);
+  DO("OUTP ON");
+  r.run(10);
+  ASK("OUTP?;OUTP:OFF:REAS?", "0;TIME\n");
+}
+void sequence() {
+  Rig r;
+  DO("SEQ:LIST 3,1,5, 4 V,1 A,5 s");
+  ASK("SEQ:LIST?", "3.00,1.000,5,4.00,1.000,5\n");
+  REFUSED("SEQ:LIST 3,1", "-109,");
+  REFUSED("SEQ:LIST 17,1,5;RUN", "-221,");
+  ASK("SEQ:LIST?", "3.00,1.000,5,4.00,1.000,5\n");
+  ASK("SEQ:RUN;STAT?", "WAIT\n");
+  r.run(10);
+  TEST_ASSERT_EQUAL(0, onWrites);
+  REFUSED("SEQ:LIST 3,1,5", "-221,");
+  ASK("OUTP ON;:SEQ:STAT?", "1\n");
+  r.run(7);
+  ASK("SEQ:STAT?;:VOLT?", "2;4.00\n");
+  DO("SEQ:STOP");
+  ASK("SEQ:STAT?;:OUTP?", "IDLE;1\n");
+}
+void waiting_sequence_beyond_new_limits() {
+  Rig r;
+  DO("SEQ:LIST 5,1,5;RUN");
+  REFUSED("VOLT:PROT 4;:OUTP ON", "-221,");
+  REFUSED("OUTP ON;:VOLT:PROT 4", "-221,");
+  DO("VOLT:PROT 4");
+  REFUSED("OUTP ON", "-221,");
+  REFUSED("SEQ:RUN", "-221,");
+  TEST_ASSERT_TRUE(r.c.armed);
+  TEST_ASSERT_EQUAL(0, onWrites);
+  DO("VOLT:PROT 6;:OUTP ON");
+  ASK("SEQ:STAT?", "1\n");
+}
+void memories() {
+  Rig r;
+  DO("APPL 7,0.7;VOLT:PROT 15;*SAV 3;:VOLT 5;VOLT:PROT 18;*RCL 3");
+  ASK("APPL?;VOLT:PROT?", "7.00,0.700;18.00\n");
+  reg[R_MEMORY + 4 * 5] = 4000;
+  REFUSED("CURR 0.1;*RCL 5", "-221,");
+}
+void keypad() {
+  Rig r;
+  DO("OUTP ON;:SYST:LOC");
+  TEST_ASSERT_TRUE(r.c.released);
+  REFUSED("VOLT 6", "-221,");
+  REFUSED("MEAS:VOLT?", "-221,");
+  reg[R_LOCK] = 1;
+  ASK("SYST:KLOC?", "0\n");
+  ASK("SYST:REM;KLOC?;:VOLT 6", "1\n");
+  TEST_ASSERT_EQUAL(600, reg[R_VSET]);
+  DO("SYST:LOC");
+  now += 60000;
+  DO("OUTP OFF");
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+  TEST_ASSERT_FALSE(r.c.released);
+}
+void keypad_refused_while_guarding() {
+  Rig r;
+  DO("OUTP:AUTO:TIME 5;TIME:STAT ON;:OUTP ON");
+  REFUSED("SYST:LOC", "-221,");
+  r.p.run("VOLT 6;:SYST:LOC;:VOLT 7");  // known only once the line is under way
+  TEST_ASSERT_TRUE(r.p.failed);
+  TEST_ASSERT_EQUAL_STRING_LEN("-221,", r.p.errors().c_str(), 5);
+  TEST_ASSERT_EQUAL(600, reg[R_VSET]);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  DO("OUTP OFF;:SYST:LOC");
+  TEST_ASSERT_TRUE(r.c.released);
+}
+void supply_gone() {
+  Rig r;
+  DO("OUTP ON");
+  dead = true;
+  now += 4000;
+  REFUSED("VOLT 6", "-241,");
+  r.p.run("OUTP OFF");
+  TEST_ASSERT_EQUAL_STRING_LEN("-241,", r.p.errors().c_str(), 5);
+  dead = false, r.run(1);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+}
+void common_commands() {
+  Rig r;
+  ASK("*OPC?;SYST:ERR:COUN?;*TST?", "1;0;0\n");
+  DO("*ESE 1;*CLS");
+  ASK("*ESE?", "1\n");
+  DO("OUTP:AUTO:TIME:STAT ON;:OUTP ON;*RST");
+  ASK("OUTP?;OUTP:AUTO:TIME:STAT?", "0;0\n");
+  r.p.run("NOPE");
+  TEST_ASSERT_EQUAL_STRING_LEN("-113,", r.p.run("SYST:ERR?").c_str(), 5);
+  ASK("SYST:ERR?", "0,\"No error\"\n");
+  DO("");
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(settings);
+  RUN_TEST(a_bad_part_stops_the_whole_line);
+  RUN_TEST(a_bad_line_leaves_a_live_output_on);
+  RUN_TEST(output_order);
+  RUN_TEST(a_failure_stops_the_rest);
+  RUN_TEST(readings);
+  RUN_TEST(auto_off);
+  RUN_TEST(sequence);
+  RUN_TEST(waiting_sequence_beyond_new_limits);
+  RUN_TEST(memories);
+  RUN_TEST(keypad);
+  RUN_TEST(keypad_refused_while_guarding);
+  RUN_TEST(supply_gone);
+  RUN_TEST(common_commands);
+  return UNITY_END();
+}
