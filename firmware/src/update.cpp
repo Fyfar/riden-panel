@@ -3,6 +3,7 @@
 #include <ESP8266WiFi.h>
 #include <Updater.h>
 #include <coredecls.h>
+#include "storage.h"
 
 const uint32_t SILENCE_MS = 15000;  // then the sender has gone
 
@@ -58,6 +59,9 @@ void updateRoutes(AsyncWebServer &web, bool (*trusted)(AsyncWebServerRequest *))
 void updateLoop(Control &control) {
   if (active && millis() - lastData > SILENCE_MS) stop();
   if (!active && !restartAt) control.updating = false;
-  if (restartAt && int32_t(millis() - restartAt) >= 0) ESP.restart();
+  if (restartAt && int32_t(millis() - restartAt) >= 0) {
+    storeNow();
+    ESP.restart();
+  }
 }
 #endif

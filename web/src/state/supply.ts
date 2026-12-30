@@ -1,15 +1,13 @@
 import { batch, signal } from '@preact/signals';
 import { api, Refused, scpi, type Dev, type Slot, type Step } from '../api';
 import type { Key } from '../format';
+import { CC, KEYPAD, NONE, ON, row, TRIP, unpack, type Row } from '../rows';
 import { t } from '../text/en';
-
-/** Time, volts, amps, watts; one a second. */
-export type Point = [number, number, number, number];
 
 export const dev = signal<Dev>({
   on: 0, vset: 0, iset: 0, ovp: 0, ocp: 0, v: 0, i: 0, p: 0, cc: 0, protect: 0, why: 0, vin: 0, vmax: 60, temp: 0,
   ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0],
-  armed: false, released: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0,
+  armed: false, released: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
 });
 /** There has been a first reading. */
 export const seen = signal(false);
@@ -17,7 +15,8 @@ export const seen = signal(false);
 export const released = signal(false);
 export const link = signal({ ok: false, text: t.link.connecting });
 export const error = signal('');
-export const hist = signal<Point[]>([]);
+/** The last half hour, one row a second. */
+export const hist = signal<Row[]>([]);
 /** Readings per second. */
 export const rate = signal(0);
 export const slots = signal<Slot[]>([]);
@@ -30,11 +29,18 @@ function setLink(ok: boolean, text: string) {
   if (link.value.ok != ok || link.value.text != text) link.value = { ok, text };
 }
 
+function record(flags: number, s?: Dev) {
+  const now = Date.now(), last = hist.value.at(-1);
+  if (!last || now - last.t >= 950) hist.value = [...hist.value.filter(r => r.t >= now - 1.82e6), row(now, flags, s?.v, s?.i, s?.p)];
+}
+
 function accept(s: Dev) {
   released.value = s.released;
-  if (s.released) return setLink(false, t.link.released);
-  if (!s.online) return setLink(false, t.link.silent);
-  const first = !seen.value, now = Date.now(), last = hist.value.at(-1);
+  if (s.released || !s.online) {
+    record(NONE | (s.released ? KEYPAD : 0));
+    return setLink(false, s.released ? t.link.released : t.link.silent);
+  }
+  const first = !seen.value;
   times.push(performance.now());
   if (times.length > 12) times.shift();
   batch(() => {
@@ -42,7 +48,7 @@ function accept(s: Dev) {
     seen.value = true;
     setLink(true, t.link.connected);
     rate.value = times.length > 1 ? ((times.length - 1) / (times.at(-1)! - times[0])) * 1000 : 0;
-    if (!last || now - last[0] >= 950) hist.value = [...hist.value.filter(p => p[0] >= now - 1.82e6), [now, s.v, s.i, s.p]];
+    record((s.on && ON) | (s.cc && CC) | Math.min(s.protect, 3) << TRIP, s);
   });
   if (first) loadSteps().then(loadSlots);
 }
@@ -102,13 +108,8 @@ export async function loadSlots() {
 /** The board keeps half an hour, so a reload or a sleeping tab loses nothing. */
 async function loadHistory() {
   try {
-    const a = new Uint16Array(await (await api('history')).arrayBuffer()), n = a.length / 2, now = Date.now(), all: Point[] = [];
-    for (let k = 0; k < n; k++) {
-      if (a[2 * k] == 0xffff) continue; // no reading
-      const v = a[2 * k] / 100, i = a[2 * k + 1] / 1000;
-      all.push([now - (n - 1 - k) * 1000, v, i, v * i]);
-    }
-    hist.value = all;
+    const a = new Uint16Array(await (await api('history')).arrayBuffer()), n = a.length / 2, now = Date.now();
+    hist.value = Array.from({ length: n }, (_, k) => unpack(now - (n - 1 - k) * 1000, a[2 * k], a[2 * k + 1]));
   } catch {}
 }
 

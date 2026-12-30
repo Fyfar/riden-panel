@@ -4,6 +4,7 @@
 #include <ESPAsyncWebServer.h>
 #include <deque>
 #include <vector>
+#include "history.h"
 #include "network.h"
 #include "page.h"  // generated from web/ by tools/build_page.py
 #include "scpi.h"
@@ -43,12 +44,11 @@ static std::deque<Job> jobs;
 static const size_t MAX_JOBS = 8;
 
 static const uint16_t HISTORY = 1800;  // seconds
-static uint16_t ring[HISTORY][2];      // volts x100, amps x1000; 0xFFFF = no reading
+static Reading ring[HISTORY];
 static uint16_t ringHead, ringCount;
 
 void httpRecord() {
-  ring[ringHead][0] = s->online() ? s->regs[R_V] : 0xFFFF;
-  ring[ringHead][1] = s->online() ? s->regs[R_I] : 0xFFFF;
+  ring[ringHead] = readingOf(*s, c->released);
   ringHead = (ringHead + 1) % HISTORY;
   if (ringCount < HISTORY) ringCount++;
 }
@@ -73,13 +73,13 @@ static Reply stateReply() {
            "{\"online\":%s,\"on\":%d,\"v\":%.2f,\"i\":%.3f,\"p\":%.2f,\"vset\":%.2f,\"iset\":%.3f,"
            "\"ovp\":%.2f,\"ocp\":%.3f,\"vin\":%.2f,\"vmax\":%.2f,\"temp\":%d,\"ah\":%.3f,\"wh\":%.3f,"
            "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
-           "\"model\":%u,\"fw\":%.2f,\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"reset\":\"%s\","
+           "\"model\":%u,\"fw\":%.2f,\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
            "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"released\":%s,\"port\":%s,\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d}",
            s->online() ? "true" : "false", s->regs[18], s->regs[10] / 100.0, s->regs[11] / 1000.0, s->reg32(12) / 100.0,
            s->regs[8] / 100.0, s->regs[9] / 1000.0, s->prot[0] / 100.0, s->prot[1] / 1000.0, s->regs[14] / 100.0, s->maxVolts(),
            s->regs[4] ? -s->regs[5] : s->regs[5], s->reg32(38) / 1000.0, s->reg32(40) / 1000.0, s->regs[17], s->regs[16], s->regs[15],
            (unsigned long)c->secondsOn(), s->opts[1], s->opts[2], s->opts[5], s->regs[0], s->regs[3] / 100.0, s->reg32(1),
-           VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, millis() / 1000, ESP.getFreeHeap(), ESP.getResetReason().c_str(),
+           VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, millis() / 1000, ESP.getFreeHeap(), (unsigned long)flashErases(), ESP.getResetReason().c_str(),
            c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
            c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps,
            fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", setupName(), setupPass(), txPower(), txFull() ? "true" : "false", c->why);
@@ -156,7 +156,7 @@ static Reply handleUpdate(const Args &a) {
   return {200, IMAGE};
 }
 
-// Oldest to newest, one pair a second: volts x100 and amps x1000 as little-endian uint16.
+// Oldest to newest, one Reading a second, little-endian.
 static void sendHistory(AsyncWebServerRequest *r) {
   size_t start = (ringCount < HISTORY ? 0 : ringHead) * 4, total = ringCount * 4;
   auto *res = r->beginResponse("application/octet-stream", total, [start, total](uint8_t *out, size_t room, size_t at) {

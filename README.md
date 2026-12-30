@@ -10,7 +10,7 @@ without internet.
 ![Tested on: RK6006](https://img.shields.io/badge/tested%20on-RK6006-f59e0b)
 ![Stack: ESP8266 · C++ · Preact · TypeScript](https://img.shields.io/badge/stack-ESP8266%20·%20C%2B%2B%20·%20Preact%20·%20TypeScript-3b82f6)
 
-![Riden Panel in a browser: output button, voltage and current settings, presets and an operating point map on the left, large live readings and a trend chart on the right](./images/panel.png)
+![Riden Panel in a browser: output button, voltage and current settings, presets and an operating point map on the left, large live readings and a trend chart with markers on the right, here with simulated values](./images/panel.png)
 
 > [!IMPORTANT]
 > **This firmware is for the ESP8266 board, not for the supply.** The RK6006 keeps its own firmware, unchanged. You have to
@@ -22,7 +22,10 @@ without internet.
 
 ## What it does
 
-- Shows voltage, current and power in large digits, with charge, energy and a chart of the last 30 minutes.
+- Shows voltage, current and power in large digits, with charge and energy.
+- Draws the last 30 minutes as a chart you can zoom. It marks when the output went on or off, reached the current limit (CC) or
+  tripped, and shows average, lowest and highest values, charge and energy for the part you see.
+- Saves all of it as a CSV file for a spreadsheet.
 - Sets voltage, current limit and both cutoffs. Type a value, step a digit, or drag the point on the map.
 - Loads and saves the supply's own memories, M1 to M9.
 - Switches the output off by itself after a set time or charge, or when the current drops.

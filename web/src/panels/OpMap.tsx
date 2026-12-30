@@ -2,6 +2,7 @@ import { useSignal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
 import { quart } from '../format';
 import { draft, release, stage, want } from '../state/draft';
+import { NONE } from '../rows';
 import { dev, hist, seen } from '../state/supply';
 import { t } from '../text/en';
 import { useSize } from '../ui/useSize';
@@ -60,7 +61,7 @@ export function OpMap() {
         {staged && <path d={`M${LEFT} ${Y(is)}H${X(vs)}V${Y(0)}`} fill="none" stroke="var(--sink)" stroke-dasharray="6 4" stroke-width="2" />}
         {(d.on || d.v > 0) && <>
           <path d={`M${X(0)} ${Y(0)}L${px} ${py}`} stroke="var(--sdim)" />
-          {hist.value.slice(-24).map((p, n) => p[1] <= maxV && p[2] <= maxI && <circle key={n} cx={X(p[1])} cy={Y(p[2])} r="3" fill="var(--sink)" opacity={n / 60} />)}
+          {hist.value.slice(-24).map(({ f, v: [, v], i: [, i] }, n) => !(f & NONE) && v <= maxV && i <= maxI && <circle key={n} cx={X(v)} cy={Y(i)} r="3" fill="var(--sink)" opacity={n / 60} />)}
           <circle cx={px} cy={py} r="8" fill="var(--sink)" stroke="var(--sbg)" stroke-width="2" />
           <text x={px + (flip ? -15 : 15)} y={py + (py < TOP + 50 ? 24 : -9)} text-anchor={flip ? 'end' : 'start'} fill="var(--sink)" font-weight="600">{`${d.v.toFixed(2)} V, ${d.i.toFixed(3)} A`}</text>
         </>}

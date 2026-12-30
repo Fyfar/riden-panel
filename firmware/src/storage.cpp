@@ -1,12 +1,27 @@
 #ifdef ARDUINO
 #include "storage.h"
 #include <EEPROM.h>
+#include "saver.h"
 
 const int WIFI_AT = 256;  // behind the settings, with room for them to grow
 const int PASS_AT = 384, TX_AT = 456;
 static_assert(PASS_AT + sizeof(SetupPass) <= TX_AT, "the setup password would overwrite the power");
 static_assert(WIFI_AT + sizeof(Wifi) <= PASS_AT, "the Wi-Fi network would overwrite the setup password");
 static_assert(sizeof(Saved) <= WIFI_AT, "the settings would overwrite the Wi-Fi network");
+
+static uint32_t erases;
+uint32_t flashErases() { return erases; }
+
+// The only place that writes to flash, apart from an update. False when nothing has changed.
+template <typename T> static bool put(int at, const T &x) {
+  T old;
+  EEPROM.get(at, old);
+  if (!memcmp(&old, &x, sizeof x)) return false;
+  EEPROM.put(at, x);
+  EEPROM.commit();
+  erases++;
+  return true;
+}
 
 void loadSaved(Saved &out) {
   EEPROM.begin(TX_AT + sizeof(TxPower));
@@ -17,10 +32,10 @@ void loadSaved(Saved &out) {
   if (s.magic == magic && s.steps && s.steps <= MAX_STEPS) out = s;
 }
 
-void storeSaved(const Saved &s) {
-  EEPROM.put(0, s);
-  EEPROM.commit();
-}
+static Saver saver([](const Saved &s) { return put(0, s); });
+void storeSaved(const Saved &s) { saver.store(s); }
+void storeLoop() { saver.tick(); }
+void storeNow() { saver.flush(); }
 
 void loadTxPower(TxPower &out) {
   TxPower t;
@@ -29,10 +44,7 @@ void loadTxPower(TxPower &out) {
   if (t.magic == magic) out = t;
 }
 
-void storeTxPower(const TxPower &t) {
-  EEPROM.put(TX_AT, t);
-  EEPROM.commit();
-}
+void storeTxPower(const TxPower &t) { put(TX_AT, t); }
 
 void loadSetupPass(SetupPass &out) {
   SetupPass p;
@@ -41,10 +53,7 @@ void loadSetupPass(SetupPass &out) {
   if (p.magic == magic && !p.pass[63] && strlen(p.pass) >= 8) out = p;
 }
 
-void storeSetupPass(const SetupPass &p) {
-  EEPROM.put(PASS_AT, p);
-  EEPROM.commit();
-}
+void storeSetupPass(const SetupPass &p) { put(PASS_AT, p); }
 
 bool loadWifi(Wifi &out) {
   Wifi w;
@@ -58,7 +67,6 @@ bool loadWifi(Wifi &out) {
 void storeWifi(const Wifi &w) {
   Wifi s = w;
   s.magic = Wifi().magic;
-  EEPROM.put(WIFI_AT, s);
-  EEPROM.commit();
+  put(WIFI_AT, s);
 }
 #endif

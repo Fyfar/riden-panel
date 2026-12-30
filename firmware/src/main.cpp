@@ -27,7 +27,10 @@ void setup() {
   if (OTA) {
     ArduinoOTA.setHostname("riden");  // also registers riden.local
     ArduinoOTA.setPassword(OTA_PASS);
-    ArduinoOTA.onStart([] { control.off(UPDATING); });
+    ArduinoOTA.onStart([] {
+      control.off(UPDATING);
+      storeNow();
+    });
     ArduinoOTA.begin();
   } else MDNS.begin("riden");
   httpBegin(supply, control);
@@ -41,6 +44,7 @@ void loop() {
   updateLoop(control);
   httpLoop();
   portLoop(supply, control);
+  storeLoop();
   if (millis() - lastPoll >= 400) {
     lastPoll = millis();
     control.tick();

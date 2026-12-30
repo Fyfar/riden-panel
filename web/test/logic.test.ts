@@ -1,9 +1,10 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, Refused, scpi } from '../src/api';
 import { crc32, imageVersion, newer } from '../src/update';
+import { CC, columns, csv, figures, KEYPAD, labels, marks, NONE, ON, row, unpack, type Kind } from '../src/rows';
 import { fmt, hms, nice, num, quart } from '../src/format';
 import { commit, draft, held, setAsk, stage, undo, waiting } from '../src/state/draft';
-import { dev, error } from '../src/state/supply';
+import { connect, dev, error, hist } from '../src/state/supply';
 
 let sent: string[], reply: () => Response;
 const settle = () => new Promise(r => setTimeout(r, 5));
@@ -105,4 +106,56 @@ test('errors from the board', async () => {
   const e = await scpi('VOLT 1').catch(e => e);
   expect([e.message, e instanceof Refused]).toEqual(['did not take it', false]);
   await expect(api('state')).resolves.toBeTruthy();
+});
+
+const kinds = (rows: Parameters<typeof marks>[0]) => marks(rows).map(m => `${m.t / 1000} ${m.kind}`);
+test('readings from the board', () => {
+  expect(unpack(5, 6200 | 0x6000, 6200 | 2 << 13)).toEqual(row(5, ON | CC | 32, 62, 6.2));
+  expect([unpack(5, 0xffff, 0).f, unpack(5, 0xffff, 1).f]).toEqual([NONE, NONE | KEYPAD]);
+});
+test('figures: averages by time, both ends cut, gaps and silence counted', () => {
+  const rows = [row(1000, ON, 10, 1), row(2000, ON, 20, 2), row(12000, ON, 30, 3), row(13000, NONE)];
+  const all = figures(rows, 0, 13000);
+  expect([all.v, all.i, all.p, all.time, all.missing]).toEqual([[10, 20, 30], [1, 2, 3], [10, 140 / 3, 90], 3000, 10000]);
+  expect([all.ah * 3600, all.wh * 3600].map(x => +x.toFixed(9))).toEqual([6, 140]);
+  const part = figures(rows, 500, 1250);
+  expect([part.time, part.missing, +(part.ah * 3600).toFixed(9)]).toEqual([750, 0, 1]);
+  expect(figures([], 0, 1000).time).toBe(0);
+});
+test('a gap breaks the line', () => {
+  expect(columns([row(1000, ON, 5, 1), row(9000, ON, 6, 1), row(10000, NONE)])[1]).toEqual([5, null, 6, null]);
+});
+test('markers', () => {
+  const cv = ON, cc = ON | CC, at = (...f: number[]) => kinds(f.map((x, k) => row(k * 1000, x, 5, 1)));
+  expect(at(0, cv, cc, cc, cv, 0)).toEqual(['1 on', '2 cc', '4 cv', '5 off']);
+  expect(at(0, cc)).toEqual(['1 on', '1 cc']);
+  expect(at(cv, 1 << 4, 1 << 4, cv, 2 << 4)).toEqual(['1 ovp', '3 on', '4 ocp']);
+  expect(at(cv, NONE, NONE, cc, NONE | KEYPAD, 0)).toEqual(['1 silent', '3 back', '3 cc', '4 keypad', '5 back', '5 off']);
+});
+test('constant power is only guessed where voltage changes and power does not', () => {
+  const load = (n: number, volts: (k: number) => number, amps: (v: number) => number) => kinds(Array.from({ length: n }, (_, k) => row(k * 1000, ON, volts(k), amps(volts(k)))));
+  expect(load(20, k => 10 + k * 0.2, v => 20 / v)).toEqual(['0 power']);
+  expect(load(9, k => 10 + k * 0.5, v => 20 / v)).toEqual([]);
+  expect(load(60, () => 12, () => 1)).toEqual([]);
+  expect(load(60, k => 10 + k * 0.2, v => v / 10)).toEqual([]);
+});
+test('markers that would overlap share a label', () => {
+  const m = [0, 5, 200].map(t => ({ t, kind: 'cc' as Kind }));
+  expect(labels(m, t => t, k => k, s => s.length * 8, 210).map(l => [l.x, l.text])).toEqual([[0, 'cc +1'], [162, 'cc']]);
+});
+test('CSV', () => {
+  const rows = [row(1000, 0), row(2000, ON | CC, 5, 1.5), row(3000, NONE)], lines = csv(rows).split('\r\n'), f = figures(rows, 0, 3000);
+  expect(lines[0].split(',').length).toBe(14);
+  expect(lines[2].slice(20)).toBe(`1,5.00,5.00,5.00,1.500,1.500,1.500,7.50,${f.ah.toFixed(6)},${f.wh.toFixed(6)},on,cc,on cc`);
+  expect(lines[3].slice(20)).toBe(`2,,,,,,,,${f.ah.toFixed(6)},${f.wh.toFixed(6)},,,silent`);
+});
+test('a reload gives the same readings as watching', async () => {
+  vi.stubGlobal('document', { addEventListener: () => {} });
+  vi.stubGlobal('fetch', async (url: string) => (url == '/api/history' ? new Response(Uint16Array.from([1200 | 0x6000, 1500, 0xffff, 1]))
+    : new Response(url == '/api/state' ? JSON.stringify(state({ on: 1, cc: 1, v: 12, i: 1.5, p: 18 })) : '[]')));
+  hist.value = [];
+  connect();
+  await settle();
+  const [a, b] = hist.value;
+  expect([{ ...a, t: 0 }, b.f]).toEqual([row(0, ON | CC, 12, 1.5, 18), NONE | KEYPAD]);
 });

@@ -5,7 +5,7 @@ from pathlib import Path
 Import("env")
 root = Path(env["PROJECT_DIR"])
 web, page = root / "web", root / "web/dist/index.html"
-LIMIT = 100_000
+LIMIT = 150_000
 
 sources = [web / f for f in ("index.html", "package-lock.json", "vite.config.ts", "tsconfig.json")]
 sources += [f for d in ("src", "fonts") for f in (web / d).rglob("*") if f.is_file()]

@@ -1,7 +1,10 @@
 #pragma once
 #include "control.h"
 void loadSaved(Saved &out);  // leaves the defaults when nothing valid is stored
-void storeSaved(const Saved &s);
+void storeSaved(const Saved &s);  // at most one write a minute, see saver.h
+void storeLoop();                 // writes what waited long enough; call it all the time
+void storeNow();                  // writes what waits; call it before a restart
+uint32_t flashErases();           // since the start
 
 struct Wifi {
   uint32_t magic = 0x57494631;

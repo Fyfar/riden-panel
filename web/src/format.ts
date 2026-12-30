@@ -8,6 +8,8 @@ export const FIELD: Record<Key, { unit: 'V' | 'A'; digits: number; max: number }
 export const KEYS = Object.keys(FIELD) as Key[];
 export const fmt = (k: Key, x: number) => x.toFixed(FIELD[k].digits);
 
+export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
 const scale = (steps: number[]) => (x: number) => {
   const p = 10 ** Math.floor(Math.log10(x));
   return steps.find(m => m * p >= x * 0.9999)! * p;
