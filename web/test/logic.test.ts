@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, Refused, scpi } from '../src/api';
 import { crc32, imageVersion, newer } from '../src/update';
-import { CC, columns, csv, figures, KEYPAD, labels, marks, NONE, ON, row, unpack, type Kind } from '../src/rows';
+import { CC, columns, csv, figures, inside, KEYPAD, labels, marks, move, nearest, NONE, ON, places, row, unpack, type Kind } from '../src/rows';
 import { fmt, hms, nice, num, quart } from '../src/format';
 import { commit, draft, held, setAsk, stage, undo, waiting } from '../src/state/draft';
 import { connect, dev, error, hist } from '../src/state/supply';
@@ -121,6 +121,14 @@ test('figures: averages by time, both ends cut, gaps and silence counted', () =>
   const part = figures(rows, 500, 1250);
   expect([part.time, part.missing, +(part.ah * 3600).toFixed(9)]).toEqual([750, 0, 1]);
   expect(figures([], 0, 1000).time).toBe(0);
+});
+test('cursors stand on readings, inside the visible part, A before B', () => {
+  const all = places([row(2000, 0), row(3000, 0), row(9000, 0)], 1000), whole = inside(all, 0, 9999);
+  expect([all, whole]).toEqual([[1000, 2000, 3000, 9000], [0, 3]]);
+  expect([-5, 2400, 2600, 99999].map(t => nearest(all, t))).toEqual([0, 1, 2, 3]);
+  expect([inside(all, 1500, 5000), inside(all, 4000, 5000), inside(all, 500, 1500), inside(all, 8000, 9500)]).toEqual([[1, 2], [2, 3], [0, 1], [2, 3]]);
+  expect([move(all, [1000, 9000], 0, 9, whole), move(all, [2000, 9000], 1, -4, whole), move(all, [1000, 9000], 1, 3, [1, 2])]).toEqual([[3000, 9000], [2000, 3000], [1000, 3000]]);
+  expect(places([], 1000)).toEqual([]);
 });
 test('a gap breaks the line', () => {
   expect(columns([row(1000, ON, 5, 1), row(9000, ON, 6, 1), row(10000, NONE)]).lines[0][1]).toEqual([5, null, 6, null]);

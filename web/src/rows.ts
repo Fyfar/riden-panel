@@ -40,7 +40,7 @@ export function columns(rows: Row[], every = 1000) {
   return { times, lines: [v, i, [p, p, p]] };
 }
 
-interface Figures { v: Range; i: Range; p: Range; ah: number; wh: number; time: number; missing: number }
+export interface Figures { v: Range; i: Range; p: Range; ah: number; wh: number; time: number; missing: number }
 /** Everything about the time between from and to. Calls each with every row in it and the figures so far. */
 export function figures(rows: Row[], from: number, to: number, every = 1000, each?: (k: number, f: Figures) => void): Figures {
   const none = (): Range => [Infinity, 0, -Infinity], f: Figures = { v: none(), i: none(), p: none(), ah: 0, wh: 0, time: 0, missing: 0 };
@@ -67,6 +67,28 @@ export function figures(rows: Row[], from: number, to: number, every = 1000, eac
     each?.(k, f);
   });
   return f;
+}
+
+/** Two times on the chart, or two places in a list of them. */
+export type Pair = [number, number];
+/** Where a cursor may stand: at each reading, and where the first one begins, or its charge would be missing. */
+export const places = (rows: Row[], every: number) => (rows.length ? [rows[0].t - every, ...rows.map(r => r.t)] : []);
+/** The place closest to t. */
+export function nearest(all: number[], t: number) {
+  let k = 0;
+  all.forEach((x, n) => { if (Math.abs(x - t) < Math.abs(all[k] - t)) k = n; });
+  return k;
+}
+/** The first and last place between two times. Two neighbours if there is only one or none. */
+export function inside(all: number[], from: number, to: number): Pair {
+  const next = all.findIndex(t => t >= from), last = all.length - 1, beyond = all.findIndex(t => t > to);
+  const a = next < 0 ? last : next, b = beyond < 0 ? last : Math.max(0, beyond - 1);
+  return a == b ? [Math.max(0, a - 1), Math.max(1, a)] : [Math.min(a, b), Math.max(a, b)];
+}
+/** Puts cursor n on place k, but not beyond the shown places or the other cursor. */
+export function move(all: number[], at: Pair, n: 0 | 1, k: number, [first, last]: Pair): Pair {
+  const seen = Math.min(Math.max(k, first), last);
+  return n ? [at[0], all[Math.max(seen, nearest(all, at[0]) + 1)]] : [all[Math.min(seen, nearest(all, at[1]) - 1)], at[1]];
 }
 
 export type Kind = 'on' | 'off' | 'cc' | 'cv' | 'ovp' | 'ocp' | 'trip' | 'keypad' | 'silent' | 'back' | 'power' | 'set' | 'step' | 'mark' | 'dropped';

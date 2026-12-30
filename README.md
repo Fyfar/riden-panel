@@ -24,7 +24,8 @@ without internet.
 
 - Shows voltage, current and power in large digits, with charge and energy.
 - Draws the last 30 minutes as a chart you can zoom. It marks when the output went on or off, reached the current limit (CC) or
-  tripped, and shows average, lowest and highest values, charge and energy for the part you see.
+  tripped, and shows average, lowest and highest values for the part you see.
+- Measures time, charge and energy between two cursors. Pause the chart or open a log, press **Cursors** and drag A and B.
 - Logs for hours or days on the board, with the page closed. See [Logging](#logging).
 - Saves the chart or a whole log as a CSV file for a spreadsheet.
 - Sets voltage, current limit and both cutoffs. Type a value, step a digit, or drag the point on the map.
@@ -50,6 +51,7 @@ Any interval from 1 second to 1 hour works. Each row is the reading at that time
 all the while, so the chart also shows the lowest and highest in between, and charge and energy count every reading.
 
 - Choose a log in the list next to **Chart** to see it, also while it is running. **Save CSV** then saves the whole log.
+- Press **Cursors** to see the charge and energy of the log, or drag A and B to measure a part of it.
 - The log notes when the output went on or off and why, trips, changed settings and lost readings. **Mark** adds a note of your own.
 - It ends when you stop it, when its space is full, before an update and, if you leave that ticked, when the output turns off.
 - New logs use free space first and then replace the oldest ones.
