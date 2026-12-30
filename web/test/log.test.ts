@@ -30,15 +30,22 @@ test('a log written by the firmware', () => {
   expect([more.length, log.id, log.start, log.every, log.parts.length]).toEqual([0, 1, 1767100000000, 10000, 2]);
   expect([rows.length, end, rows[0].t - log.start]).toEqual([276, 1, 10000]);
   expect(rows.every((r, k) => !k || r.t - rows[k - 1].t == 10000)).toBe(true);
-  expect(marks.map(m => m.kind + (m.n || ''))).toEqual(['on', 'cc', 'set', 'cv', 'mark1', 'silent', 'back', 'off2']);
-  expect(marks.find(m => m.kind == 'set')).toMatchObject({ v: 12, i: 1 });
+  expect(marks.map(m => m.kind + (m.n || ''))).toEqual(['on', 'cc', 'cv', 'set', 'mark1', 'silent', 'back', 'off2']);
+  expect(marks.find(m => m.kind == 'set')).toMatchObject({ set: [12, 1] });
   expect(rows[20].v[0]).toBeGreaterThanOrEqual(10);
   expect(rows[20].i[2]).toBeGreaterThan(rows[20].i[0]);
-  expect(rows[20].p).toBeCloseTo(rows[20].v[1] * rows[20].i[1], 1);
+  const r = rows[20]; // 20 readings of about 10 V, the current rising by 1 mA each
+  expect([r.i[2] - r.i[0], r.i[2] - r.i[1], r.mean!.i - r.i[0]].map(x => +x.toFixed(3))).toEqual([0.019, 0, 0.01]);
+  expect(r.mean!.p).toBeCloseTo(r.mean!.i * 10, 1);
   const f = figures(rows, -Infinity, Infinity, log.every);
   expect([f.time + f.missing, f.missing]).toEqual([2760000, rows.filter(r => r.f & NONE).length * 10000]);
   const lines = csv(rows, log.every, marks).trim().split('\r\n');
-  expect([lines.length, lines.at(-1)!.split(',')[1]]).toEqual([277, '2750']);
+  const at = (event: string) => lines.map(x => x.split(',')).find(x => x[8].split(' ').includes(event))!;
+  expect(lines[0]).toBe('time,elapsed_s,voltage_V,current_A,power_W,charge_Ah,energy_Wh,mode,event');
+  expect(lines.at(-1)!.split(',')[1]).toBe('2750');
+  expect([at('cc')[7], at('cv')[7], at('off')[7]]).toEqual(['CC', 'CV', 'OFF']);
+  expect(+at('cc')[2]).toBeGreaterThan(9); // the reading at that moment
+  expect(at('silent').slice(2, 5)).toEqual(['', '', '']);
   expect(lines.filter(x => /mark1/.test(x)).length).toBe(1);
 });
 

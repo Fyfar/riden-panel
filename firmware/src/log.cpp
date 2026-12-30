@@ -1,7 +1,7 @@
 #include "log.h"
 #include <string.h>
 
-const uint32_t MAGIC = 0x474F4C52;  // "RLOG"
+const uint32_t MAGIC = 0x32474C52;  // "RLG2"
 const uint32_t SAVE_MS = 60000;     // a power cut loses at most this much
 const uint8_t BURST = 20, KEEP = 5; // events at once; the last few are kept for the important ones
 
@@ -37,7 +37,7 @@ const char *Log::start(uint32_t seconds, uint32_t time, bool with) {
   rowAt = millis();
   now = LogSlot(), count = 0;
   seen = s.lastOk;
-  was = c.released ? L_NONE | L_KEYPAD : !s.online() ? L_NONE : s.on() ? L_ON : 0;
+  was = c.released ? L_NONE | L_KEYPAD : !s.online() ? L_NONE : s.on() ? L_ON : 0;  // without L_CC, so a log that starts in CC says so
   wasV = s.regs[R_VSET], wasI = s.regs[R_ISET], wasTrip = s.regs[R_PROTECT], wasStep = c.step;
   return "";
 }
@@ -56,15 +56,17 @@ void Log::push(LogSlot &slot) {
 
 void Log::event(LogEvent type, uint16_t value) {
   if (!active || ending) return;
-  bool minor = type == E_SET || type == E_STEP;
+  bool minor = type == E_SET || type == E_STEP || type == E_CC || type == E_CV;
   if (type != E_END && (budget <= (minor ? KEEP : 0) || waiting >= WAITING - 4 || room() <= 2)) {
     dropped++;
     return;
   }
   if (budget) budget--;
+  // Rounded up, to the row that this will be in.
+  uint32_t into = (millis() - rowAt + 999) / 1000;
   LogSlot e;
   e.kind = 0x80 | type;
-  e.event = {value, uint32_t(rows * every + (millis() - rowAt) / 1000), s.regs[R_VSET], s.regs[R_ISET], {}};
+  e.event = {value, rows * every + (into < every ? into : every), s.regs[R_VSET], s.regs[R_ISET], s.regs[R_V], s.regs[R_I]};
   push(e);
 }
 
@@ -85,7 +87,7 @@ void Log::stop(LogEnd why) {
 void Log::compare(uint8_t is) {
   if (is & L_NONE) {
     if (is != was) event(is & L_KEYPAD ? E_KEYPAD : E_SILENT);
-    was = is | (was & L_ON);
+    was = is | (was & (L_ON | L_CC));
     return;
   }
   if (was & L_NONE) event(E_BACK);
@@ -93,6 +95,7 @@ void Log::compare(uint8_t is) {
   bool on = is & L_ON, wasOn = was & L_ON;
   if (trip && trip != wasTrip) event(E_TRIP, trip);
   else if (on != wasOn) event(on ? E_ON : E_OFF, on ? 0 : c.why);
+  if (on && ((is ^ (wasOn ? was : 0)) & L_CC)) event(is & L_CC ? E_CC : E_CV);
   if (c.step >= 0 && c.step != wasStep) event(E_STEP, c.step + 1);
   else if (v != wasV || i != wasI) event(E_SET);
   was = is, wasV = v, wasI = i, wasTrip = trip, wasStep = c.step;
@@ -101,9 +104,8 @@ void Log::compare(uint8_t is) {
 
 void Log::closeRow() {
   if (count) {
-    now.row.v[1] = (sum[0] + count / 2) / count;
-    now.row.i[1] = (sum[1] + count / 2) / count;
-    now.row.p = (sum[2] + count / 2) / count;
+    now.row.iavg = (sum[0] + count / 2) / count;
+    now.row.pavg = (sum[1] + count / 2) / count;
   } else {
     now = LogSlot();
     now.kind = L_NONE | (c.released ? L_KEYPAD : 0);
@@ -116,28 +118,29 @@ void Log::closeRow() {
   }
   push(now);
   rows++;
-  now = LogSlot(), count = 0, sum[0] = sum[1] = sum[2] = 0;
+  now = LogSlot(), count = 0, sum[0] = sum[1] = 0;
 }
 
 void Log::watch() {
   if (!active || ending) return;
   bool none = c.released || !s.online();
-  uint8_t state = none ? L_NONE | (c.released ? L_KEYPAD : 0) : s.on() ? L_ON : 0;
+  uint8_t state = none ? L_NONE | (c.released ? L_KEYPAD : 0) : !s.on() ? 0 : s.regs[R_CC] ? L_ON | L_CC : L_ON;
   if (none) {
-    if (state != (was & ~L_ON)) compare(state);
+    if (state != (was & ~(L_ON | L_CC))) compare(state);
   } else if (s.lastOk != seen) {
     seen = s.lastOk;
     uint32_t watts = s.reg32(R_P);
-    const uint16_t x[2] = {s.regs[R_V], s.regs[R_I]};
-    uint16_t *to[2] = {now.row.v, now.row.i};
-    for (int k = 0; k < 2; k++) {
-      if (!count || x[k] < to[k][0]) to[k][0] = x[k];
-      if (!count || x[k] > to[k][2]) to[k][2] = x[k];
-      sum[k] += x[k];
-    }
-    sum[2] += watts > 0xFFFF ? 0xFFFF : watts;
+    const uint16_t v = s.regs[R_V], i = s.regs[R_I];
+    auto &r = now.row;
+    r.v = v, r.i = i;
+    if (!count || v < r.vmin) r.vmin = v;
+    if (!count || v > r.vmax) r.vmax = v;
+    if (!count || i < r.imin) r.imin = i;
+    if (!count || i > r.imax) r.imax = i;
+    sum[0] += i;
+    sum[1] += watts > 0xFFFF ? 0xFFFF : watts;
     count++;
-    now.kind |= s.on() ? L_ON | (s.regs[R_CC] ? L_CC : L_CV) : 0;
+    now.kind = state;
     compare(state);
   }
   while (!ending && millis() - rowAt >= every * 1000u) {  // late: the seconds nobody measured become rows without a reading

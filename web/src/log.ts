@@ -22,7 +22,7 @@ const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLengt
 
 function part(b: Uint8Array, sector: number): Part | undefined {
   const d = view(b), n = (at: number) => d.getUint32(at, true);
-  if (n(0) != 0x474f4c52 || n(4) != crc16(b.subarray(8, HEAD))) return;
+  if (n(0) != 0x32474c52 || n(4) != crc16(b.subarray(8, HEAD))) return;
   return { sector, seq: n(8), start: n(12), rows: n(16), every: d.getUint16(20, true), nth: d.getUint16(22, true) };
 }
 
@@ -55,18 +55,21 @@ export const full = (b: Uint8Array) => b[SECTOR - SLOT] != 0xff;
 /** Whether a sector still holds what it did when the logs were listed. */
 export const same = (b: Uint8Array, p: Part) => part(b, p.sector)?.seq == p.seq;
 
-const EVENT: (Kind | undefined)[] = [, 'on', 'off', 'trip', 'set', 'step', 'silent', 'keypad', 'back', 'mark', 'dropped'];
+const EVENT: (Kind | undefined)[] = [, 'on', 'off', 'trip', 'set', 'step', 'silent', 'keypad', 'back', 'mark', 'dropped', , 'cc', 'cv'];
 const END = 11;
 
 function event(d: DataView, start: number): Mark {
   const n = d.getUint16(2, true), kind = EVENT[d.getUint8(0) & 0x7f] ?? 'trip', trip = kind == 'trip' ? (['ovp', 'ocp'] as Kind[])[n - 1] : undefined;
-  return { t: start + d.getUint32(4, true) * 1000, kind: trip ?? kind, n, v: d.getUint16(8, true) / 100, i: d.getUint16(10, true) / 1000 };
+  return { t: start + d.getUint32(4, true) * 1000, kind: trip ?? kind, n, set: [d.getUint16(8, true) / 100, d.getUint16(10, true) / 1000], now: [d.getUint16(12, true) / 100, d.getUint16(14, true) / 1000] };
 }
 
 function reading(d: DataView, t: number): Row {
-  const f = d.getUint8(0), n = (at: number) => d.getUint16(at, true);
+  const f = d.getUint8(0);
   if (f & 8) return { t, f: NONE | (f & 16 ? KEYPAD : 0), v: [0, 0, 0], i: [0, 0, 0], p: 0 };
-  return { t, f: (f & 1 && ON) | (f & 2 && CC), v: [n(2) / 100, n(4) / 100, n(6) / 100], i: [n(8) / 1000, n(10) / 1000, n(12) / 1000], p: n(14) / 100 };
+  const bits = (at: number, wide = 13) => Math.floor(d.getUint32(Math.min(at >> 3, 12), true) / 2 ** (at - 8 * Math.min(at >> 3, 12))) % 2 ** wide;
+  const [vmin, v, vmax, imin, i, imax, mean] = Array.from({ length: 7 }, (_, k) => bits(16 + 13 * k));
+  return { t, f: (f & 1 && ON) | (f & 2 && CC), v: [vmin / 100, v / 100, vmax / 100], i: [imin / 1000, i / 1000, imax / 1000], p: (v * i) / 1e5,
+    mean: { i: mean / 1000, p: bits(107, 16) / 100 } };
 }
 
 /** end: why it ended, 0 = it is running or the board lost power. */
@@ -98,6 +101,6 @@ export function decode(log: Log, sectors: Map<number, Uint8Array>): Content {
     for (let at = HEAD; at < SECTOR && b[at] != 0xff; at += SLOT) if (slot(b.subarray(at, at + SLOT), log.start + (n + 1) * log.every)) n++;
   }
   // The board noted the rest itself, to the second.
-  const seen = marks(rows).filter(m => ['cc', 'cv', 'power'].includes(m.kind));
+  const seen = marks(rows).filter(m => m.kind == 'power');
   return { rows, marks: [...seen, ...events].sort((a, b) => a.t - b.t), end };
 }

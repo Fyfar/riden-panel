@@ -19,15 +19,16 @@ struct alignas(4) LogSlot {
   uint8_t kind = 0;  // 0xFF = not written. Bit 7 clear: a row with LogFlags. Set: an event
   uint8_t sum = 0;   // low byte of the crc16 with this byte 0
   union {
-    struct { uint16_t v[3], i[3], p; } row;                     // min, avg, max: V x100, A x1000; average W x100
-    struct __attribute__((packed)) { uint16_t value; uint32_t at; uint16_t v, i, spare[2]; } event;  // at: seconds since the start; v, i: the settings
+    // V x100, A x1000, W x100. v, i: the reading at the end of the row. min, max, avg: of all readings during it.
+    struct __attribute__((packed)) { uint32_t vmin : 13, v : 13, vmax : 13, imin : 13, i : 13, imax : 13, iavg : 13, pavg : 16; } row;
+    struct __attribute__((packed)) { uint16_t value; uint32_t at; uint16_t vset, iset, v, i; } event;  // at: seconds since the start; v, i: the reading
   };
   LogSlot() : row() {}
 };
 static_assert(sizeof(LogHead) == 32 && sizeof(LogSlot) == 16, "the page reads this layout");
 
-enum LogFlags : uint8_t { L_ON = 1, L_CC = 2, L_CV = 4, L_NONE = 8, L_KEYPAD = 16 };  // seen during the row; NONE = no reading
-enum LogEvent : uint8_t { E_ON = 1, E_OFF, E_TRIP, E_SET, E_STEP, E_SILENT, E_KEYPAD, E_BACK, E_MARK, E_DROPPED, E_END };
+enum LogFlags : uint8_t { L_ON = 1, L_CC = 2, L_NONE = 8, L_KEYPAD = 16 };  // at the end of the row; NONE = no reading during it
+enum LogEvent : uint8_t { E_ON = 1, E_OFF, E_TRIP, E_SET, E_STEP, E_SILENT, E_KEYPAD, E_BACK, E_MARK, E_DROPPED, E_END, E_CC, E_CV };
 enum LogEnd : uint8_t { END_NONE, END_USER, END_OUTPUT, END_FULL, END_UPDATE, END_FLASH };
 
 class Log {
@@ -64,7 +65,7 @@ class Log {
   uint8_t waiting = 0;
   uint32_t rowAt = 0, waitSince = 0;
   // the row being collected
-  uint32_t seen = 0, sum[3] = {}, count = 0;
+  uint32_t seen = 0, sum[2] = {}, count = 0;
   LogSlot now;
   // for events
   uint8_t was = 0;

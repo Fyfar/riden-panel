@@ -68,11 +68,11 @@ struct Read {
   static LogHead head(const Log &log, uint32_t n) {
     LogHead h;
     log.read(n, 0, reinterpret_cast<uint8_t *>(&h), sizeof h);
-    if (h.magic != 0x474F4C52 || h.sum != crc16(reinterpret_cast<uint8_t *>(&h.seq), sizeof h - 8)) h.seq = 0;
+    if (h.magic != 0x32474C52 || h.sum != crc16(reinterpret_cast<uint8_t *>(&h.seq), sizeof h - 8)) h.seq = 0;
     return h;
   }
   std::string kinds() const {
-    static const char *const NAME[] = {"", "on", "off", "trip", "set", "step", "silent", "keypad", "back", "mark", "dropped", "end"};
+    static const char *const NAME[] = {"", "on", "off", "trip", "set", "step", "silent", "keypad", "back", "mark", "dropped", "end", "cc", "cv"};
     std::string out;
     for (auto &e : events) out += std::string(out.empty() ? "" : " ") + NAME[e.kind & 0x7F] + (e.event.value ? std::to_string(e.event.value) : "");
     return out;
@@ -124,11 +124,16 @@ void rows_hold_what_was_measured() {
   TEST_ASSERT_EQUAL(1234567, x.first.start);
   TEST_ASSERT_EQUAL(60, x.first.every);
   auto &a = x.rows[0].row;
-  TEST_ASSERT_EQUAL(620, a.v[0]);
-  TEST_ASSERT_EQUAL(1006, a.v[2]);
-  TEST_ASSERT_EQUAL(5999, a.i[2]);
-  TEST_ASSERT_INT_WITHIN(1, (119 * 120 / 2 - 30 + 5999) / 120, a.i[1]);
-  TEST_ASSERT_EQUAL(L_ON | L_CV | L_CC, x.rows[0].kind);
+  TEST_ASSERT_EQUAL(620, a.vmin);
+  TEST_ASSERT_EQUAL(1006, a.vmax);
+  TEST_ASSERT_EQUAL(5999, a.imax);
+  TEST_ASSERT_INT_WITHIN(1, (119 * 120 / 2 - 30 + 5999) / 120, a.iavg);
+  TEST_ASSERT_EQUAL(119, a.i);
+  TEST_ASSERT_EQUAL(1000 + 119 % 7, a.v);
+  TEST_ASSERT_EQUAL(L_ON | L_CC, x.rows[0].kind);
+  TEST_ASSERT_EQUAL_STRING("cc", x.kinds().c_str());  // to the second, with the reading at that time
+  TEST_ASSERT_INT_WITHIN(1, 50, x.events[0].event.at);
+  TEST_ASSERT_INT_WITHIN(2, 100, x.events[0].event.i);
   TEST_ASSERT_EQUAL(L_ON | L_CC, x.rows[1].kind);
 }
 void silence_becomes_rows_without_a_reading() {
@@ -151,17 +156,18 @@ void silence_becomes_rows_without_a_reading() {
 void events() {
   Rig r;
   r.log.start(1, 9, false);
-  r.run(2), r.s.regs[R_ON] = 1, r.run(2);
+  r.run(2), r.s.regs[R_ON] = 1, r.run(1);
+  r.s.regs[R_CC] = 1, r.run(.5), r.s.regs[R_CC] = 0, r.run(.5);
   r.s.regs[R_VSET] = 600, r.run(2);
   r.c.step = 0, r.s.regs[R_VSET] = 700, r.run(2), r.c.step = 1, r.run(2), r.c.step = -1;
   r.log.mark(), r.log.mark();
   r.c.why = RULE_CHARGE, r.s.regs[R_ON] = 0, r.run(2);
   r.s.regs[R_ON] = 1, r.run(2), r.s.regs[R_ON] = 0, r.s.regs[R_PROTECT] = 2, r.run(2);
   r.log.stop(END_USER), r.run(5);
-  KINDS("on set step1 step2 mark1 mark2 off2 on trip2 end1");
+  KINDS("on cc cv set step1 step2 mark1 mark2 off2 on trip2 end1");
   Read x(r.log, r.log.id);
-  TEST_ASSERT_EQUAL(600, x.events[1].event.v);
-  TEST_ASSERT_INT_WITHIN(1, 4, x.events[1].event.at);
+  TEST_ASSERT_EQUAL(600, x.events[3].event.vset);
+  TEST_ASSERT_INT_WITHIN(1, 4, x.events[3].event.at);
   TEST_ASSERT_EQUAL(0, onWrites);
 }
 void a_flood_of_events_is_limited() {
@@ -199,7 +205,7 @@ void ends_when_full_and_never_erases_twice() {
   TEST_ASSERT_EQUAL(0, x.damaged + x.holes);
   TEST_ASSERT_INT_WITHIN(3, LOG_SECTORS * Log::SLOTS, x.rows.size());
   KINDS("end3");
-  for (size_t k = 1; k < x.rows.size(); k++) TEST_ASSERT_EQUAL((k * 2 + 6000 - x.rows[0].row.i[0] % 1) % 6000 / 2, x.rows[k].row.i[0] / 2);
+  for (size_t k = 1; k < x.rows.size(); k++) TEST_ASSERT_EQUAL((k * 2 + 6000 - x.rows[0].row.imin % 1) % 6000 / 2, x.rows[k].row.imin / 2);
 }
 void a_new_log_takes_the_place_of_the_oldest() {
   Rig r;
@@ -296,7 +302,7 @@ void power_cut_at_every_change() {
     TEST_ASSERT_LESS_OR_EQUAL(1, x.damaged);  // only the row being written
     TEST_ASSERT_EQUAL(0, x.holes);
     TEST_ASSERT_LESS_OR_EQUAL(60, r.log.rows - x.rows.size());
-    for (size_t k = 1; k < x.rows.size(); k++) TEST_ASSERT_EQUAL(x.rows[k - 1].row.i[0] + 2, x.rows[k].row.i[0]);
+    for (size_t k = 1; k < x.rows.size(); k++) TEST_ASSERT_EQUAL(x.rows[k - 1].row.imin + 2, x.rows[k].row.imin);
     after.log.start(1, 78, false), after.run(20);  // and it goes on from there
     TEST_ASSERT_EQUAL(20, Read(after.log, after.log.id).rows.size());
   }

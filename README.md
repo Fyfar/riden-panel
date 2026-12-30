@@ -38,7 +38,7 @@ without internet.
 
 ## Logging
 
-Under **Trend**, choose how often to log and press **Start log**. You can close the page; the board carries on by itself.
+Under **Chart**, choose how often to log and press **Start log**. You can close the page; the board carries on by itself.
 
 | A row every | Room for about |
 |---|---|
@@ -46,13 +46,15 @@ Under **Trend**, choose how often to log and press **Start log**. You can close 
 | 10 s | 7 days |
 | 1 min | 44 days |
 
-Any interval from 1 second to 1 hour works. The board reads the supply about twice a second, and each row keeps the lowest,
-average and highest of those readings, so short peaks between two readings can be missed.
+Any interval from 1 second to 1 hour works. Each row is the reading at that time. The board reads the supply about twice a second
+all the while, so the chart also shows the lowest and highest in between, and charge and energy count every reading.
 
-- Choose a log in the list next to **Trend** to see it, also while it is running. **Save CSV** then saves the whole log.
+- Choose a log in the list next to **Chart** to see it, also while it is running. **Save CSV** then saves the whole log.
 - The log notes when the output went on or off and why, trips, changed settings and lost readings. **Mark** adds a note of your own.
 - It ends when you stop it, when its space is full, before an update and, if you leave that ticked, when the output turns off.
 - New logs use free space first and then replace the oldest ones.
+- The CSV file has one reading per line: time, voltage, current, power, charge, energy and mode (CV, CC or OFF). When the mode
+  changes between two rows, that moment gets a line of its own.
 - After a power cut the log is still there, up to a minute before the cut. Logging stays off until you start it again.
 - "Constant power?" on the chart is a guess. The supply only reports constant voltage (CV) and constant current (CC).
 - The board writes readings to its flash memory only while a log is running. Flash wears out, but slowly: logging every second

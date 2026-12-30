@@ -27,7 +27,7 @@ const name = (m: Mark) => t.trend.marks[m.kind] + (m.kind == 'mark' || m.kind ==
 function say(m: Mark) {
   if (m.kind == 'power') return t.trend.guess;
   if (m.kind == 'dropped') return t.trend.dropped(m.n!);
-  if (m.kind == 'set') return t.trend.set(fmt('vset', m.v!), fmt('iset', m.i!));
+  if (m.kind == 'set') return t.trend.set(fmt('vset', m.set![0]), fmt('iset', m.set![1]));
   return m.kind == 'off' && t.say.why[m.n ?? 0] || name(m);
 }
 const few = (lines: string[]) => (lines.length > 20 ? [...lines.slice(0, 10), '…', ...lines.slice(-10)] : lines);

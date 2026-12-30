@@ -8,16 +8,18 @@ const auto=[[0,60],[0,2],[0,.1]];
 /** For the checks: fail = the supply takes no change, offline = it is silent, delay = ms until it answers a command, commands = what it was told, set() changes it behind the page's back. */
 const T={fail:false,offline:false,txFull:false,newest:'0.1.0',delay:300,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
 Object.assign(window,{fakeSupply:T});
-let wasOn=1,took:number[][]=[],rowAt=0;
+let wasOn=1,wasCc=0,took:number[][]=[],rowAt=0;
 /** Four readings a second go into the running log. */
 function logTick(now:number){
   if(!L.log.on){took=[];rowAt=now;wasOn=D.on;return}
   if(D.on!=wasOn){wasOn=D.on;L.output(!!D.on,why)}
+  if(D.on&&cc!=wasCc)L.limit(!!cc);
+  wasCc=D.on&&cc;
   if(!T.offline&&!released)took.push([v,i]);
   if(!L.log.on||now-rowAt<L.log.every*1000)return;
   rowAt+=L.log.every*1000;
-  const three=(k:number)=>{const a=took.map(x=>x[k]);return[Math.min(...a),a.reduce((x,y)=>x+y,0)/a.length,Math.max(...a)]};
-  if(took.length)L.addRow(D.on?cc?3:5:0,three(0),three(1),three(0)[1]*three(1)[1]);else L.addRow(8);
+  const three=(k:number)=>{const a=took.map(x=>x[k]);return[Math.min(...a),a.at(-1)!,Math.max(...a)]};
+  if(took.length)L.addRow(D.on?cc?3:1:0,three(0),three(1),three(0)[1]*three(1)[1]);else L.addRow(8);
   took=[];
 }
 let released=false,armed=false,steps:Step[]=[[5,1,10],[9,1.5,10],[12,2,15]],seq=-1,loop=false,left=0,why=0,low=0,ah0=0,on0=754;

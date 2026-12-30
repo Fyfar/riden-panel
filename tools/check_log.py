@@ -31,7 +31,7 @@ def heads():
     for n in range(SECTORS):
         h = raw[n * HEAD:][:HEAD]
         magic, sum_, seq, start, rows, every, nth = struct.unpack("<5I2H", h[:24])
-        if magic == 0x474F4C52 and sum_ == crc16(h[8:]):
+        if magic == 0x32474C52 and sum_ == crc16(h[8:]):
             logs.setdefault(seq - nth, []).append((nth, n, rows, every, start))
     return logs
 
