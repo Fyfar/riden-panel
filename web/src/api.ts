@@ -11,6 +11,8 @@ export interface Dev {
   /** Running step or -1, number of steps, seconds left. */
   seq: [number, number, number];
   armed: boolean; released: boolean; online: boolean; port: boolean;
+  /** Name of the setup network while it is open. */
+  setup: string;
   fw: number; sn: number; ver: string; ip: string; rssi: number; uptime: number;
 }
 /** Volts, amps, seconds. */

@@ -56,7 +56,8 @@ static scpi_result_t say(scpi_t *x, const char *format, double value) {
 // Can the supply be told anything now?
 static bool ready(scpi_t *x) {
   Scpi &q = self(x);
-  if (q.c.released && !q.remote) q.error(SCPI_ERROR_SETTINGS_CONFLICT, "the keypad is unlocked, send SYST:REM first");
+  if (q.c.updating) q.error(SCPI_ERROR_SETTINGS_CONFLICT, "an update is being installed");
+  else if (q.c.released && !q.remote) q.error(SCPI_ERROR_SETTINGS_CONFLICT, "the keypad is unlocked, send SYST:REM first");
   else if (!q.c.released && !q.s.online()) q.error(SCPI_ERROR_HARDWARE_MISSING, "the supply is not answering");
   else return true;
   return false;
@@ -301,6 +302,7 @@ static scpi_result_t recall(scpi_t *x) {  // voltage and current only: the cutof
 }
 static scpi_result_t local(scpi_t *x) {
   Scpi &p = self(x);
+  if (p.c.updating) return p.error(SCPI_ERROR_SETTINGS_CONFLICT, "an update is being installed");
   bool pending = false;  // earlier parts of the line may still change the answer
   for (int32_t w : p.want) pending |= w >= 0;
   if (p.dry && !pending && !p.c.canRelease())

@@ -3,6 +3,7 @@ import type { TargetedEvent } from 'preact';
 import { ask, setAsk } from '../state/draft';
 import { allowPort, dev, send } from '../state/supply';
 import { t } from '../text/en';
+import { Update, WifiSetup } from './Maintenance';
 import '../styles/settings.css';
 
 // From index.html, where they run before the first paint.
@@ -47,6 +48,8 @@ export function Settings() {
     <p class="hint dim">{t.settings.portHint(ip.value)}</p>
     <label>{t.settings.light} <input type="range" id="light" min="0" max="5" value={light.value}
       onChange={async e => { const slider = e.currentTarget; if (!await send({ light: +slider.value })) slider.value = String(dev.value.light); }} /></label>
+    <WifiSetup />
+    <Update />
     <div class="row" style="margin-top:14px"><button class="pri sp">{t.settings.done}</button></div>
   </form></dialog>;
 }

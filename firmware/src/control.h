@@ -32,6 +32,7 @@ class Control {
   bool armed = false;          // the sequence is approved and starts with the next switch-on
   bool loop = false;
   bool released = false;       // silent, so the supply unlocks its keypad
+  bool updating = false;       // the firmware is being replaced: the output must stay off
   Why why = NONE;              // what switched the output off, NONE = the user or the supply itself
 
   void tick();  // polls the supply and applies every rule; call it all the time

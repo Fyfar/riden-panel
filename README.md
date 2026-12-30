@@ -12,8 +12,7 @@ app, a cloud account or an internet connection.
 ![Riden Panel in a browser: output button, voltage and current settings, presets and an operating point map on the left, large live readings and a trend chart on the right](./images/panel.png)
 
 > [!NOTE]
-> This is an early version. For now you build it yourself and put your Wi-Fi password in a file. Setup from a phone
-> and ready-made downloads are planned.
+> This is an early version. For now you build it yourself. Ready-made downloads are planned.
 
 ## What it does
 
@@ -39,12 +38,6 @@ app, a cloud account or an internet connection.
 
 ```sh
 git clone https://github.com/Fyfar/riden-panel.git && cd riden-panel
-cp firmware/include/secrets.example.h firmware/include/secrets.h
-```
-
-Fill in your Wi-Fi name, its password and an update password in `secrets.h`, then run:
-
-```sh
 pio run -t upload
 ```
 
@@ -62,8 +55,14 @@ pio run -t upload
 
 **3. On the supply, set Interface to Bluetooth.**
 
-**4. Open [http://riden.local](http://riden.local).** If your device can't find that name, use the board's IP address
-from your router.
+**4. Connect it to your Wi-Fi.** Join the network `Riden-Panel-` and four characters with your phone. A page opens where
+you choose your Wi-Fi and type its password. If it doesn't open, go to `http://192.168.4.1`.
+
+**5. Open [http://riden.local](http://riden.local)** on your own Wi-Fi. If your device can't find that name, use the
+address the setup page showed you.
+
+To update later, run `pio run` and choose `.pio/build/esp8266/firmware.bin` under **Settings, Update from a file**. The
+output has to be off.
 
 ## Safety
 
@@ -80,6 +79,8 @@ There is no password. Use the panel on a home network you trust, and don't open 
 - The supply locks its own keypad while the panel talks to it. **Unlock keypad** pauses the panel, and the buttons work
   again after about 5 seconds.
 - The panel shows about two readings a second, because the supply's connection is slow.
+- If the board can't find your Wi-Fi for 3 minutes after it starts, it opens its setup network again. The supply can't be
+  controlled from there.
 - SCPI over the network is off until you allow it in Settings.
 
 ## Try it without hardware

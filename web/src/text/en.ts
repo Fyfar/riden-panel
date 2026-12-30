@@ -75,6 +75,16 @@ export const t = {
     rate: (x: string) => `${x} per second`,
     uptime: (min: number) => (min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.floor(min / 1440)} d ${Math.floor(min / 60) % 24} h`),
   },
+  wifi: {
+    open: 'Set up another Wi-Fi', hint: 'The panel stays on this network until it has joined the new one.',
+    join: (name: string) => `Join the Wi-Fi "${name}" with your phone and follow the page that opens. It closes after 10 minutes.`,
+  },
+  update: {
+    choose: 'Update from a file…', install: (v: string) => `Install ${v}`, hint: (v: string) => `Version ${v} is installed.`, where: 'Get new versions',
+    offFirst: 'Turn the output off first.', wrong: 'This file is not Riden Panel firmware for this board.',
+    sending: 'Sending the file. The output stays off until the panel has restarted.', restarting: 'Checking and restarting. This takes about 20 seconds.',
+    failed: (why: string) => `Not updated: ${why}.`, gone: 'the panel did not come back within a minute. Reload this page to check',
+  },
   settings: {
     title: 'Settings', theme: 'Theme', themes: { auto: 'Same as this device', graphite: 'Graphite', screen: 'RK screen', paper: 'Paper' },
     beep: 'Beep on key press', boot: 'The supply switches its output on at power-up', ask: 'Ask before every change to a live output',

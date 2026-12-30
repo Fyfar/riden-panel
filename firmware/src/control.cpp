@@ -96,7 +96,7 @@ bool Control::fits(const int32_t (&want)[FIELDS]) const {
 }
 
 bool Control::change(const int32_t (&want)[FIELDS]) {
-  if (!fits(want)) return false;
+  if (!fits(want) || (want[ON] == 1 && updating)) return false;
   if (want[ON] == 1 && pendingOff && (!poll() || s.on())) {  // still busy switching off
     off(why);
     return false;

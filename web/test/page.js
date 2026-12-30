@@ -40,6 +40,13 @@ const l=$('light');$('cfg').click();l.value=5;l.dispatchEvent(new Event('input',
 {SVGElement.prototype.setPointerCapture=()=>{};const m=$('msvg'),c=$('corner').lastElementChild.getBoundingClientRect(),x=c.left+c.width/2,y=c.top+c.height/2,go=(e,t,dx)=>e.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:1,clientX:x+dx,clientY:y}));
 go($('corner').lastElementChild,'pointerdown',0);await W(20);go(m,'pointermove',-40);await W(700);ok('dragging sends nothing',vs()=='set to 6.00');go(m,'pointerup',-40);await W(500);ok('letting go applies',parseFloat(vs().slice(7))<5.9&&$('apply').hidden)}
 {const up=document.querySelector('[data-k=ovp] .spin').lastElementChild,s0=dg('ovp').getAttribute('aria-valuenow');up.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));await W(1000);up.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));const s1=+dg('ovp').getAttribute('aria-valuenow');await W(600);ok('holding + repeats, then stops',s1-s0>=4&&Math.abs(+dg('ovp').getAttribute('aria-valuenow')-s1)<=1)}
+{$('cfg').click();await W(20);$('wifi').click();await W(300);ok('Wi-Fi setup says what to join',/Riden-Panel-1234/.test($('wifi').parentNode.textContent)&&$('wifi').disabled);
+const give=async b=>{File.prototype.arrayBuffer=async()=>new Uint8Array(b).buffer;/* real file reading does not wait for the simulated clock */const d=new DataTransfer();d.items.add(new File([b],'f.bin'));$('bin').files=d.files;$('bin').dispatchEvent(new Event('change',{bubbles:true}));await W(200)},img=new Uint8Array([0xe9,...new TextEncoder().encode('xx riden-panel:esp8266:9.9.9: xx')]);
+await give(new Uint8Array([1,2,3]));ok('wrong file refused',!$('install')&&/not Riden Panel/.test($('updsay').textContent));
+T.set({on:1});await W(700);await give(img);ok('no update while the output is on',/9\.9\.9/.test($('install').textContent)&&$('install').disabled&&/output off first/.test($('updsay').textContent));
+T.set({on:0});await W(700);T.fail=true;$('install').click();await W(500);ok('update shows its progress',$('sent').value>.1&&$('sent').value<.9&&$('pick').disabled);await W(1200);ok('damaged file reported',/damaged/.test($('updsay').textContent)&&!$('sent')&&!$('install').disabled);T.fail=false;
+{const b=$('dlg').getBoundingClientRect();ok('settings fit the window',b.top>=0&&b.bottom<=innerHeight&&b.right<=innerWidth)}
+$('dlg').close();T.set({on:1});await W(700)}
 $('add').click();await W(20);ok('add step',document.querySelectorAll('.step').length==4);
 T.offline=true;await W(900);ok('offline',document.querySelector('main').inert);T.offline=false;await W(900);ok('back',!document.querySelector('main').inert);
 }catch(e){L.push('FAIL threw '+e.stack)}

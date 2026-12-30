@@ -1,16 +1,21 @@
 // Riden Panel. See control.h for the rules about the output.
 #ifdef ARDUINO
 #include <ArduinoOTA.h>
-#include <ESP8266WiFi.h>
+#include <ESP8266mDNS.h>
 #include "board.h"
 #include "http.h"
+#include "network.h"
 #include "port.h"
-#include "secrets.h"  // WIFI_SSID, WIFI_PASS, OTA_PASS
+#include "secrets_or_none.h"
 #include "storage.h"
+#include "update.h"
 
-static_assert(sizeof OTA_PASS > 8, "set OTA_PASS in secrets.h to at least 8 characters");
+#define PANEL_VERSION "0.1.0"
+const char VERSION[] = PANEL_VERSION;
+const char IMAGE[] = "riden-panel:esp8266:" PANEL_VERSION ":";  // the panel looks for this before it installs a file
 
-const char VERSION[] = "0.1.0";
+const bool OTA = sizeof OTA_PASS > 1;
+static_assert(!OTA || sizeof OTA_PASS > 8, "OTA_PASS in secrets.h needs at least 8 characters");
 
 Supply supply;
 Control control(supply);
@@ -18,19 +23,22 @@ Control control(supply);
 void setup() {
   lineBegin();
   loadSaved(control.saved);
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleepMode(WIFI_NONE_SLEEP);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  ArduinoOTA.setHostname("riden");  // also registers riden.local
-  ArduinoOTA.setPassword(OTA_PASS);
-  ArduinoOTA.onStart([] { control.off(UPDATING); });
-  ArduinoOTA.begin();
+  networkBegin();
+  if (OTA) {
+    ArduinoOTA.setHostname("riden");  // also registers riden.local
+    ArduinoOTA.setPassword(OTA_PASS);
+    ArduinoOTA.onStart([] { control.off(UPDATING); });
+    ArduinoOTA.begin();
+  } else MDNS.begin("riden");
   httpBegin(supply, control);
 }
 
 void loop() {
   static uint32_t lastPoll, lastRecord;
-  ArduinoOTA.handle();
+  if (OTA) ArduinoOTA.handle();
+  else MDNS.update();
+  networkLoop();
+  updateLoop(control);
   httpLoop();
   portLoop(supply, control);
   if (millis() - lastPoll >= 400) {
@@ -41,5 +49,6 @@ void loop() {
     lastRecord += 1000;
     httpRecord();
   }
+  delay(1);  // time for the Wi-Fi; without it a page takes three times as long
 }
 #endif

@@ -2,8 +2,11 @@
 #include "storage.h"
 #include <EEPROM.h>
 
+const int WIFI_AT = 256;  // behind the settings, with room for them to grow
+static_assert(sizeof(Saved) <= WIFI_AT, "the settings would overwrite the Wi-Fi network");
+
 void loadSaved(Saved &out) {
-  EEPROM.begin(sizeof(Saved));
+  EEPROM.begin(WIFI_AT + sizeof(Wifi));
   Saved s;
   uint32_t magic = s.magic;
   EEPROM.get(0, s);
@@ -13,6 +16,22 @@ void loadSaved(Saved &out) {
 
 void storeSaved(const Saved &s) {
   EEPROM.put(0, s);
+  EEPROM.commit();
+}
+
+bool loadWifi(Wifi &out) {
+  Wifi w;
+  uint32_t magic = w.magic;
+  EEPROM.get(WIFI_AT, w);
+  if (w.magic != magic || w.ssid[32] || w.pass[64]) return false;
+  out = w;
+  return true;
+}
+
+void storeWifi(const Wifi &w) {
+  Wifi s = w;
+  s.magic = Wifi().magic;
+  EEPROM.put(WIFI_AT, s);
   EEPROM.commit();
 }
 #endif

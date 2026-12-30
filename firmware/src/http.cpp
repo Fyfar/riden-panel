@@ -4,9 +4,11 @@
 #include <ESPAsyncWebServer.h>
 #include <deque>
 #include <vector>
+#include "network.h"
 #include "page.h"  // generated from web/ by tools/build_page.py
 #include "scpi.h"
 #include "storage.h"
+#include "update.h"
 
 // The server runs in the background and never waits for a slow client. Handlers only collect a request; everything that
 // needs the supply is a job for the main loop, so nothing on the network can hold up the safety rules.
@@ -53,6 +55,7 @@ void httpRecord() {
 
 // A website could point its own name at this board and so pass as the panel. Only our own addresses are answered.
 static bool ownHost(AsyncWebServerRequest *r) {
+  if (viaSetup(r)) return r->send(403, "text/plain", "join your own Wi-Fi first"), false;
   String h = r->host();
   int colon = h.indexOf(':');
   if (colon >= 0) h = h.substring(0, colon);
@@ -69,7 +72,7 @@ static Reply stateReply() {
            "\"ovp\":%.2f,\"ocp\":%.3f,\"vin\":%.2f,\"vmax\":%.2f,\"temp\":%d,\"ah\":%.3f,\"wh\":%.3f,"
            "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
            "\"model\":%u,\"fw\":%.2f,\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"reset\":\"%s\","
-           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"released\":%s,\"port\":%s,\"why\":%d}",
+           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"released\":%s,\"port\":%s,\"setup\":\"%s\",\"why\":%d}",
            s->online() ? "true" : "false", s->regs[18], s->regs[10] / 100.0, s->regs[11] / 1000.0, s->reg32(12) / 100.0,
            s->regs[8] / 100.0, s->regs[9] / 1000.0, s->prot[0] / 100.0, s->prot[1] / 1000.0, s->regs[14] / 100.0, s->maxVolts(),
            s->regs[4] ? -s->regs[5] : s->regs[5], s->reg32(38) / 1000.0, s->reg32(40) / 1000.0, s->regs[17], s->regs[16], s->regs[15],
@@ -77,7 +80,7 @@ static Reply stateReply() {
            VERSION, WiFi.localIP().toString().c_str(), WiFi.RSSI(), millis() / 1000, ESP.getFreeHeap(), ESP.getResetReason().c_str(),
            c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
            c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps,
-           fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", c->why);
+           fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", setupName(), c->why);
   return {200, b, "application/json"};
 }
 
@@ -121,6 +124,19 @@ static Reply handlePort(const Args &a) {
   c->saved.scpiPort = a.get("on") == "1";
   storeSaved(c->saved);
   return stateReply();
+}
+
+// POST /api/setup: open the network for choosing another Wi-Fi.
+static Reply handleSetup(const Args &) {
+  openSetup();
+  return stateReply();
+}
+
+// POST /api/update/start with size and crc of the file that follows to /api/update.
+static Reply handleUpdate(const Args &a) {
+  String problem = updateStart(*s, *c, a.get("size").toInt(), strtoul(a.get("crc").c_str(), nullptr, 10));
+  if (problem.length()) return {400, problem};
+  return {200, IMAGE};
 }
 
 // Oldest to newest, one pair a second: volts x100 and amps x1000 as little-endian uint16.
@@ -179,13 +195,23 @@ template <Reply (*run)(const Args &)> static void post(AsyncWebServerRequest *r)
 void httpBegin(Supply &supply, Control &control) {
   s = &supply;
   c = &control;
-  web.on("/", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendPage(r); });
+  networkRoutes(web);
+  web.on("/", HTTP_GET, [](AsyncWebServerRequest *r) {
+    if (viaSetup(r)) return sendSetupPage(r);
+    if (!ownHost(r)) return;
+    // Macs take 5 s to look up a .local name without an IPv6 address, again and again. With the number nothing waits.
+    if (r->host().startsWith("riden")) return r->redirect("http://" + WiFi.localIP().toString() + "/");
+    sendPage(r);
+  });
   web.on("/api/state", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) answer(r, stateReply()); });
   web.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendHistory(r); });
   web.on("/api/presets", HTTP_GET, get<sendPresets>);
   web.on("/api/sequence", HTTP_GET, get<sendSequence>);
   web.on("/api/port", HTTP_POST, post<handlePort>);
   web.on("/scpi", HTTP_POST, post<handleScpi>);
+  web.on("/api/setup", HTTP_POST, post<handleSetup>);
+  web.on("/api/update/start", HTTP_POST, post<handleUpdate>);
+  updateRoutes(web, [](AsyncWebServerRequest *r) { return !viaSetup(r) && r->header("X-Panel") == "1"; });
   web.begin();
 }
 

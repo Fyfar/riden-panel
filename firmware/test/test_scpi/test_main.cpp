@@ -177,6 +177,19 @@ void keypad_refused_while_guarding() {
   DO("OUTP OFF;:SYST:LOC");
   TEST_ASSERT_TRUE(r.c.released);
 }
+void nothing_goes_on_during_an_update() {
+  Rig r;
+  r.c.updating = true;
+  REFUSED("OUTP ON", "-221,");
+  REFUSED("VOLT 6", "-221,");
+  REFUSED("SYST:LOC", "-221,");
+  int32_t want[FIELDS];
+  for (int32_t &w : want) w = -1;
+  want[ON] = 1;
+  TEST_ASSERT_FALSE(r.c.change(want));
+  TEST_ASSERT_EQUAL(0, onWrites);
+  DO("OUTP OFF");
+}
 void supply_gone() {
   Rig r;
   DO("OUTP ON");
@@ -215,6 +228,7 @@ int main() {
   RUN_TEST(memories);
   RUN_TEST(keypad);
   RUN_TEST(keypad_refused_while_guarding);
+  RUN_TEST(nothing_goes_on_during_an_update);
   RUN_TEST(supply_gone);
   RUN_TEST(common_commands);
   return UNITY_END();

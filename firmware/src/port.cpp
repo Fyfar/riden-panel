@@ -1,5 +1,6 @@
 #ifdef ARDUINO
 #include "port.h"
+#include "network.h"
 #include <ESP8266WiFi.h>
 #include "storage.h"
 
@@ -54,7 +55,8 @@ void portLoop(Supply &supply, Control &control) {
     PortClient *free = nullptr;
     for (PortClient &k : clients)
       if (!k.tcp.connected()) free = &k;
-    if (free) {
+    if (fromSetup(fresh.localIP(), fresh.remoteIP())) fresh.abort();  // not over the open setup network
+    else if (free) {
       free->tcp = fresh;
       free->tcp.keepAlive(15, 5, 3);  // notice clients that have silently gone
       free->line.clear();

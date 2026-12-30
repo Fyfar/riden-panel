@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, Refused, scpi } from '../src/api';
+import { crc32, imageVersion } from '../src/update';
 import { fmt, hms, nice, num, quart } from '../src/format';
 import { commit, draft, held, setAsk, stage, undo, waiting } from '../src/state/draft';
 import { dev, error } from '../src/state/supply';
@@ -85,6 +86,13 @@ test('a waiting change the supply gets another way does not keep later ones wait
   stage({ vset: 7 });
   await settle();
   expect(sent).toEqual([':VOLT 7']);
+});
+test('firmware files', () => {
+  const bytes = (s: string) => new TextEncoder().encode(s), image = (s: string) => new Uint8Array([0xe9, ...bytes(s)]);
+  expect(crc32(bytes('123456789'))).toBe(0x0376e6e7); // the published check value of CRC-32/MPEG-2
+  expect(imageVersion(image('..riden-panel:esp8266:1.2.0:..'))).toBe('1.2.0');
+  expect(imageVersion(image('..riden-panel:esp32c3:1.2.0:..'))).toBe(null);
+  expect(imageVersion(bytes('riden-panel:esp8266:1.2.0:'))).toBe(null);
 });
 test('errors from the board', async () => {
   reply = () => new Response('-240,"Hardware error;did not take it"\n', { status: 502 });

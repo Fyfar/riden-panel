@@ -13,9 +13,7 @@ jobs:
         with: { node-version: "24", cache: npm, cache-dependency-path: web/package-lock.json }
       - run: pip install platformio
       - run: pio test -e native
-      - run: |
-          sed 's/OTA_PASS ""/OTA_PASS "only-for-ci"/' firmware/include/secrets.example.h > firmware/include/secrets.h
-          pio run
+      - run: pio run
   page:
     runs-on: ubuntu-latest
     steps:
