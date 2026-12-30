@@ -7,13 +7,17 @@
 @container(max-width:429px){#tools [role=tabpanel]:not([hidden]){height:188px}}
 #rules,#steps{flex:1;overflow-y:auto;display:grid;gap:6px;align-content:start}
 .foot{display:flex;align-items:center;gap:8px;margin-top:auto;min-height:36px;font-size:14px}
+.foot .row,.foot button{white-space:nowrap}
+@container(max-width:429px){.foot{flex-wrap:wrap;row-gap:4px}}
 .foot button{min-height:34px;font-size:14px}.foot .dim+button{margin-left:auto}.foot .row{min-height:34px}
 .rule{display:grid;grid-template-columns:20px 1fr 76px 26px;align-items:center;gap:0 10px;font-size:15px}
 #tools .rule input:not([type=checkbox]),#tools .step input{min-height:30px;padding:0 8px}
 .rule progress{grid-column:2/-1;margin-top:2px}
 progress{appearance:none;width:100%;height:3px;border:0;background:var(--line)}
 progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--on)}progress::-moz-progress-bar{background:var(--on)}
-.step{display:grid;grid-template-columns:1fr 1fr 1fr 34px;gap:6px}
+.step{display:grid;grid-template-columns:1fr 1fr 1fr 40px 34px;gap:6px}
+.step .rest{grid-column:span 2;align-self:center;padding:0 9px;color:var(--dim);font-size:15px}.step .off{font-size:14px}
+.step .off[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.step.now .rest{color:var(--on)}
 .step label{position:relative}.step label span{position:absolute;right:8px;top:0;line-height:30px;color:var(--dim);font-size:14px}
 .step button{padding:0;min-height:30px}.step.now input{border-color:var(--on);box-shadow:inset 0 0 0 1px var(--on)}
 #slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -24,3 +28,4 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
 #slots .cur{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 #slots.saving button{border-style:dashed;border-color:var(--ink)}
 @media not all and (pointer:fine){.tabs button,.foot button{min-height:44px}#tools .rule input:not([type=checkbox]),#tools .step input,.step button{min-height:40px}.step label span{line-height:40px}#tools [role=tabpanel]:not([hidden]){height:196px}}
+@media not all and (pointer:fine){@container(max-width:429px){#tools [role=tabpanel]:not([hidden]){height:220px}}}

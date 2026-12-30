@@ -8,8 +8,8 @@ export interface Dev {
   boot: number; buzz: number; light: number;
   /** Auto-off by time, charge and current: on, value, progress 0 to 1. */
   auto: [number, number, number][];
-  /** Running step or -1, number of steps, seconds left. */
-  seq: [number, number, number];
+  /** Running step or -1, number of steps, seconds left, whether it stops on CC. */
+  seq: [number, number, number, number];
   armed: boolean; released: boolean; online: boolean; port: boolean;
   /** Name of the setup network while it is open. */
   setup: string;
@@ -25,8 +25,8 @@ export interface Dev {
   /** The running or last log since the board's start: seconds per row, rows so far, rows it can still take, why it ended. */
   log: { on: boolean; id: number; every: number; start: number; rows: number; room: number; marks: number; end: number };
 }
-/** Volts, amps, seconds. */
-export type Step = [number, number, number];
+/** Volts, amps, seconds. With OFF the output is off for that time and the amps mean nothing. */
+export type Step = [number | 'OFF', number, number];
 /** Volts, amps and the two cutoffs. */
 export type Slot = [number, number, number, number];
 

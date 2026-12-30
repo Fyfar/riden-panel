@@ -1,5 +1,6 @@
 // Decides when the output is on. The rules:
-// - Only change() with ON = 1 ever switches it on, and only a deliberate press or command calls that.
+// - Only change() with ON = 1 switches it on, and only a deliberate press or command calls that. A running sequence, which
+//   needed that press to start, may switch it back on after one of its own Off steps: resume(). Nothing else may.
 // - Anything unusual switches it off: a restart, a lost link, an unconfirmed change, an update.
 // - A change we refuse ourselves changes nothing.
 #pragma once
@@ -10,17 +11,22 @@ struct Field { const char *name; uint16_t reg; int scale; };
 extern const Field FIELD[FIELDS];
 
 enum Rule { BY_TIME, BY_CHARGE, BY_CURRENT, RULES };  // minutes, Ah, amps
-enum Why : uint8_t { NONE, RULE_TIME, RULE_CHARGE, RULE_CURRENT, FINISHED, RESTARTED, LINK_LOST, UNCONFIRMED, UPDATING };
+enum Why : uint8_t { NONE, RULE_TIME, RULE_CHARGE, RULE_CURRENT, FINISHED, RESTARTED, LINK_LOST, UNCONFIRMED, UPDATING, SEQUENCE_CC };
 
 const uint8_t MAX_STEPS = 10;
-struct Step { float v, i, secs; };
+const float STEP_OFF = -1;  // as the voltage of a step: the output is off meanwhile
+struct Step {
+  float v, i, secs;
+  bool off() const { return v < 0; }
+};
 struct Saved {  // kept in flash
-  uint32_t magic = 0x524B3032;
+  uint32_t magic = 0x524B3033;
   bool ruleOn[RULES] = {false, false, false};
   float ruleVal[RULES] = {60, 2, 0.1};
   uint8_t steps = 3;
   Step step[MAX_STEPS] = {{5, 1, 10}, {9, 1, 10}, {12, 1, 10}};
   bool scpiPort = false;  // SCPI over TCP has to be allowed first
+  bool stopOnCc = false;  // a running sequence ends, output off, when the supply limits the current
 };
 
 class Control {
@@ -31,6 +37,7 @@ class Control {
   int8_t step = -1;            // running step, -1 = none
   bool armed = false;          // the sequence is approved and starts with the next switch-on
   bool loop = false;
+  bool resting = false;        // the output is off for an Off step of the running sequence
   bool released = false;       // silent, so the supply unlocks its keypad
   bool updating = false;       // the firmware is being replaced: the output must stay off
   Why why = NONE;              // what switched the output off, NONE = the user or the supply itself
@@ -47,7 +54,7 @@ class Control {
   bool fits(const int32_t (&want)[FIELDS]) const;  // false: it would start an approved sequence that is no longer safe
   bool saveMemory(int n);             // stores the settings in use as M1..M9
   bool runSequence(bool repeat);  // with the output off it only arms
-  void stopSequence() { armed = false; step = -1; }
+  void stopSequence() { armed = resting = false; step = -1; }
   // The supply locks its keypad while anything talks to it (writing R_LOCK is confirmed but ignored) and unlocks it after
   // 4 to 5 s of silence. Nothing here can act meanwhile, so it is refused while a sequence or auto-off is at work.
   bool canRelease() const;
@@ -58,8 +65,10 @@ class Control {
  private:
   Supply &s;
   bool wasOn = false, pendingOff = false;
-  uint32_t resumedAt = 0, onSince = 0, ahAtOn = 0, lowSince = 0, stepAt = 0;
+  uint32_t resumedAt = 0, onSince = 0, mahSeen = 0, mahUsed = 0, lowSince = 0, stepAt = 0, ccSince = 0;
   bool poll(bool all = false);
   bool applyStep(int n);
+  bool rest();         // switches off for an Off step
+  bool resume(int n);  // switches back on after it
   bool taken(const int32_t (&want)[FIELDS]);
 };

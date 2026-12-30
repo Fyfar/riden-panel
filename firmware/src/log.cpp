@@ -38,7 +38,7 @@ const char *Log::start(uint32_t seconds, uint32_t time, bool with) {
   now = LogSlot(), count = 0;
   seen = s.lastOk;
   was = c.released ? L_NONE | L_KEYPAD : !s.online() ? L_NONE : s.on() ? L_ON : 0;  // without L_CC, so a log that starts in CC says so
-  wasV = s.regs[R_VSET], wasI = s.regs[R_ISET], wasTrip = s.regs[R_PROTECT], wasStep = c.step;
+  wasV = s.regs[R_VSET], wasI = s.regs[R_ISET], wasTrip = s.regs[R_PROTECT], wasStep = c.step, wasResting = c.resting;
   return "";
 }
 
@@ -99,7 +99,8 @@ void Log::compare(uint8_t is) {
   if (c.step >= 0 && c.step != wasStep) event(E_STEP, c.step + 1);
   else if (v != wasV || i != wasI) event(E_SET);
   was = is, wasV = v, wasI = i, wasTrip = trip, wasStep = c.step;
-  if (wasOn && !on && withOutput) stop(END_OUTPUT);
+  if ((wasOn || wasResting) && !on && !c.resting && withOutput) stop(END_OUTPUT);  // an Off step of a sequence is not the end
+  wasResting = c.resting;
 }
 
 void Log::closeRow() {

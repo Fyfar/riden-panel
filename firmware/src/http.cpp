@@ -75,7 +75,7 @@ static Reply stateReply() {
            "\"ovp\":%.2f,\"ocp\":%.3f,\"vin\":%.2f,\"vmax\":%.2f,\"temp\":%d,\"ah\":%.3f,\"wh\":%.3f,"
            "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
            "\"model\":%u,\"fw\":%.2f,\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
-           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"released\":%s,\"port\":%s,\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
+           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"port\":%s,\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
            "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d}}",
            s->online() ? "true" : "false", s->regs[18], s->regs[10] / 100.0, s->regs[11] / 1000.0, s->reg32(12) / 100.0,
            s->regs[8] / 100.0, s->regs[9] / 1000.0, s->prot[0] / 100.0, s->prot[1] / 1000.0, s->regs[14] / 100.0, s->maxVolts(),
@@ -84,7 +84,7 @@ static Reply stateReply() {
            VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetReason().c_str(),
            c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
            c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps,
-           fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", setupName(), setupPass(), txPower(), txFull() ? "true" : "false", c->why,
+           fmax(0, c->secondsLeft()), c->saved.stopOnCc, c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", setupName(), setupPass(), txPower(), txFull() ? "true" : "false", c->why,
            logger->running() ? "true" : "false", (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
            (unsigned long)logger->room(), logger->marks, logger->ended);
   return {200, b, "application/json"};
@@ -94,7 +94,10 @@ static Reply sendSequence(const Args &) {
   String out = "[";
   for (int k = 0; k < c->saved.steps; k++) {
     char b[48];
-    snprintf(b, sizeof b, "%s[%.2f,%.3f,%.0f]", k ? "," : "", c->saved.step[k].v, c->saved.step[k].i, c->saved.step[k].secs);
+    const Step &q = c->saved.step[k];
+    snprintf(b, sizeof b, q.off() ? "%s[\"OFF\"" : "%s[%.2f", k ? "," : "", q.v);
+    out += b;
+    snprintf(b, sizeof b, ",%.3f,%.0f]", q.i, q.secs);
     out += b;
   }
   return {200, out + "]", "application/json"};

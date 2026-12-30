@@ -1,5 +1,6 @@
 // The output rules, tested against a simulated supply: pio test -e native
 #include "../sim.h"
+#include <string>
 #include "../../src/history.h"
 #include "../../src/saver.h"
 
@@ -197,6 +198,133 @@ void sequence_unsafe_after_approval_is_refused() {
   TEST_ASSERT_EQUAL(0, onWrites);
   TEST_ASSERT_TRUE(r.c.armed);
 }
+static void offInTheMiddle(Rig &r, bool loop) {
+  r.c.saved.step[1].v = STEP_OFF;  // 5 V, off, 12 V, each for 10 s
+  r.run(1), r.c.runSequence(loop), r.set(ON, 1), r.run(13);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+  TEST_ASSERT_TRUE(r.c.resting);
+  TEST_ASSERT_EQUAL(1, r.c.step);
+}
+void off_step_switches_off_and_back_on() {
+  Rig r;
+  offInTheMiddle(r, false);
+  TEST_ASSERT_FALSE(r.c.release(true));
+  r.run(10);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  TEST_ASSERT_EQUAL(1200, reg[R_VSET]);
+  TEST_ASSERT_EQUAL(2, r.c.step);
+  r.run(12);
+  OFF(FINISHED);
+  r.run(60);
+  TEST_ASSERT_EQUAL(2, onWrites);
+}
+void off_step_last_and_repeated() {
+  Rig r;
+  r.c.saved.steps = 2, r.c.saved.step[1].v = STEP_OFF;
+  r.run(1), r.c.runSequence(true), r.set(ON, 1), r.run(90);
+  TEST_ASSERT_TRUE(r.c.step >= 0);
+  TEST_ASSERT_GREATER_THAN(3, onWrites);
+}
+void nothing_comes_back_on_after_an_off_step_that_was_ended() {
+  for (int how = 0; how < 8; how++) {
+    setUp();
+    Rig r;
+    offInTheMiddle(r, true);
+    if (how == 0) r.set(ON, 0);
+    if (how == 1) r.c.stopSequence();
+    if (how == 2) r.set(VSET, 7);
+    if (how == 3) dead = true, r.run(8), dead = false;
+    if (how == 4) reg[R_PROTECT] = 1;
+    if (how == 5) r.set(OVP, 10);  // the 12 V step no longer fits
+    if (how == 6) badReg = R_VSET;
+    if (how == 7) r.c.off(UPDATING);
+    r.run(60);
+    TEST_ASSERT_EQUAL_MESSAGE(1, onWrites, std::to_string(how).c_str());
+    TEST_ASSERT_EQUAL(0, reg[R_ON]);
+    TEST_ASSERT_EQUAL(-1, r.c.step);
+    if (how == 3) TEST_ASSERT_EQUAL(LINK_LOST, r.c.why);
+  }
+}
+void switching_on_in_an_off_step_ends_the_sequence() {
+  Rig r;
+  offInTheMiddle(r, true);
+  TEST_ASSERT_TRUE(r.set(ON, 1));
+  r.run(60);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  TEST_ASSERT_EQUAL(500, reg[R_VSET]);
+  TEST_ASSERT_EQUAL(-1, r.c.step);
+}
+void off_step_that_does_not_go_off_ends_the_sequence() {
+  Rig r;
+  r.c.saved.step[1].v = STEP_OFF;
+  r.run(1), r.c.runSequence(true), r.set(ON, 1);
+  ignoreReg = R_ON, r.run(15);
+  TEST_ASSERT_EQUAL(-1, r.c.step);
+  ignoreReg = -1, r.run(30);
+  OFF(UNCONFIRMED);
+}
+void off_step_keeps_auto_off_counting() {
+  Rig r;
+  r.c.setRule(BY_TIME, true, 1);
+  offInTheMiddle(r, true), r.run(60);
+  OFF(RULE_TIME);
+  int before = onWrites;
+  r.run(60);
+  TEST_ASSERT_EQUAL(before, onWrites);
+  setUp();
+  Rig q;
+  q.c.setRule(BY_CHARGE, true, 0.5), q.c.setRule(BY_CURRENT, true, 0.1);
+  q.c.saved.step[1].secs = 20;
+  reg[R_MAH + 1] = 700;
+  offInTheMiddle(q, false);
+  reg[R_I] = 0, q.run(12);  // no current in an Off step is no reason to stop
+  TEST_ASSERT_TRUE(q.c.resting);
+  reg[R_I] = 500, q.run(8);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  reg[R_MAH + 1] = 300, q.run(1);  // the supply restarted its counter
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  reg[R_MAH + 1] = 500, q.run(1);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+  TEST_ASSERT_EQUAL(RULE_CHARGE, q.c.why);
+}
+void sequence_stops_on_cc_only_if_asked() {
+  Rig r;
+  r.run(1), reg[R_CC] = 1, r.c.runSequence(true), r.set(ON, 1), r.run(60);
+  TEST_ASSERT_TRUE(r.c.step >= 0);
+  r.c.saved.stopOnCc = true, r.run(1);  // also while it runs
+  OFF(SEQUENCE_CC);
+  TEST_ASSERT_EQUAL(-1, r.c.step);
+  r.run(60);
+  TEST_ASSERT_EQUAL(1, onWrites);
+  r.set(ON, 1), r.run(60);  // without a sequence CC is normal
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  setUp();
+  Rig q;
+  q.c.saved.stopOnCc = true;
+  offInTheMiddle(q, false);
+  reg[R_CC] = 1, q.run(5);  // means nothing while the output is off
+  TEST_ASSERT_TRUE(q.c.resting);
+  reg[R_CC] = 0, q.run(6);
+  TEST_ASSERT_EQUAL(2, q.c.step);
+  reg[R_CC] = 1, q.run(1);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+}
+void sequence_stop_on_cc_lets_a_step_settle() {
+  Rig r;
+  r.c.saved.stopOnCc = true;
+  r.run(1), r.c.runSequence(true), r.set(ON, 1);
+  reg[R_CC] = 1, r.run(0.8), reg[R_CC] = 0, r.run(4);
+  TEST_ASSERT_EQUAL(0, r.c.step);
+  reg[R_CC] = 1, r.run(0.4);  // later the first reading counts
+  OFF(SEQUENCE_CC);
+  setUp();
+  Rig q;
+  q.c.saved.stopOnCc = true;
+  for (Step &x : q.c.saved.step) x.secs = 1;
+  q.run(1), q.c.runSequence(true), q.set(ON, 1);
+  reg[R_CC] = 1, q.run(6);
+  TEST_ASSERT_EQUAL(SEQUENCE_CC, q.c.why);
+}
 void voltage_limits() {
   Rig r;
   r.run(1);
@@ -305,6 +433,14 @@ int main() {
   RUN_TEST(sequence_failing_step_switches_off);
   RUN_TEST(sequence_unsafe_after_approval_is_refused);
   RUN_TEST(keypad_switch_on_does_not_start_a_sequence);
+  RUN_TEST(off_step_switches_off_and_back_on);
+  RUN_TEST(off_step_last_and_repeated);
+  RUN_TEST(nothing_comes_back_on_after_an_off_step_that_was_ended);
+  RUN_TEST(switching_on_in_an_off_step_ends_the_sequence);
+  RUN_TEST(off_step_that_does_not_go_off_ends_the_sequence);
+  RUN_TEST(off_step_keeps_auto_off_counting);
+  RUN_TEST(sequence_stops_on_cc_only_if_asked);
+  RUN_TEST(sequence_stop_on_cc_lets_a_step_settle);
   RUN_TEST(voltage_limits);
   RUN_TEST(released_keypad);
   RUN_TEST(release_refused_while_guarding);

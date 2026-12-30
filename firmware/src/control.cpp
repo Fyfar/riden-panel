@@ -4,6 +4,7 @@
 const Field FIELD[FIELDS] = {{"vset", R_VSET, 100}, {"iset", R_ISET, 1000}, {"ovp", R_OVP, 100}, {"ocp", R_OCP, 1000},
                              {"on", R_ON, 1}, {"boot", R_BOOT, 1}, {"buzz", R_BUZZ, 1}, {"light", R_LIGHT, 1}};
 const uint32_t LOW_CURRENT_MS = 10000;  // how long the current must stay low
+const uint32_t SETTLE_MS = 1500;        // the supply reports CC for up to 0.8 s while its voltage rises, even without a load
 const uint32_t LINK_LOST_MS = 5000;     // longer than any run of our own requests
 
 double Control::maxOf(int field) const {
@@ -16,7 +17,11 @@ bool Control::poll(bool all) {
   uint32_t before = resumedAt ? resumedAt : s.lastOk;
   if (!s.poll(all || resumedAt)) return false;
   resumedAt = 0;
-  if (!s.on()) {
+  if (resting && (s.on() || s.regs[R_PROTECT])) {  // not our doing: the sequence ends
+    stopSequence();
+    wasOn = false;
+  }
+  if (!s.on() && !resting) {
     wasOn = pendingOff = false;
     step = -1;
     return true;
@@ -28,15 +33,15 @@ bool Control::poll(bool all) {
     armed = false;  // on by a deliberate action, here or on the supply's own keypad
     why = NONE;
     onSince = millis();
-    ahAtOn = s.reg32(R_MAH);
+    mahSeen = s.reg32(R_MAH);
+    mahUsed = 0;
     lowSince = 0;
   }
   return true;
 }
 
 void Control::off(Why reason) {
-  armed = false;
-  step = -1;
+  stopSequence();
   if (!pendingOff) why = reason;
   pendingOff = true;  // until a reading shows it off
   wasOn = false;
@@ -62,15 +67,16 @@ bool Control::release(bool on) {
 void Control::tick() {
   if (released || !poll()) return;
   for (float &p : progress) p = 0;
-  if (!s.on()) return;
+  if (!s.on() && !resting) return;
   if (pendingOff) return off(why);
 
   uint32_t mah = s.reg32(R_MAH);
-  if (mah < ahAtOn) ahAtOn = 0;  // the supply restarted its counter
-  if (s.regs[R_I] >= saved.ruleVal[BY_CURRENT] * 1000) lowSince = 0;
+  mahUsed += mah < mahSeen ? mah : mah - mahSeen;  // less: the supply restarted its counter
+  mahSeen = mah;
+  if (resting || s.regs[R_I] >= saved.ruleVal[BY_CURRENT] * 1000) lowSince = 0;
   else if (!lowSince) lowSince = stamp();
   const float now[RULES] = {(millis() - onSince) / 60000.0f / saved.ruleVal[BY_TIME],
-                            (mah - ahAtOn) / 1000.0f / saved.ruleVal[BY_CHARGE],
+                            mahUsed / 1000.0f / saved.ruleVal[BY_CHARGE],
                             lowSince ? float(millis() - lowSince) / LOW_CURRENT_MS : 0};
   for (int k = 0; k < RULES; k++) {
     if (!saved.ruleOn[k]) continue;
@@ -78,13 +84,17 @@ void Control::tick() {
     if (now[k] >= 1) return off(Why(RULE_TIME + k));
   }
 
+  if (step < 0 || resting || !s.regs[R_CC]) ccSince = 0;
+  else if (!ccSince) ccSince = stamp();
+  // Lasting CC counts as well, or steps shorter than the settling would never be caught.
+  if (saved.stopOnCc && ccSince && (millis() - stepAt >= SETTLE_MS || millis() - ccSince >= SETTLE_MS)) return off(SEQUENCE_CC);
   if (step < 0 || millis() - stepAt < saved.step[step].secs * 1000) return;
   int next = step + 1;
   if (next >= saved.steps) {
     if (!loop) return off(FINISHED);
     next = 0;
   }
-  if (applyStep(next)) {
+  if (saved.step[next].off() ? resting || rest() : resting ? resume(next) : applyStep(next)) {
     step = next;
     stepAt = millis();
   } else off(UNCONFIRMED);
@@ -97,6 +107,7 @@ bool Control::fits(const int32_t (&want)[FIELDS]) const {
 
 bool Control::change(const int32_t (&want)[FIELDS]) {
   if (!fits(want) || (want[ON] == 1 && updating)) return false;
+  if (want[ON] == 1 && resting) stopSequence();  // a press during an Off step takes over
   if (want[ON] == 1 && pendingOff && (!poll() || s.on())) {  // still busy switching off
     off(why);
     return false;
@@ -153,6 +164,7 @@ int Control::badStep(const Saved &all, int32_t cut) const {
   if (cut < 0) cut = s.prot[0];
   for (int k = 0; k < all.steps; k++) {
     const Step &q = all.step[k];
+    if (q.off() && k > 0 && q.secs >= 1) continue;  // the first step is what the press switches on
     if (!(q.v >= 0 && q.v <= s.acceptVolts() && lround(q.v * 100) < cut && q.i >= 0 && q.i <= MAX_AMPS + 1e-6 && q.secs >= 1))
       return k;
   }
@@ -161,7 +173,10 @@ int Control::badStep(const Saved &all, int32_t cut) const {
 
 bool Control::runSequence(bool repeat) {
   loop = repeat;
-  if (!s.on()) return armed = true;
+  if (!s.on()) {
+    stopSequence();  // it may be in an Off step
+    return armed = true;
+  }
   if (!applyStep(0)) {
     off(UNCONFIRMED);
     return false;
@@ -193,4 +208,22 @@ bool Control::applyStep(int n) {
   want[VSET] = v;
   want[ISET] = i;
   return taken(want);
+}
+
+// wasOn stays set, so that auto-off counts on over the pause.
+bool Control::rest() {
+  for (int t = 0; t < 3; t++) {
+    if (!s.write(R_ON, 0) || !poll(true)) continue;
+    if (pendingOff) return false;
+    if (s.on()) continue;
+    wasOn = resting = !s.regs[R_PROTECT];  // tripped just now: the next poll ends the sequence
+    return true;
+  }
+  return false;
+}
+
+bool Control::resume(int n) {
+  if (updating || badStep(saved) >= 0 || !applyStep(n) || !resting) return false;  // the limits may have changed since the start
+  resting = false;
+  return s.write(R_ON, 1) && (poll(true) || poll(true) || poll(true)) && !pendingOff;
 }

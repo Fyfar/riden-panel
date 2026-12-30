@@ -28,7 +28,8 @@ void loadSaved(Saved &out) {
   Saved s;
   uint32_t magic = s.magic;
   EEPROM.get(0, s);
-  if (s.magic == 0x524B3031) s.magic = magic, s.scpiPort = false;  // saved before there was a port
+  if (s.magic == 0x524B3031) s.magic = 0x524B3032, s.scpiPort = false;  // saved before there was a port
+  if (s.magic == 0x524B3032) s.magic = magic, s.stopOnCc = false;       // saved before a sequence could stop on CC
   if (s.magic == magic && s.steps && s.steps <= MAX_STEPS) out = s;
 }
 

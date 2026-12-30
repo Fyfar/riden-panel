@@ -53,9 +53,9 @@ export function stop(why = 1) {
 }
 export const limit = (cc: boolean) => addEvent(cc ? 12 : 13);
 export const mark = () => addEvent(9, ++log.marks);
-export function output(on: boolean, why = 0) {
+export function output(on: boolean, why = 0, resting = false) {
   addEvent(on ? 1 : 2, why);
-  if (!on && stopWithOutput) stop(2);
+  if (!on && !resting && stopWithOutput) stop(2);
 }
 
 // Two days ago: 2 hours at 10 s with every kind of event. Yesterday: a night at 1 min that a power cut ended.

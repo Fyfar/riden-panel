@@ -11,8 +11,9 @@ function Label() {
   const d = dev.value, first = steps.value[0];
   if (released.value) return <>{t.output.unknown}</>;
   if (!seen.value) return <>{t.output.waiting}</>;
-  if (!d.on) return <>{t.output.turnOn}<small>{d.armed ? t.output.sequence(d.seq[1], first?.[0], first?.[1]) : t.output.values(fmt('vset', d.vset), fmt('iset', d.iset))}</small></>;
   const [step, all, left] = d.seq, [timed, minutes, done] = d.auto[0];
+  if (!d.on && step >= 0) return <>{t.output.resting}<small id="sub">{t.output.rest(step + 1, all, left)}</small></>;
+  if (!d.on) return <>{t.output.turnOn}<small>{d.armed ? t.output.sequence(d.seq[1], first?.[0], first?.[1]) : t.output.values(fmt('vset', d.vset), fmt('iset', d.iset))}</small></>;
   return <>{t.output.on}<small id="sub">{step >= 0 ? t.output.step(step + 1, all, left)
     : timed ? t.output.auto(Math.max(1, Math.ceil(minutes * (1 - done)))) : t.output.press}</small></>;
 }
@@ -22,7 +23,7 @@ export function Output() {
   const asked = useSignal<'on' | 'off' | null>(null), slow = useSignal(false), count = useRef(0);
   async function press() {
     if (asked.value && !slow.value) return;
-    const to = asked.value || dev.value.on ? 'off' : 'on'; // no answer yet: whatever was asked, the way out is off
+    const to = asked.value || dev.value.on || dev.value.seq[0] >= 0 ? 'off' : 'on'; // also in an Off step; no answer yet: whatever was asked, the way out is off
     const n = ++count.current;
     asked.value = to;
     slow.value = false;

@@ -110,7 +110,9 @@ address the setup page showed you.
 - **Press the big button** to switch the output on or off. It shows a spinner until the supply has answered.
 - **Auto-off** switches the output off after a time, a charge or when the current drops. It works with
   the page closed.
-- **Sequence** runs your steps one after another. Press **Run at next turn-on**, then the output button.
+- **Sequence** runs your steps one after another. Press **Run at next turn-on**, then the output button. **Off** in a step
+  switches the output off for that time. The next step switches it back on by itself. **Stop on CC** ends the sequence and
+  switches the output off when the supply limits the current (CC). Each step gets 1.5 seconds to settle first.
 - **Unlock keypad** gives you the supply's own buttons back, after about 5 seconds. They are locked while the panel talks
   to the supply.
 
@@ -132,7 +134,8 @@ and choose it with **Update from a file**. This updates the board only, never th
 ## Safety
 
 The output goes on when you ask for it: with the button on the page, on the supply itself, or with an explicit command
-from your script. A sequence waits for that button too. If the board restarts, loses contact with the supply, or the
+from your script. A sequence waits for that button too, but once it runs, it switches the output off and on as you
+programmed it. Pressing the button stops it. If the board restarts, loses contact with the supply, or the
 supply doesn't take a setting, the panel switches the output off and tells you why.
 
 It can't do that while the board itself is down, so always set the supply's own voltage and current cutoffs.

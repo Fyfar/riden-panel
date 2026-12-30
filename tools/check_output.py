@@ -1,5 +1,5 @@
 """Tests the output rules on a real board: python3 tools/check_output.py <ip> --nothing-connected
-SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about a minute. Disconnect everything from the output first."""
+SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about two minutes. Disconnect everything from the output first."""
 import socket, sys, threading, time
 from panel import Panel
 
@@ -77,6 +77,33 @@ try:
     t, why = wait_off(8)
     assert why == 4, why
     print("sequence: waited for the button, ran 3 V then 5 V, finished off")
+
+    p.do("SEQ:LIST 3,0.1,4,OFF,0,5,5,0.1,5;RUN")
+    p.do("OUTP ON")
+    time.sleep(7)
+    s = state()
+    assert not s["on"] and s["seq"][0] == 1, s
+    time.sleep(5)
+    s = state()
+    assert s["on"] and s["seq"][0] == 2 and near(s["vset"], 5), s
+    t, why = wait_off(9)
+    assert why == 4, why
+    p.do("SEQ:RUN;:OUTP ON")
+    time.sleep(7)
+    assert not state()["on"]
+    p.do("OUTP OFF")
+    time.sleep(7)
+    s = state()
+    assert not s["on"] and s["seq"][0] == -1, s
+    print("off step: went off, came back on at 5 V, and stayed off after OUTP OFF")
+
+    p.do("SEQ:LIST 3,0.1,3,OFF,0,2,5,0.1,3,0,0.1,9;CCST ON;RUN;:OUTP ON")  # with 0 V the supply always reports CC
+    time.sleep(9)
+    assert state()["seq"][0] in (2, 3), "rising voltage must not count as CC"
+    t, why = wait_off(7)
+    assert why == 9, why
+    p.do("SEQ:CCST OFF")
+    print("stop on CC: ran on while the voltage rose, stopped at 0 V")
 
     p.do("OUTP ON")
     p.do("SEQ:LIST 3,0.1,3,4,0.1,3;RUN LOOP")
@@ -163,6 +190,7 @@ finally:
     else:
         print("COULD NOT CONFIRM THE OUTPUT IS OFF. Switch it off on the supply.")
     p.scpi("SEQ:STOP")
+    p.scpi(f"SEQ:CCST {old['seq'][3]}")
     p.steps(old_steps)
     p.post("/api/port", on=int(old["port"]))
     for k, (on, value, _) in enumerate(old["auto"]):
