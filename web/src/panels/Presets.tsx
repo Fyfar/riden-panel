@@ -2,6 +2,7 @@ import { useSignal } from '@preact/signals';
 import { stage } from '../state/draft';
 import { dev, loadSlots, slots, slotsOk, tell } from '../state/supply';
 import { t } from '../text/en';
+import { Act } from '../ui/Act';
 
 /** The supply's own memories M1 to M9. Loading one leaves the cutoffs alone. */
 export function Presets() {
@@ -14,7 +15,7 @@ export function Presets() {
   }
   return <>
     <div id="slots" class={saving.value ? 'saving' : ''}>{slots.value.map(([v, i], n) =>
-      <button key={n} class={near(d.vset, v) && near(d.iset, i) ? 'cur' : ''} onClick={() => press(n)}><b>M{n + 1}</b> <span>{t.presets.values(+v.toFixed(2), +i.toFixed(3))}</span></button>)}
+      <Act key={n} class={near(d.vset, v) && near(d.iset, i) ? 'cur' : ''} act={() => press(n)}><b>M{n + 1}</b> <span>{t.presets.values(+v.toFixed(2), +i.toFixed(3))}</span></Act>)}
     </div>
     <div class="foot">
       <span class="dim" id="prehint">{saving.value ? t.presets.pick : slotsOk.value === false ? t.presets.failed : ''}</span>

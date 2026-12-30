@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { dev, link, released, seen, tell } from '../state/supply';
 import { t } from '../text/en';
+import { Act } from '../ui/Act';
 import { openSettings } from './Settings';
 import '../styles/header.css';
 
@@ -12,8 +13,8 @@ export function Header({ extra }: { extra?: ComponentChildren }) {
     <span><span class="dim">{t.header.temperature}</span> <span id="temp">{seen.value && `${d.temp} °C`}</span></span>
     {extra}
     <span class={extra ? 'row' : 'sp row'} style="gap:8px">
-      <button id="kpoff" hidden={!free} onClick={() => tell('OUTP OFF')}>{t.header.off}</button>
-      <button id="kp" onClick={() => tell(released.value ? 'SYST:REM' : 'SYST:LOC')}>{free ? t.header.lock : t.header.unlock}</button>
+      <Act id="kpoff" hidden={!free} act={() => tell('OUTP OFF')}>{t.header.off}</Act>
+      <Act id="kp" act={() => tell(released.value ? 'SYST:REM' : 'SYST:LOC')}>{free ? t.header.lock : t.header.unlock}</Act>
       <button id="cfg" hidden={free} onClick={openSettings}>{t.header.settings}</button>
     </span>
   </header>;

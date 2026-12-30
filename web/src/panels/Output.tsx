@@ -1,7 +1,11 @@
+import { useSignal } from '@preact/signals';
+import { useRef } from 'preact/hooks';
 import { fmt } from '../format';
 import { dev, released, seen, steps, tell } from '../state/supply';
 import { t } from '../text/en';
 import '../styles/output.css';
+
+const PATIENCE = 2000;
 
 function Label() {
   const d = dev.value, first = steps.value[0];
@@ -15,7 +19,23 @@ function Label() {
 
 /** The one place on the page that switches the output on. */
 export function Output() {
+  const asked = useSignal<'on' | 'off' | null>(null), slow = useSignal(false), count = useRef(0);
+  async function press() {
+    if (asked.value && !slow.value) return;
+    const to = asked.value || dev.value.on ? 'off' : 'on'; // no answer yet: whatever was asked, the way out is off
+    const n = ++count.current;
+    asked.value = to;
+    slow.value = false;
+    const timer = setTimeout(() => { slow.value = true; }, PATIENCE);
+    await tell(to == 'on' ? 'OUTP ON' : 'OUTP OFF');
+    clearTimeout(timer);
+    if (n == count.current) asked.value = null;
+  }
+  const waiting = asked.value && !slow.value;
   return <section id="power" aria-label={t.output.title}>
-    <button id="out" class={dev.value.on && !released.value ? 'on' : ''} onClick={() => tell(dev.value.on ? 'OUTP OFF' : 'OUTP ON')}><Label /></button>
+    <button id="out" class={[dev.value.on && !released.value && 'on', asked.value && 'wait'].filter(Boolean).join(' ')}
+      aria-disabled={!!waiting} aria-busy={!!asked.value} onClick={press}>
+      {asked.value ? <>{t.output.turning[asked.value]}<small>{slow.value ? t.output.slow[asked.value] : t.output.asked}</small></> : <Label />}
+    </button>
   </section>;
 }

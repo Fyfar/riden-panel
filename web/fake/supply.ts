@@ -3,8 +3,8 @@ import type { Step } from '../src/api';
 
 const D:Record<string,number>={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
 const auto=[[0,60],[0,2],[0,.1]];
-/** For the checks: fail = the supply takes no change, offline = it is silent, set() changes it behind the page's back. */
-const T={fail:false,offline:false,set:(o:Record<string,number>)=>Object.assign(D,o)};
+/** For the checks: fail = the supply takes no change, offline = it is silent, delay = ms until it answers a command, commands = what it was told, set() changes it behind the page's back. */
+const T={fail:false,offline:false,delay:300,commands:[] as string[],set:(o:Record<string,number>)=>Object.assign(D,o)};
 Object.assign(window,{fakeSupply:T});
 let released=false,armed=false,steps:Step[]=[[5,1,10],[9,1.5,10],[12,2,15]],seq=-1,loop=false,left=0,why=0,low=0,ah0=0,on0=754;
 let load='vary',R=9,goal=9,next=0,ah=.412,wh=4.87,protect=0,cc=0,v=12,i=1.3,last=Date.now(),rssi=-60;
@@ -57,7 +57,7 @@ function run(line:string){
 }
 window.fetch=async(url,o={})=>{
   const json=(x:unknown)=>new Response(JSON.stringify(x)),f=Object.fromEntries((o.body as URLSearchParams)||[]);
-  if(url=='/scpi')return run(f.cmd);
+  if(url=='/scpi'){T.commands.push(f.cmd);await new Promise(r=>setTimeout(r,T.delay));return run(f.cmd)}
   if(url=='/api/history')return new Response(Uint16Array.from(past));
   if(url=='/api/sequence')return json(steps);
   if(url=='/api/presets')return json(P);

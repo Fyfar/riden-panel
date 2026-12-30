@@ -37,6 +37,8 @@ export const t = {
     sequence: (n: number, v?: number, i?: number) => `and run the sequence: ${n} step${n > 1 ? 's' : ''}, starting at ${v} V, ${i} A`,
     step: (n: number, all: number, left: number) => `Step ${n} of ${all}, ${left} s left. Press to turn off`,
     auto: (min: number) => `Auto-off in ${min} min. Press to turn off now`, press: 'Press to turn off',
+    turning: { on: 'Turning on…', off: 'Turning off…' }, asked: 'Waiting for the supply',
+    slow: { on: 'No answer yet. Press to turn off', off: 'No answer yet. Press to try again' },
   },
   set: {
     title: 'Settings to apply', vset: 'Voltage', iset: 'Current limit', ovp: 'Over-voltage cutoff', ocp: 'Over-current cutoff',

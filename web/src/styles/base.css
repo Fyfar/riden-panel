@@ -9,6 +9,11 @@
 [data-skin=paper]{color-scheme:light;--bg:#fff;--pane:#fff;--field:#f3f5f9;--ink:#10131a;--dim:#535c6b;--line:#cfd5df;
 --sbg:#f6f8fb;--sink:#10131a;--sdim:#535c6b;--sline:#d9dfe8;--v:#8a5700;--a:#006a8e;--w:#7a3fb0;--on:#0c7a3d;--onink:#fff;--bad:#c02020;--act:#1240e0;--actink:#fff}
 *{box-sizing:border-box;min-width:0}
+[aria-disabled=true]{cursor:progress}
+/* waiting for the board */
+.wait::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:.5em;vertical-align:-.05em;border:2px solid;border-right-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.wait::before{animation-duration:4s}}
 [hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;font-variant-numeric:tabular-nums}

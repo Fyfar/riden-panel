@@ -4,6 +4,7 @@ import { num } from '../format';
 import { undo } from '../state/draft';
 import { dev, error, steps, tell } from '../state/supply';
 import { t } from '../text/en';
+import { Act } from '../ui/Act';
 import { Field } from '../ui/Field';
 
 /** Edited here, run by the board. */
@@ -37,7 +38,7 @@ export function Sequence() {
       </div>)}
     </div>
     <div class="foot">
-      <button id="run" class="pri" disabled={!locked && !all.length} onClick={run}>{d.armed ? t.seq.cancel : locked ? t.seq.stop : d.on ? t.seq.runLive : t.seq.run}</button>
+      <Act id="run" class="pri" disabled={!locked && !all.length} act={run}>{d.armed ? t.seq.cancel : locked ? t.seq.stop : d.on ? t.seq.runLive : t.seq.run}</Act>
       <button id="add" disabled={locked || all.length >= 10} onClick={add}>{t.seq.add}</button>
       <label class="row"><input type="checkbox" id="loop" ref={loop} disabled={locked} /> {t.seq.repeat}</label>
     </div>

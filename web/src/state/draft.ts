@@ -7,6 +7,8 @@ export type Draft = Partial<Record<Key, number>>;
 export const draft = signal<Draft>({});
 /** Waiting for the Apply button. */
 export const held = signal(false);
+/** A change is on its way to the supply. */
+export const sending = signal(false);
 export const ask = signal(false);
 try {
   ask.value = localStorage.getItem('rk-ask') == '1';
@@ -47,15 +49,15 @@ export function release(preset = false) {
   if (staged.value.length && !held.value && !blocked() && !trips()) commit();
 }
 
-let sending = false, again = false;
+let again = false;
 export async function commit() {
-  if (sending) {
+  if (sending.value) {
     again = true; // steps made meanwhile go out together afterwards
     return;
   }
-  sending = true;
+  sending.value = true;
   const sent = { ...draft.value }, ok = await send(sent);
-  sending = false;
+  sending.value = false;
   const next = { ...draft.value };
   if (ok) for (const k of KEYS) if (next[k] === sent[k]) delete next[k];
   draft.value = next;
@@ -77,5 +79,5 @@ effect(() => {
   const now = draft.peek(), left = KEYS.filter(k => k in now && !same(k, now[k]!));
   if (left.length == KEYS.filter(k => k in now).length) return;
   draft.value = Object.fromEntries(left.map(k => [k, now[k]]));
-  if (!left.length && !sending) held.value = false;
+  if (!left.length && !sending.peek()) held.value = false;
 });

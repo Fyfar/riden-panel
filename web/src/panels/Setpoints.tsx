@@ -2,9 +2,10 @@ import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { FIELD, fmt, type Key } from '../format';
-import { ask, blocked, commit, draft, stage, staged, undo, waiting, want } from '../state/draft';
+import { ask, blocked, commit, draft, sending, stage, staged, undo, waiting, want } from '../state/draft';
 import { dev, seen } from '../state/supply';
 import { t } from '../text/en';
+import { Act } from '../ui/Act';
 import { Tools } from './Tools';
 import '../styles/setpoints.css';
 
@@ -95,7 +96,7 @@ function Bar() {
     : staged.value.map(k => `${fmt(k, draft.value[k]!)} ${FIELD[k].unit}`).join(', ');
   return <div id="bar" class={show ? 'dirty' : ''}>
     <p id="warn" role="alert" class={problem ? 'bad' : ''}>{problem || (seen.value && !show ? (ask.value ? t.set.asks : t.set.atOnce) : '')}</p>
-    <button class="pri" id="apply" hidden={!show} disabled={blocked()} onClick={commit}>{(d.on ? t.set.applyLive : t.set.apply) + what}</button>
+    <Act class="pri" id="apply" hidden={!show} disabled={blocked()} busy={sending.value} act={commit}>{(d.on ? t.set.applyLive : t.set.apply) + what}</Act>
     <button id="undo" hidden={!show} onClick={undo}>{t.set.undo}</button>
   </div>;
 }
