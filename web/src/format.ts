@@ -1,0 +1,22 @@
+export type Key = 'vset' | 'iset' | 'ovp' | 'ocp';
+export const FIELD: Record<Key, { unit: 'V' | 'A'; digits: number; max: number }> = {
+  vset: { unit: 'V', digits: 2, max: 60 },
+  iset: { unit: 'A', digits: 3, max: 6.1 },
+  ovp: { unit: 'V', digits: 2, max: 62 },
+  ocp: { unit: 'A', digits: 3, max: 6.2 },
+};
+export const KEYS = Object.keys(FIELD) as Key[];
+export const fmt = (k: Key, x: number) => x.toFixed(FIELD[k].digits);
+
+const scale = (steps: number[]) => (x: number) => {
+  const p = 10 ** Math.floor(Math.log10(x));
+  return steps.find(m => m * p >= x * 0.9999)! * p;
+};
+/** The next round number, for the top of a chart. */
+export const nice = scale([1, 1.5, 2, 3, 4, 5, 6, 8, 10]);
+/** The same, but it also splits into four round steps. */
+export const quart = scale([1, 1.2, 1.6, 2, 4, 6, 8, 10]);
+
+/** A typed number, with a point or a comma. NaN if it isn't one. */
+export const num = (s: string) => (/^\s*\d*[.,]?\d+\s*$/.test(s) ? parseFloat(s.replace(',', '.')) : NaN);
+export const hms = (s: number) => [s / 3600, (s / 60) % 60, s % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':');

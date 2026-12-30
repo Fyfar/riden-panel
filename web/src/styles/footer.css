@@ -1,0 +1,8 @@
+footer{display:flex;flex-wrap:wrap;gap:0 18px;padding:3px 16px;background:var(--pane);font-size:13px}
+footer span span{color:var(--dim)}footer b{font-weight:400}
+#bars{display:inline-flex;align-items:flex-end;gap:2px;height:12px;margin-right:6px}
+#bars i{width:3px;background:var(--line)}#bars .up{background:var(--ink)}
+@media(max-width:1099px){footer .sp{margin:0}}
+@media(min-width:1100px){
+ footer{position:sticky;bottom:0;z-index:2;border-top:1px solid var(--line)}
+}

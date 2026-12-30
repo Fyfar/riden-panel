@@ -5,3 +5,6 @@ ota.ini
 __pycache__/
 .DS_Store
 design/
+web/node_modules/
+web/dist/
+web/dist-demo/

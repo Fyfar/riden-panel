@@ -1,0 +1,7 @@
+header{display:flex;align-items:center;flex-wrap:wrap;gap:4px 22px;padding:6px 16px;background:var(--pane);border-bottom:1px solid var(--line)}
+header b{font-size:18px;font-weight:600}
+header span{font-size:15px}
+#link::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--on);margin-right:7px}
+@media(max-width:699px){
+ header{gap:2px 14px}
+}

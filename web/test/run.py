@@ -1,4 +1,4 @@
-"""Page checks in headless Chrome against the simulated supply: python3 web/test/run.py. CHROME overrides the browser."""
+"""Page checks in headless Chrome against the simulated supply: python3 web/test/run.py, after npm ci in web/. CHROME overrides the browser."""
 import html, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -15,11 +15,11 @@ def run(size, page, tmp):
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     page = Path(tmp) / "demo.html"
-    subprocess.run([sys.executable, root / "tools/make_demo.py", page], check=True)
+    subprocess.run(["npm", "run", "--silent", "demo", "--", "--logLevel", "warn"], cwd=root / "web", check=True)
     test = (Path(__file__).parent / "page.js").read_text()
-    s = page.read_text()
+    s = (root / "web/dist-demo/index.html").read_text()
     i = s.rindex("</body>")
-    page.write_text(s[:i] + "<script>" + test + "</script>" + s[i:])
+    page.write_text(s[:i] + "<script type=module>" + test + "</script>" + s[i:])
     sizes = ["1440,900", "1100,800", "760,1100", "500,1500"]
     with ThreadPoolExecutor() as pool:
         results = list(pool.map(lambda z: run(z, page, tmp), sizes))

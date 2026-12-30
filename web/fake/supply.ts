@@ -1,18 +1,23 @@
-// Stands in for the board's API so the real page can run as a demo with changing values.
-{
-const D={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
-const auto=[[0,60],[0,2],[0,.1]],T=window.fakeSupply={};let released=false,armed=false,steps=[[5,1,10],[9,1.5,10],[12,2,15]],seq=-1,loop=0,left=0,why=0,low=0,ah0=0,on0=754;
+// Stands in for the board's API so the real page can run with changing values and no hardware.
+import type { Step } from '../src/api';
+
+const D:Record<string,number>={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
+const auto=[[0,60],[0,2],[0,.1]];
+/** For the checks: fail = the supply takes no change, offline = it is silent, set() changes it behind the page's back. */
+const T={fail:false,offline:false,set:(o:Record<string,number>)=>Object.assign(D,o)};
+Object.assign(window,{fakeSupply:T});
+let released=false,armed=false,steps:Step[]=[[5,1,10],[9,1.5,10],[12,2,15]],seq=-1,loop=false,left=0,why=0,low=0,ah0=0,on0=754;
 let load='vary',R=9,goal=9,next=0,ah=.412,wh=4.87,protect=0,cc=0,v=12,i=1.3,last=Date.now(),rssi=-60;
-const off=n=>{D.on=0;why=n;seq=-1;armed=false};
+const off=(n:number)=>{D.on=0;why=n;seq=-1;armed=false};
 function auto3(){return [on0/60/auto[0][1],(ah-ah0)/auto[1][1],low/10].map((p,n)=>auto[n][0]&&D.on?Math.min(1,p):0)}
-function automate(dt){
+function automate(dt:number){
   if(!D.on){seq=-1;return}
   on0+=dt;low=i<auto[2][1]?low+dt:0;const n=auto3().findIndex(p=>p>=1);if(n>=0)return off(n+1);
   if(seq>=0&&(left-=dt)<=0){if(++seq>=steps.length){if(!loop)return off(4);seq=0}go(seq)}
 }
-function go(n){seq=n;[D.vset,D.iset,left]=steps[n]}
-const rnd=(a,b)=>a+Math.random()*(b-a);
-function step(dt){
+function go(n:number){seq=n;[D.vset,D.iset,left]=steps[n]}
+const rnd=(a:number,b:number)=>a+Math.random()*(b-a);
+function step(dt:number){
   if(load=='vary'){if((next-=dt)<0){next=rnd(6,25);goal=Math.random()<.15?rnd(3.5,5):rnd(6.5,22)}R+=(goal-R)*Math.min(1,dt*2)}
   else R=load=='short'?.6:load=='open'?1e9:10;
   let nv=0,ni=0;cc=0;
@@ -20,29 +25,29 @@ function step(dt){
     if(ni>D.ocp)protect=2;if(nv>D.ovp)protect=1;if(protect){D.on=0;nv=ni=0;cc=0}}
   v=nv?Math.max(0,nv+rnd(-.012,.012)):0;i=ni>.001?Math.max(0,ni+rnd(-.004,.004)):0;ah+=i*dt/3600;wh+=v*i*dt/3600;
 }
-const past=[];for(let s=0;s<1800;s++){step(1);past.push(v*100,i*1000)}
+const past:number[]=[];for(let s=0;s<1800;s++){step(1);past.push(v*100,i*1000)}
 let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);while(n-at>=1000){at+=1000;past.push(v*100,i*1000);past.splice(0,2)}},250);
 const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left))],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'rk6006.local',rssi,uptime:8040+(Date.now()-started)/1000}},started=Date.now();
 // The few SCPI commands the page uses. Like the board: check the whole line, then do it.
-const KEY={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
+const KEY:Record<string,string>={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
 let port=false;
-function run(line){
-  const todo=[];let path='',on=null;
-  const no=(code,text)=>new Response(`${code},"Error;${text}"\n`,{status:code==-240?502:400});
+function run(line:string){
+  const todo:(()=>void)[]=[];let path='',on=false;
+  const no=(code:number,text:string)=>new Response(`${code},"Error;${text}"\n`,{status:code==-240?502:400});
   for(let part of line.split(';')){
     part=part[0]==':'?part.slice(1):part[0]=='*'?part:path+part;
-    const [,name,arg]=part.match(/^(\S+) ?(.*)$/);path=name.includes(':')?name.replace(/[^:]*$/,''):'';
+    const [,name,arg]=part.match(/^(\S+) ?(.*)$/)!;path=name.includes(':')?name.replace(/[^:]*$/,''):'';
     const auto_=name.match(/^OUTP:AUTO:(\w+)(:STAT)?$/),k=KEY[name];
     if(released&&!['OUTP','SYST:REM'].includes(name))return no(-221,'the keypad is unlocked, send SYST:REM first');
     if(k){const x=+arg;if(k=='vset'&&x>19.03)return no(-222,'voltage must be 0 to 19.03');todo.push(()=>{if(k=='vset'||k=='iset'){seq=-1;armed=false}D[k]=x})}
-    else if(name=='OUTP')arg=='ON'?on=1:todo.push(()=>{D.on=0;released=false;seq=-1;armed=false;why=0});
+    else if(name=='OUTP')arg=='ON'?on=true:todo.push(()=>{D.on=0;released=false;seq=-1;armed=false;why=0});
     else if(auto_){const r=RULE.indexOf(auto_[1]);todo.push(()=>{auto[r][auto_[2]?0:1]=+arg;low=0})}
-    else if(name=='SEQ:LIST'){const a=arg.split(',').map(Number);todo.push(()=>{steps=[];while(a.length)steps.push(a.splice(0,3))})}
+    else if(name=='SEQ:LIST'){const a=arg.split(',').map(Number);todo.push(()=>{steps=[];while(a.length)steps.push(a.splice(0,3) as Step)})}
     else if(name=='SEQ:RUN')todo.push(()=>{loop=arg=='LOOP';if(D.on)go(0);else armed=true});
     else if(name=='SEQ:STOP')todo.push(()=>{seq=-1;armed=false});
     else if(name=='SYST:LOC'){if(armed||seq>=0||D.on&&auto.some(a=>a[0]))return no(-221,"auto-off or a sequence is active and can't work while the keypad is unlocked");todo.push(()=>released=true)}
     else if(name=='SYST:REM')todo.push(()=>released=false);
-    else if(name=='*SAV')todo.push(()=>P[arg-1]=[D.vset,D.iset,D.ovp,D.ocp]);
+    else if(name=='*SAV')todo.push(()=>P[+arg-1]=[D.vset,D.iset,D.ovp,D.ocp]);
     else return no(-113,part);
   }
   if(T.fail){off(7);return no(-240,'the supply did not take the change, the output is switched off')}
@@ -50,9 +55,8 @@ function run(line){
   if(on&&!D.on){D.on=1;ah=wh=ah0=on0=low=protect=why=0;if(armed){armed=false;go(0)}}
   step(0);return new Response('');
 }
-T.set=o=>Object.assign(D,o);
 window.fetch=async(url,o={})=>{
-  const json=x=>new Response(JSON.stringify(x)),f=Object.fromEntries(o.body||[]);
+  const json=(x:unknown)=>new Response(JSON.stringify(x)),f=Object.fromEntries((o.body as URLSearchParams)||[]);
   if(url=='/scpi')return run(f.cmd);
   if(url=='/api/history')return new Response(Uint16Array.from(past));
   if(url=='/api/sequence')return json(steps);
@@ -60,5 +64,4 @@ window.fetch=async(url,o={})=>{
   if(url=='/api/port')port=!!+f.on;
   return json({...state(),port});
 };
-document.getElementById('load').onchange=e=>{load=e.target.value;if(load=='vary')R=goal};
-}
+export function setLoad(kind:string){load=kind;if(load=='vary')R=goal}

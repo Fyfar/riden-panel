@@ -1,0 +1,39 @@
+/** The board's status, GET /api/state. */
+export interface Dev {
+  on: number; vset: number; iset: number; ovp: number; ocp: number;
+  v: number; i: number; p: number;
+  cc: number; protect: number; why: number;
+  vin: number; vmax: number; temp: number;
+  ah: number; wh: number; ton: number;
+  boot: number; buzz: number; light: number;
+  /** Auto-off by time, charge and current: on, value, progress 0 to 1. */
+  auto: [number, number, number][];
+  /** Running step or -1, number of steps, seconds left. */
+  seq: [number, number, number];
+  armed: boolean; released: boolean; online: boolean; port: boolean;
+  fw: number; sn: number; ver: string; ip: string; rssi: number; uptime: number;
+}
+/** Volts, amps, seconds. */
+export type Step = [number, number, number];
+/** Volts, amps and the two cutoffs. */
+export type Slot = [number, number, number, number];
+
+const request = (url: string, form?: Record<string, string>) =>
+  fetch(url, { signal: AbortSignal.timeout(9000), ...(form && { method: 'POST', headers: { 'X-Panel': '1' }, body: new URLSearchParams(form) }) });
+
+export async function api(path: string, form?: Record<string, string>) {
+  const r = await request('/api/' + path, form);
+  if (!r.ok) throw Error(await r.text());
+  return r;
+}
+
+/** The board refused the command and changed nothing. */
+export class Refused extends Error {}
+
+/** Runs one SCPI line, the same commands scripts use on port 5025. */
+export async function scpi(cmd: string) {
+  const r = await request('/scpi', { cmd }), text = await r.text();
+  if (r.ok) return text;
+  const reason = text.match(/;([^"]*)"/)?.[1] || text; // -222,"Data out of range;the reason"
+  throw r.status == 400 ? new Refused(reason) : Error(reason);
+}

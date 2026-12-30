@@ -49,9 +49,24 @@ Never connect USB and the supply's 5V at the same time. On the supply, set Inter
 ## Checks
 
 - `pio test -e native`: output rules, without hardware
-- `python3 web/test/run.py`: the page in headless Chrome, against a simulated supply
+- `npm test` in `web/`: types and logic of the page
+- `python3 web/test/run.py`: the whole page in headless Chrome, against a simulated supply
 - `python3 tools/check_board.py <ip>`: a real board; never switches the output on
 - `python3 tools/check_port.py <ip>`: a real board; never switches the output on
 - `python3 tools/check_output.py <ip> --nothing-connected`: the output rules on a real board; **switches the output on**
 - `python3 tools/check_load.py <ip>`: a real board under load, with its free memory
-- `python3 tools/make_demo.py demo.html`: the page with a simulated supply, to try or develop without hardware
+
+## Working on the page
+
+`web/` is Preact and TypeScript, built by Vite into one file that goes into the firmware. `pio run` builds it when needed (Node.js 22 or newer).
+
+- `npm ci`, then `npm run dev` in `web/`: the page with a simulated supply, no hardware needed
+- `BOARD=rk6006.local npm run dev`: the same with a real board
+- `npm run demo`: one file with the simulated supply, `web/dist-demo/index.html`
+
+| `web/src/` | |
+|---|---|
+| `state/supply.ts` | everything the board tells us, and sending commands |
+| `state/draft.ts` | changed settings: when they apply at once and when they wait |
+| `panels/`, `styles/` | the parts of the page |
+| `text/en.ts` | every text |

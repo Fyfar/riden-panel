@@ -1,0 +1,16 @@
+/* contiguous panes with hairlines between them */
+main{display:grid;gap:1px;background:var(--line);border-bottom:1px solid var(--line);grid-template-columns:minmax(0,1fr)}
+#set,#power,#map{background:var(--pane);padding:14px 16px}
+.scr{padding:16px;background:var(--sbg);color:var(--sink)}
+.scr button{border-color:var(--sline)}
+#err{position:fixed;inset:0 0 auto;z-index:5;margin:0;padding:16px;background:var(--bad);color:var(--sbg);font-weight:600}#err:empty{display:none}
+body.off main{opacity:.45}body.off #link::before{background:var(--bad)}
+/* phones: the panel's parts join the page flow, so the output switch can stay at the bottom */
+@media(max-width:699px){#ctl{display:contents}}
+@media(min-width:700px){
+ main{grid-template-columns:340px minmax(0,1fr);grid-template-rows:auto minmax(330px,1fr);grid-template-areas:"ctl read" "ctl trend";min-height:calc(100vh - 57px - 26px)}
+ #ctl{grid-area:ctl;display:flex;flex-direction:column;background:var(--pane)}
+}
+@media(min-width:1100px){
+ main{grid-template-columns:520px minmax(0,1fr)}
+}

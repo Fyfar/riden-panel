@@ -1,0 +1,14 @@
+#power{display:flex;flex-direction:column;gap:10px;justify-content:center}
+#out{min-height:72px;width:100%;font-size:21px;font-weight:600;line-height:1.15;border:2px solid var(--on);color:var(--ink)}
+#out small{display:block;font-size:14px;font-weight:400}
+#out.on{background:var(--on);color:var(--onink)}
+@media(max-width:699px){
+ #power{position:sticky;bottom:0;z-index:2;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));order:9;border-top:1px solid var(--line)}
+ #out{min-height:58px;font-size:19px}
+}
+@media(min-width:700px){
+ #power{padding-bottom:0}
+}
+@media(min-width:1100px){
+ #out{min-height:64px}
+}

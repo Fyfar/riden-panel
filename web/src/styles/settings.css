@@ -1,0 +1,5 @@
+dialog{background:var(--pane);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:20px;width:min(440px,calc(100vw - 32px))}
+dialog::backdrop{background:#000a}
+.hint{margin:-6px 0 6px 32px;font-size:14px}
+dialog label{display:flex;align-items:center;gap:12px;min-height:44px}dialog input[type=range]{padding:0;border:0;flex:1;accent-color:var(--act)}
+.note{font-size:14px;margin:10px 0 0}
