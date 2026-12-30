@@ -17,8 +17,8 @@ without internet.
 > install the board inside your RK6006 and wire or solder it to the Bluetooth connector. Without it, the panel can't work.
 
 > [!NOTE]
-> This is an early version, tested on one RK6006 and not yet with a real load. Please set the supply's own voltage and
-> current cutoffs.
+> This is an early version, tested on one RK6006 and with a real load only up to 1.5 A. Please set the supply's own voltage
+> and current cutoffs.
 
 ## What it does
 
