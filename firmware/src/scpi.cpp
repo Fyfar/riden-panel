@@ -26,6 +26,7 @@ bool Scpi::flush() {
   if (!any || idle()) return !failed;
   if (want[ON] == 0 && c.released) {  // off must work even while the keypad has the supply
     c.release(false);
+    c.off(NONE);  // before the first reading, which takes longer
     c.tick();
   }
   if (!s.online()) {
@@ -36,7 +37,8 @@ bool Scpi::flush() {
     error(SCPI_ERROR_SETTINGS_CONFLICT, UNFIT);
     ok = false;
   } else if (!c.change(want)) {
-    error(SCPI_ERROR_HARDWARE_ERROR, "the supply did not take the change, the output is switched off");
+    error(SCPI_ERROR_HARDWARE_ERROR, want[ON] == 0 ? "the supply did not confirm that the output is off, the panel keeps trying"
+                                                   : "the supply did not take the change, the output is switched off");
     ok = false;
   }
   for (int32_t &w : want) w = -1;
@@ -374,7 +376,9 @@ template <scpi_result_t (*FN)(scpi_t *)> static scpi_result_t commonNumber(scpi_
 }
 
 #define PAIR(name, set, get) {name, set, 0}, {name "?", get, 0}
-static const scpi_command_t COMMANDS[] = {
+// In flash, which can only be read in whole words. The patterns are read byte by byte, so they stay in RAM.
+static_assert(!USE_COMMAND_PARAMS, "its 16-bit field can't be read from flash");
+static const scpi_command_t COMMANDS[] PROGMEM = {
     PAIR("[SOURce]:VOLTage[:LEVel][:IMMediate][:AMPLitude]", set<VSET>, get<VSET>),
     PAIR("[SOURce]:CURRent[:LEVel][:IMMediate][:AMPLitude]", set<ISET>, get<ISET>),
     PAIR("[SOURce]:VOLTage:PROTection[:LEVel]", set<OVP>, get<OVP>),

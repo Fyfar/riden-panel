@@ -1,8 +1,7 @@
 #include "control.h"
 #include <math.h>
 
-const Field FIELD[FIELDS] = {{"vset", R_VSET, 100}, {"iset", R_ISET, 1000}, {"ovp", R_OVP, 100}, {"ocp", R_OCP, 1000},
-                             {"on", R_ON, 1}, {"boot", R_BOOT, 1}, {"buzz", R_BUZZ, 1}, {"light", R_LIGHT, 1}};
+const Field FIELD[FIELDS] = {{R_VSET, 100}, {R_ISET, 1000}, {R_OVP, 100}, {R_OCP, 1000}, {R_ON, 1}, {R_BOOT, 1}, {R_BUZZ, 1}, {R_LIGHT, 1}};
 const uint32_t LOW_CURRENT_MS = 10000;  // how long the current must stay low
 const uint32_t SETTLE_MS = 1500;        // the supply reports CC for up to 0.8 s while its voltage rises, even without a load
 const uint32_t LINK_LOST_MS = 5000;     // longer than any run of our own requests
@@ -126,10 +125,13 @@ bool Control::change(const int32_t (&want)[FIELDS]) {
   ok = ok && (want[ISET] >= 0 && want[ISET] < s.regs[R_ISET] ? amps() && volts() : volts() && amps());
   ok = ok && put(BOOT) && put(BUZZ) && put(LIGHT);
   ok = ok && (!sequence || applyStep(0));
-  ok = ok && taken(want);  // before switching on
+  bool settings = false;
+  for (int k = 0; k < FIELDS; k++) settings |= k != ON && want[k] >= 0;
+  ok = ok && ((want[ON] == 0 && !settings) || taken(want));  // before switching on. Only off: nothing else to read back
   ok = ok && (!starting || put(ON));
   if (want[ON] == 0) stopSequence();
-  if (ok && want[ON] >= 0) ok = poll(true) || poll(true) || poll(true);
+  if (ok && want[ON] == 1) ok = poll(true) || poll(true) || poll(true);
+  if (ok && want[ON] == 0) ok = seenOff();
   if (starting) armed = false;
   if (!ok) {
     off(want[ON] == 0 ? NONE : UNCONFIRMED);  // even if it looks off: the switch-on may have arrived without its reply
@@ -142,6 +144,13 @@ bool Control::change(const int32_t (&want)[FIELDS]) {
     stepAt = millis();
   }
   return true;
+}
+
+// The supply can confirm a value and still ignore it, so only a reading taken afterwards counts.
+bool Control::seenOff() {
+  for (int t = 0; t < 3; t++)
+    if (poll() && !s.on()) return true;
+  return false;
 }
 
 void Control::setRule(Rule r, bool on, float value) {

@@ -136,6 +136,18 @@ void rows_hold_what_was_measured() {
   TEST_ASSERT_INT_WITHIN(2, 100, x.events[0].event.i);
   TEST_ASSERT_EQUAL(L_ON | L_CC, x.rows[1].kind);
 }
+void a_row_cut_short_does_not_reach_the_next_log() {
+  Rig r;
+  r.log.start(60, 9, false);
+  r.run(50);
+  r.log.stop(END_USER);
+  r.run(5);
+  TEST_ASSERT_FALSE(r.log.running());
+  r.log.start(1, 10, false);
+  r.run(3);
+  LogSlot a = Read(r.log, r.log.id).rows[0];
+  TEST_ASSERT_TRUE(a.row.imin <= a.row.iavg && a.row.iavg <= a.row.imax);
+}
 void silence_becomes_rows_without_a_reading() {
   Rig r;
   r.log.start(1, 9, false);
@@ -383,6 +395,7 @@ int main() {
   RUN_TEST(simulated_flash_behaves);
   RUN_TEST(nothing_is_written_without_a_log);
   RUN_TEST(rows_hold_what_was_measured);
+  RUN_TEST(a_row_cut_short_does_not_reach_the_next_log);
   RUN_TEST(silence_becomes_rows_without_a_reading);
   RUN_TEST(events);
   RUN_TEST(a_flood_of_events_is_limited);

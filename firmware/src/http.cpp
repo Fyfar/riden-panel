@@ -2,7 +2,6 @@
 #include "http.h"
 #include <ESP8266WiFi.h>
 #include <ESPAsyncWebServer.h>
-#include <deque>
 #include <vector>
 #include "history.h"
 #include "network.h"
@@ -41,8 +40,8 @@ struct Job {
   Args args;
   AsyncWebServerRequestPtr request;  // empties itself when the client has gone
 };
-static std::deque<Job> jobs;
-static const size_t MAX_JOBS = 8;
+static std::vector<Job> jobs;
+static const size_t MAX_JOBS = 8, MAX_FIELD = 1000;  // the second in characters, or copies of a huge one would use up the memory
 
 static const uint16_t HISTORY = 1800;  // seconds
 static Reading ring[HISTORY];
@@ -68,27 +67,38 @@ static bool ownHost(AsyncWebServerRequest *r) {
   return false;
 }
 
-static Reply stateReply() {
-  static char b[1200];
-  snprintf(b, sizeof b,
-           "{\"online\":%s,\"on\":%d,\"v\":%.2f,\"i\":%.3f,\"p\":%.2f,\"vset\":%.2f,\"iset\":%.3f,"
-           "\"ovp\":%.2f,\"ocp\":%.3f,\"vin\":%.2f,\"vmax\":%.2f,\"temp\":%d,\"ah\":%.3f,\"wh\":%.3f,"
-           "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
-           "\"model\":%u,\"fw\":%.2f,\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
-           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"port\":%s,\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
-           "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d}}",
-           s->online() ? "true" : "false", s->regs[18], s->regs[10] / 100.0, s->regs[11] / 1000.0, s->reg32(12) / 100.0,
-           s->regs[8] / 100.0, s->regs[9] / 1000.0, s->prot[0] / 100.0, s->prot[1] / 1000.0, s->regs[14] / 100.0, s->maxVolts(),
-           s->regs[4] ? -s->regs[5] : s->regs[5], s->reg32(38) / 1000.0, s->reg32(40) / 1000.0, s->regs[17], s->regs[16], s->regs[15],
-           (unsigned long)c->secondsOn(), s->opts[1], s->opts[2], s->opts[5], s->regs[0], s->regs[3] / 100.0, s->reg32(1),
-           VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetReason().c_str(),
-           c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
-           c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps,
-           fmax(0, c->secondsLeft()), c->saved.stopOnCc, c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", setupName(), setupPass(), txPower(), txFull() ? "true" : "false", c->why,
-           logger->running() ? "true" : "false", (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
-           (unsigned long)logger->room(), logger->marks, logger->ended);
-  return {200, b, "application/json"};
+// Register values as decimals. Without floating point, which this chip does in software and the page asks twice a second.
+#define X100(x) (unsigned long)(x) / 100, (unsigned long)(x) % 100
+#define X1000(x) (unsigned long)(x) / 1000, (unsigned long)(x) % 1000
+#define F100 "%lu.%02lu"
+#define F1000 "%lu.%03lu"
+
+static const char *state() {
+  static char b[1200];  // 1031 at most
+  const uint16_t *r = s->regs;
+  auto yes = [](bool x) { return x ? "true" : "false"; };
+  snprintf_P(b, sizeof b,
+             PSTR("{\"online\":%s,\"on\":%d,\"v\":" F100 ",\"i\":" F1000 ",\"p\":" F100 ",\"vset\":" F100 ",\"iset\":" F1000 ","
+                  "\"ovp\":" F100 ",\"ocp\":" F1000 ",\"vin\":" F100 ",\"vmax\":%.2f,\"temp\":%d,\"ah\":" F1000 ",\"wh\":" F1000 ","
+                  "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
+                  "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
+                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"port\":%s,"
+                  "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
+                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d}}"),
+             yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
+             X100(s->prot[0]), X1000(s->prot[1]), X100(r[R_VIN]), s->maxVolts(), r[R_TEMP_NEG] ? -r[R_TEMP] : r[R_TEMP],
+             X1000(s->reg32(R_MAH)), X1000(s->reg32(R_MWH)),
+             r[R_CC], r[R_PROTECT], r[R_LOCK], (unsigned long)c->secondsOn(), s->held(R_BOOT), s->held(R_BUZZ), s->held(R_LIGHT),
+             r[R_ID], X100(r[R_FIRMWARE]), s->reg32(R_SERIAL), VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0,
+             millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetReason().c_str(),
+             c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
+             c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc,
+             yes(c->armed), yes(c->released), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
+             yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
+             (unsigned long)logger->room(), logger->marks, logger->ended);
+  return b;
 }
+static Reply stateReply() { return {200, state(), "application/json"}; }
 
 static Reply sendSequence(const Args &) {
   String out = "[";
@@ -105,15 +115,15 @@ static Reply sendSequence(const Args &) {
 
 // The supply's memories M1..M9.
 static Reply sendPresets(const Args &) {
-  if (c->released) return {409, "the keypad is unlocked, lock it first"};
+  if (c->released) return {409, F("the keypad is unlocked, lock it first")};
   uint16_t m[36];
   bool ok = false;
   for (int i = 0; i < 3 && !ok; i++) ok = s->read(R_MEMORY + 4, 36, m);
-  if (!ok) return {502, "RK6006 is not responding"};
+  if (!ok) return {502, F("RK6006 is not responding")};
   String out = "[";
   for (int k = 0; k < 36; k += 4) {
     char b[64];
-    snprintf(b, sizeof b, "%s[%.2f,%.3f,%.2f,%.3f]", k ? "," : "", m[k] / 100.0, m[k + 1] / 1000.0, m[k + 2] / 100.0, m[k + 3] / 1000.0);
+    snprintf(b, sizeof b, "%s[" F100 "," F1000 "," F100 "," F1000 "]", k ? "," : "", X100(m[k]), X1000(m[k + 1]), X100(m[k + 2]), X1000(m[k + 3]));
     out += b;
   }
   return {200, out + "]", "application/json"};
@@ -146,13 +156,13 @@ static Reply handleSetup(const Args &) {
 
 // POST /api/tx with dbm: how strongly the board transmits.
 static Reply handleTx(const Args &a) {
-  if (!setTxPower(a.get("dbm").toInt())) return {400, "the power must be 8 to 20 dBm"};
+  if (!setTxPower(a.get("dbm").toInt())) return {400, F("the power must be 8 to 20 dBm")};
   return stateReply();
 }
 
 // POST /api/setup-password with pass: for the board's own network.
 static Reply handleSetupPass(const Args &a) {
-  if (!setSetupPass(a.get("pass"))) return {400, "the password needs 8 to 63 plain characters, without quotes or backslashes"};
+  if (!setSetupPass(a.get("pass"))) return {400, F("the password needs 8 to 63 plain characters, without quotes or backslashes")};
   return stateReply();
 }
 
@@ -171,7 +181,7 @@ static Reply startLog(const Args &a) {
   long every = a.get("every").toInt();
   uint32_t time = strtoul(a.get("time").c_str(), nullptr, 10);
   if (a.get("every") != String(every)) every = 0;
-  if (!time) return {400, "time is missing"};
+  if (!time) return {400, F("time is missing")};
   const char *problem = logger->start(every < 0 ? 0 : every, time, a.get("output") == "1");
   if (*problem) return {400, problem};
   return stateReply();
@@ -185,7 +195,7 @@ static Reply stopLog(const Args &) {
 
 // POST /api/log/mark: a numbered mark at this moment.
 static Reply markLog(const Args &) {
-  if (!logger->mark()) return {409, "no log is running"};
+  if (!logger->mark()) return {409, F("no log is running")};
   return stateReply();
 }
 
@@ -235,8 +245,8 @@ static void sendPage(AsyncWebServerRequest *r) {
   r->send(res);
 }
 
-static void answer(AsyncWebServerRequest *r, const Reply &reply) {
-  auto *res = r->beginResponse(reply.code, reply.type, reply.body);
+static void answer(AsyncWebServerRequest *r, int code, const char *type, const char *body) {
+  auto *res = r->beginResponse(code, type, body);
   res->addHeader("Cache-Control", "no-store");
   r->send(res);
 }
@@ -246,14 +256,18 @@ static bool isOff(Reply (*run)(const Args &), const Args &a) { return run == han
 
 static void queue(AsyncWebServerRequest *r, Reply (*run)(const Args &)) {
   Args a;
-  for (size_t k = 0; k < r->params(); k++) a.all.push_back({r->getParam(k)->name(), r->getParam(k)->value()});
+  for (size_t k = 0; k < r->params(); k++) {
+    auto *p = r->getParam(k);
+    if (k >= 8 || p->name().length() + p->value().length() > MAX_FIELD) return r->send(413, "text/plain", "the request is too long");
+    a.all.push_back({p->name(), p->value()});
+  }
   if (isOff(run, a)) {  // off goes first, and nothing asked before it may still happen after it
     for (Job &job : jobs)
       if (auto waiting = job.request.lock()) waiting->send(503, "text/plain", "cancelled, the output was switched off");
     jobs.clear();
   }
   if (jobs.size() >= MAX_JOBS) return r->send(503, "text/plain", "too many requests at once");
-  jobs.push_back({run, a, r->pause()});
+  jobs.push_back({run, std::move(a), r->pause()});
 }
 
 template <Reply (*run)(const Args &)> static void get(AsyncWebServerRequest *r) {
@@ -279,7 +293,7 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
     if (r->host().startsWith("riden")) return r->redirect("http://" + r->client()->localIP().toString() + "/");
     sendPage(r);
   });
-  web.on("/api/state", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) answer(r, stateReply()); });
+  web.on("/api/state", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) answer(r, 200, "application/json", state()); });
   web.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendHistory(r); });
   web.on("/api/presets", HTTP_GET, get<sendPresets>);
   web.on("/api/sequence", HTTP_GET, get<sendSequence>);
@@ -304,9 +318,9 @@ bool httpWaiting() { return !jobs.empty(); }
 void httpLoop() {
   if (jobs.empty()) return;
   Job job = std::move(jobs.front());
-  jobs.pop_front();
+  jobs.erase(jobs.begin());
   if (job.request.expired() && !isOff(job.run, job.args)) return;  // whoever asked has gone, only switching off still matters
   Reply reply = job.run(job.args);
-  if (auto r = job.request.lock()) answer(r.get(), reply);
+  if (auto r = job.request.lock()) answer(r.get(), reply.code, reply.type, reply.body.c_str());
 }
 #endif

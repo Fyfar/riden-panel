@@ -214,6 +214,21 @@ void nothing_goes_on_during_an_update() {
   TEST_ASSERT_EQUAL(0, onWrites);
   DO("OUTP OFF");
 }
+void off_goes_first_while_the_keypad_is_unlocked() {
+  Rig r;
+  DO("OUTP ON;:SYST:LOC");
+  now += 10000;
+  asked = offAt = 0;
+  DO("OUTP OFF");
+  TEST_ASSERT_EQUAL(1, offAt);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+  TEST_ASSERT_FALSE(r.c.released || r.c.offPending());
+  DO("SYST:LOC");
+  now += 10000, dead = true, asked = offAt = 0;
+  r.p.run("OUTP OFF");
+  TEST_ASSERT_EQUAL(1, offAt);
+  TEST_ASSERT_TRUE(r.p.failed && r.c.offPending());
+}
 void supply_gone() {
   Rig r;
   DO("OUTP ON");
@@ -255,6 +270,7 @@ int main() {
   RUN_TEST(keypad);
   RUN_TEST(keypad_refused_while_guarding);
   RUN_TEST(nothing_goes_on_during_an_update);
+  RUN_TEST(off_goes_first_while_the_keypad_is_unlocked);
   RUN_TEST(supply_gone);
   RUN_TEST(common_commands);
   return UNITY_END();

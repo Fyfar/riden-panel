@@ -18,7 +18,7 @@ template <typename T> static bool put(int at, const T &x) {
   EEPROM.get(at, old);
   if (!memcmp(&old, &x, sizeof x)) return false;
   EEPROM.put(at, x);
-  EEPROM.commit();
+  if (!EEPROM.commit()) EEPROM.commit();  // once more, or it would be lost at the next restart
   erases++;
   return true;
 }

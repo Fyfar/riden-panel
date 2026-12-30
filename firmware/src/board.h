@@ -32,6 +32,7 @@ inline bool flashRead(uint32_t at, void *data, size_t n) { return ESP.flashRead(
 #else  // the tests on a computer provide these
 #include <stddef.h>
 #include <stdint.h>
+#define PROGMEM
 unsigned long millis();
 bool lineAsk(const uint8_t *req, size_t n, uint8_t *reply, size_t len);
 const uint32_t LOG_AT = 0x300000, LOG_SECTORS = 250;

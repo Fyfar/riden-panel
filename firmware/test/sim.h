@@ -10,7 +10,9 @@ const char VERSION[] = "test";
 static unsigned long now;
 static uint16_t reg[128];
 static bool dead;          // the supply doesn't answer
+static bool readsFail;     // writes work, but no register can be read
 static int loseReplies;    // carries out the next writes but loses the replies
+static int asked, offAt;   // requests so far, and which of them told the output to go off
 static int onWrites;       // how often the output was told to go on
 static int ignoreReg = -1; // writes to this register are confirmed but ignored
 static int badReg = -1;    // writes to this register fail
@@ -20,7 +22,9 @@ unsigned long millis() { return now; }
 bool lineAsk(const uint8_t *q, size_t n, uint8_t *r, size_t len) {
   now += dead ? 300 : 142;
   uint16_t addr = q[2] << 8 | q[3], val = q[4] << 8 | q[5];
-  if (dead || n != 8 || crc16(q, 6) != (q[6] | q[7] << 8) || (q[1] == 6 && addr == badReg)) return false;
+  asked++;
+  if (q[1] == 6 && addr == R_ON && !val && !offAt) offAt = asked;
+  if (dead || (readsFail && q[1] == 3) || n != 8 || crc16(q, 6) != (q[6] | q[7] << 8) || (q[1] == 6 && addr == badReg)) return false;
   if (q[1] == 6) {
     if (addr == R_ON && val) onWrites++;
     if (addr != ignoreReg) reg[addr] = val;
@@ -80,6 +84,6 @@ void setUp() {
   flashChip = 4 << 20, flashOps = flashCut = 0, flashBad = nullptr, flashOutside = false;
   now = 1000;
   memset(reg, 0, sizeof reg);
-  dead = false, loseReplies = onWrites = 0, badReg = ignoreReg = -1;
+  dead = readsFail = false, loseReplies = onWrites = asked = offAt = 0, badReg = ignoreReg = -1;
   reg[R_VIN] = 2008, reg[R_VSET] = 500, reg[R_ISET] = 1000, reg[R_OVP] = 1600, reg[R_OCP] = 3000, reg[R_I] = 500;
 }

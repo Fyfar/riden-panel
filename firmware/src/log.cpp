@@ -35,7 +35,7 @@ const char *Log::start(uint32_t seconds, uint32_t time, bool with) {
   used = nth = saved = rows = tried = marks = waiting = bad = dropped = 0;
   budget = BURST;
   rowAt = millis();
-  now = LogSlot(), count = 0;
+  now = LogSlot(), count = 0, sum[0] = sum[1] = 0;  // the last log may have ended within a row
   seen = s.lastOk;
   was = c.released ? L_NONE | L_KEYPAD : !s.online() ? L_NONE : s.on() ? L_ON : 0;  // without L_CC, so a log that starts in CC says so
   wasV = s.regs[R_VSET], wasI = s.regs[R_ISET], wasTrip = s.regs[R_PROTECT], wasStep = c.step, wasResting = c.resting;

@@ -50,6 +50,38 @@ void on_and_off() {
   r.run(1);
   OFF(NONE);
 }
+void off_is_quick() {
+  Rig r;
+  r.run(1), r.set(ON, 1), r.run(2);
+  asked = offAt = 0;
+  TEST_ASSERT_TRUE(r.set(ON, 0));
+  TEST_ASSERT_EQUAL(1, offAt);
+  TEST_ASSERT_LESS_OR_EQUAL(4, asked);  // two, or four when the settings are due as well
+  OFF(NONE);
+  r.set(ON, 1);
+  TEST_ASSERT_TRUE(r.set(ON, 0, VSET, 7));  // settings in the same line are still read back
+  TEST_ASSERT_EQUAL(700, r.s.held(R_VSET));
+}
+void an_ignored_off_is_not_reported_as_done() {
+  Rig r;
+  r.run(1), r.set(ON, 1), r.run(2);
+  ignoreReg = R_ON;
+  TEST_ASSERT_FALSE(r.set(ON, 0));
+  TEST_ASSERT_TRUE(r.c.offPending());
+  ignoreReg = -1, r.run(1);  // tried again until it works
+  OFF(NONE);
+  TEST_ASSERT_FALSE(r.c.offPending());
+}
+void an_off_without_a_reading_after_it_is_not_reported_as_done() {
+  Rig r;
+  r.run(1), r.set(ON, 1), r.run(2);
+  readsFail = true;
+  TEST_ASSERT_FALSE(r.set(ON, 0));
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+  TEST_ASSERT_TRUE(r.c.offPending());
+  readsFail = false, r.run(1);
+  OFF(NONE);
+}
 void off_then_on_at_once() {
   Rig r;
   r.run(1), r.set(ON, 1), r.c.off(UNCONFIRMED);
@@ -415,6 +447,9 @@ int main() {
   RUN_TEST(crc);
   RUN_TEST(never_on_by_itself);
   RUN_TEST(on_and_off);
+  RUN_TEST(off_is_quick);
+  RUN_TEST(an_ignored_off_is_not_reported_as_done);
+  RUN_TEST(an_off_without_a_reading_after_it_is_not_reported_as_done);
   RUN_TEST(off_then_on_at_once);
   RUN_TEST(restart_switches_off);
   RUN_TEST(lost_link_switches_off);

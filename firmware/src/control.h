@@ -7,7 +7,7 @@
 #include "supply.h"
 
 enum { VSET, ISET, OVP, OCP, ON, BOOT, BUZZ, LIGHT, FIELDS };
-struct Field { const char *name; uint16_t reg; int scale; };
+struct Field { uint16_t reg; int scale; };
 extern const Field FIELD[FIELDS];
 
 enum Rule { BY_TIME, BY_CHARGE, BY_CURRENT, RULES };  // minutes, Ah, amps
@@ -70,5 +70,6 @@ class Control {
   bool applyStep(int n);
   bool rest();         // switches off for an Off step
   bool resume(int n);  // switches back on after it
+  bool seenOff();
   bool taken(const int32_t (&want)[FIELDS]);
 };

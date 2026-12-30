@@ -24,7 +24,6 @@ static void serve(PortClient &k) {
     // A web page can make a browser post commands here. Its first line is "POST /..."; no SCPI command has " /".
     if (k.line.find(" /") != std::string::npos) {
       k.tcp.abort();
-      k.scpi.reset();
       return;
     }
     std::string answer;
@@ -45,7 +44,7 @@ void portLoop(Supply &supply, Control &control) {
     if (open) server.begin(), server.setNoDelay(true);
     else {
       server.stop();
-      for (PortClient &k : clients) k.tcp.stop(0), k.scpi.reset();
+      for (PortClient &k : clients) k = PortClient();
     }
   }
   if (!open) return;
@@ -55,14 +54,15 @@ void portLoop(Supply &supply, Control &control) {
     for (PortClient &k : clients)
       if (!k.tcp.connected()) free = &k;
     if (free) {
+      *free = PortClient();
       free->tcp = fresh;
       free->tcp.keepAlive(15, 5, 3);  // notice clients that have silently gone
-      free->line.clear();
-      free->tooLong = false;
       free->scpi.reset(new Scpi(supply, control, storeSaved));
     } else fresh.abort();
   }
-  for (PortClient &k : clients)
+  for (PortClient &k : clients) {
     if (k.scpi) serve(k);
+    if (k.scpi && !k.tcp.connected()) k = PortClient();  // gone: gives its memory back
+  }
 }
 #endif
