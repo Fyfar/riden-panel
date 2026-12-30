@@ -18,6 +18,8 @@ static std::unique_ptr<DNSServer> dns;
 static Wifi known, wanted;
 static char name[24];
 static SetupPass own;
+static TxPower tx;
+static bool full;
 static String networks;
 static enum { IDLE, ASKED, TRYING, JOINED, FAILED } state;  // of a network chosen on the setup page
 static const char *problem = "";
@@ -50,6 +52,17 @@ bool setSetupPass(const String &p) {
   passChanged = true;
   return true;
 }
+static void applyTx() { WiFi.setOutputPower(full || tx.dbm == 20 ? 20.5 : tx.dbm); }  // 20.5 is the chip's maximum
+int txPower() { return tx.dbm; }
+bool txFull() { return full; }
+bool setTxPower(int dbm) {
+  if (dbm < 8 || dbm > 20) return false;
+  tx.dbm = dbm;
+  storeTxPower(tx);
+  full = false;
+  applyTx();
+  return true;
+}
 String address() { return (joined() ? WiFi.localIP() : WiFi.softAPIP()).toString(); }
 
 static void closeSetup();
@@ -61,6 +74,9 @@ static void openNetwork(bool byItself) {
   open = scanAsked = true;
   if (!joined()) rest();
   WiFi.mode(WIFI_AP_STA);
+  // Too little power may be why the Wi-Fi is gone, and then nobody could reach the setting any more.
+  if (byItself) full = true;
+  applyTx();
   if (!WiFi.softAP(name, own.pass)) return closeSetup();  // tried again later
   dns.reset(new DNSServer);
   dns->start(53, "*", WiFi.softAPIP());  // every name leads here
@@ -74,6 +90,7 @@ static void closeSetup() {
   networks = String();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
+  applyTx();
   seenAt = millis();
   if (!joined() && known.ssid[0]) join(known);
 }
@@ -85,6 +102,9 @@ void networkBegin() {
   WiFi.setSleepMode(WIFI_NONE_SLEEP);
   WiFi.hostname("riden");
   loadSetupPass(own);
+  loadTxPower(tx);
+  if (tx.dbm < 8 || tx.dbm > 20) tx.dbm = 20;
+  applyTx();
   if (!loadWifi(known)) {
     strlcpy(known.ssid, WIFI_SSID, sizeof known.ssid);
     strlcpy(known.pass, WIFI_PASS, sizeof known.pass);

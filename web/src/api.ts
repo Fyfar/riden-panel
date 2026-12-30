@@ -15,6 +15,10 @@ export interface Dev {
   setup: string;
   /** The password of that network. */
   setupPass: string;
+  /** Chosen transmit power in dBm. */
+  tx: number;
+  /** Full power is used instead, because the Wi-Fi was lost since the start. */
+  txFull: boolean;
   fw: number; sn: number; ver: string; ip: string; rssi: number; uptime: number;
 }
 /** Volts, amps, seconds. */

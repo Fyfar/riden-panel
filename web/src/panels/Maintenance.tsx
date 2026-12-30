@@ -1,10 +1,11 @@
 import { computed, useSignal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
-import { dev, openSetup, setSetupPass } from '../state/supply';
+import { dev, openSetup, setSetupPass, setTx } from '../state/supply';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
 import { imageVersion, install, restarted } from '../update';
 
+const tx = computed(() => dev.value.tx), txFull = computed(() => dev.value.txFull);
 const setup = computed(() => dev.value.setup), saved = computed(() => dev.value.setupPass), here = computed(() => dev.value.ip == '192.168.4.1'), on = computed(() => !!dev.value.on), version = computed(() => dev.value.ver);
 
 export function WifiSetup() {
@@ -22,6 +23,11 @@ export function WifiSetup() {
         act={async () => { await setSetupPass(pass); typed.value = null; }}>{t.wifi.save}</Act>
     </div>
     <p class="note dim">{t.wifi.passHint}</p>
+    <label>{t.wifi.tx} <select id="tx" class="sp" value={String(tx.value)}
+      onChange={async e => { const s = e.currentTarget; if (!await setTx(s.value)) s.value = String(tx.value); }}>
+      {t.wifi.txLevels.map(([dbm, name]) => <option key={dbm} value={dbm}>{name}</option>)}
+    </select></label>
+    <p class="note dim" id="txnote" role="status">{txFull.value ? t.wifi.txFull : t.wifi.txHint}</p>
   </div>;
 }
 

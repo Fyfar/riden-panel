@@ -87,6 +87,7 @@ Anyone nearby can read the password `ridenpanel` here and control your supply wh
 - The panel shows about two readings a second, because the supply's connection is slow.
 - If the board can't reach your Wi-Fi for 3 minutes, it opens its own network for 10 minutes, and repeats that until it
   has a connection. The panel works there too. Your Wi-Fi stays saved until a new one works.
+- Settings has the board's Wi-Fi transmit power. If too little cuts it off, it goes back to full power after 3 minutes.
 - SCPI over the network is off until you allow it in Settings.
 
 ## Try it without hardware

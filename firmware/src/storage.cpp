@@ -3,12 +3,13 @@
 #include <EEPROM.h>
 
 const int WIFI_AT = 256;  // behind the settings, with room for them to grow
-const int PASS_AT = 384;
+const int PASS_AT = 384, TX_AT = 456;
+static_assert(PASS_AT + sizeof(SetupPass) <= TX_AT, "the setup password would overwrite the power");
 static_assert(WIFI_AT + sizeof(Wifi) <= PASS_AT, "the Wi-Fi network would overwrite the setup password");
 static_assert(sizeof(Saved) <= WIFI_AT, "the settings would overwrite the Wi-Fi network");
 
 void loadSaved(Saved &out) {
-  EEPROM.begin(PASS_AT + sizeof(SetupPass));
+  EEPROM.begin(TX_AT + sizeof(TxPower));
   Saved s;
   uint32_t magic = s.magic;
   EEPROM.get(0, s);
@@ -18,6 +19,18 @@ void loadSaved(Saved &out) {
 
 void storeSaved(const Saved &s) {
   EEPROM.put(0, s);
+  EEPROM.commit();
+}
+
+void loadTxPower(TxPower &out) {
+  TxPower t;
+  uint32_t magic = t.magic;
+  EEPROM.get(TX_AT, t);
+  if (t.magic == magic) out = t;
+}
+
+void storeTxPower(const TxPower &t) {
+  EEPROM.put(TX_AT, t);
   EEPROM.commit();
 }
 
