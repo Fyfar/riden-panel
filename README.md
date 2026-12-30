@@ -51,6 +51,7 @@ Never connect USB and the supply's 5V at the same time. On the supply, set Inter
 - `pio test -e native`: output rules, without hardware
 - `python3 web/test/run.py`: the page in headless Chrome, against a simulated supply
 - `python3 tools/check_board.py <ip>`: a real board; never switches the output on
+- `python3 tools/check_port.py <ip>`: a real board; never switches the output on
 - `python3 tools/check_output.py <ip> --nothing-connected`: the output rules on a real board; **switches the output on**
 - `python3 tools/check_load.py <ip>`: a real board under load, with its free memory
 - `python3 tools/make_demo.py demo.html`: the page with a simulated supply, to try or develop without hardware

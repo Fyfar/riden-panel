@@ -21,6 +21,12 @@ static void serve(PortClient &k) {
       else k.tooLong = true;
       continue;
     }
+    // A web page can make a browser post commands here. Its first line is "POST /..."; no SCPI command has " /".
+    if (k.line.find(" /") != std::string::npos) {
+      k.tcp.abort();
+      k.scpi.reset();
+      return;
+    }
     std::string answer;
     if (k.tooLong) k.scpi->error(SCPI_ERROR_INPUT_BUFFER_OVERRUN, "a line has 400 characters at most");
     else answer = k.scpi->run(k.line);
