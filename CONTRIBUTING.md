@@ -26,7 +26,7 @@ Changes must keep these:
 
 - Only the output button, the supply's own key or an explicit `OUTP ON` switches the output on.
 - A restart with the output on, a lost link, a setting the supply doesn't take, or a firmware update switches it off.
-- Nothing on the open setup network can reach the supply.
+- Nothing on the setup network can reach the supply. While that network has no password, nobody can.
 - A command line with any mistake in it is refused as a whole and changes nothing.
 
 ## Working on the page

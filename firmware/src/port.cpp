@@ -55,7 +55,7 @@ void portLoop(Supply &supply, Control &control) {
     PortClient *free = nullptr;
     for (PortClient &k : clients)
       if (!k.tcp.connected()) free = &k;
-    if (fromSetup(fresh.localIP(), fresh.remoteIP())) fresh.abort();  // not over the open setup network
+    if (setupUnguarded() || fromSetup(fresh.localIP(), fresh.remoteIP())) fresh.abort();  // not over the setup network
     else if (free) {
       free->tcp = fresh;
       free->tcp.keepAlive(15, 5, 3);  // notice clients that have silently gone

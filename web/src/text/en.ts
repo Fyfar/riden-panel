@@ -77,7 +77,7 @@ export const t = {
   },
   wifi: {
     open: 'Set up another Wi-Fi', hint: 'The panel stays on this network until it has joined the new one.',
-    join: (name: string) => `Join the Wi-Fi "${name}" with your phone and follow the page that opens. It closes after 10 minutes.`,
+    join: (name: string) => `Join the Wi-Fi "${name}" with your phone and follow the page that opens. Its password is the one of your current Wi-Fi. It closes after 10 minutes.`,
   },
   update: {
     choose: 'Update from a file…', install: (v: string) => `Install ${v}`, hint: (v: string) => `Version ${v} is installed.`, where: 'Get new versions',

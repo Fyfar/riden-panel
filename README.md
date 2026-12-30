@@ -79,8 +79,8 @@ There is no password. Use the panel on a home network you trust, and don't open 
 - The supply locks its own keypad while the panel talks to it. **Unlock keypad** pauses the panel, and the buttons work
   again after about 5 seconds.
 - The panel shows about two readings a second, because the supply's connection is slow.
-- If the board can't find your Wi-Fi for 3 minutes after it starts, it opens its setup network again. The supply can't be
-  controlled from there.
+- If the board can't reach your Wi-Fi for 3 minutes, it opens its setup network for 10 minutes, and repeats that until
+  it has a connection. The password is the one of your old Wi-Fi. The old network stays saved until a new one works.
 - SCPI over the network is off until you allow it in Settings.
 
 ## Try it without hardware

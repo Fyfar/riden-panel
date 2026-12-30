@@ -56,6 +56,8 @@ void httpRecord() {
 // A website could point its own name at this board and so pass as the panel. Only our own addresses are answered.
 static bool ownHost(AsyncWebServerRequest *r) {
   if (viaSetup(r)) return r->send(403, "text/plain", "join your own Wi-Fi first"), false;
+  // Addresses can be faked from there, so nobody gets in.
+  if (setupUnguarded()) return r->send(403, "text/plain", "Wi-Fi setup is still open, try again in half a minute"), false;
   String h = r->host();
   int colon = h.indexOf(':');
   if (colon >= 0) h = h.substring(0, colon);
@@ -211,7 +213,7 @@ void httpBegin(Supply &supply, Control &control) {
   web.on("/scpi", HTTP_POST, post<handleScpi>);
   web.on("/api/setup", HTTP_POST, post<handleSetup>);
   web.on("/api/update/start", HTTP_POST, post<handleUpdate>);
-  updateRoutes(web, [](AsyncWebServerRequest *r) { return !viaSetup(r) && r->header("X-Panel") == "1"; });
+  updateRoutes(web, [](AsyncWebServerRequest *r) { return !viaSetup(r) && !setupUnguarded() && r->header("X-Panel") == "1"; });
   web.begin();
 }
 

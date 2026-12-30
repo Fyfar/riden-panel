@@ -6,11 +6,12 @@
 #include "secrets_or_none.h"
 #include "storage.h"
 
-const uint32_t GIVE_UP_MS = 180000;    // a router needs a while after a power cut
-const uint32_t TRY_MS = 20000;         // for one attempt with a new network
-const uint32_t RETRY_MS = 60000;       // looking for the known network while setup is open
-const uint32_t OPEN_MS = 600000;       // setup opened from the panel
+const uint32_t GIVE_UP_MS = 180000;    // without Wi-Fi for this long: open setup. A router needs a while after a power cut
+const uint32_t OPEN_MS = 600000;       // then close it and only look for the known network, and so on
+const uint32_t TRY_MS = 20000;         // for one attempt to join
+const uint32_t RETRY_MS = 60000;       // between attempts with the known network while setup is open
 const uint32_t GOODBYE_MS = 30000;     // time to read the new address after joining
+const uint32_t RETURN_MS = 15000;      // a phone may lose the setup network for a moment when the board joins
 
 static AsyncWebServer *web;
 static std::unique_ptr<DNSServer> dns;
@@ -19,28 +20,41 @@ static char name[24];
 static String networks;
 static enum { IDLE, ASKED, TRYING, JOINED, FAILED } state;  // of a network chosen on the setup page
 static const char *problem = "";
-static bool open, scanAsked, wasJoined;
-static uint32_t openedAt, triedAt, joinedAt;
+static bool open, guarded, automatic, looking, scanAsked;
+static uint32_t openedAt, triedAt, joinedAt, seenAt;
 
 static bool joined() { return WiFi.status() == WL_CONNECTED && WiFi.localIP().isSet(); }
 static void join(const Wifi &w) {
   WiFi.disconnect();
   WiFi.begin(w.ssid, w.pass);
   triedAt = millis();
+  looking = true;
+}
+static void rest() {  // looking for a network disturbs whoever is connected to setup
+  WiFi.disconnect();
+  triedAt = millis();
+  looking = false;
 }
 
 const char *setupName() { return open ? name : ""; }
 
-void openSetup() {
+bool setupUnguarded() { return open && !guarded; }
+
+static void openNetwork(bool byItself) {
   openedAt = millis();
+  automatic = byItself;
   state = IDLE;
   if (open) return;
   open = scanAsked = true;
+  if (!joined()) rest();
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(name);
+  // The password of the known Wi-Fi: its owner knows it, a neighbour doesn't. WPA2 needs 8 characters.
+  guarded = strlen(known.pass) >= 8 && WiFi.softAP(name, known.pass);
+  if (!guarded) WiFi.softAP(name);
   dns.reset(new DNSServer);
   dns->start(53, "*", WiFi.softAPIP());  // every address leads to the setup page
 }
+void openSetup() { openNetwork(false); }
 
 static void closeSetup() {
   open = false;
@@ -49,10 +63,13 @@ static void closeSetup() {
   networks = String();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
+  seenAt = millis();
+  if (!joined()) join(known);
 }
 
 void networkBegin() {
   snprintf(name, sizeof name, "Riden-Panel-%04X", unsigned(ESP.getChipId() & 0xFFFF));
+  WiFi.persistent(false);  // kept in storage.cpp; the chip's own copy would wear out the flash
   WiFi.mode(WIFI_STA);
   WiFi.setSleepMode(WIFI_NONE_SLEEP);
   WiFi.hostname("riden");
@@ -94,15 +111,15 @@ static void failed(const char *why) {
   state = FAILED;
   problem = why;
   if (known.ssid[0]) join(known);
-  else WiFi.disconnect();
+  else rest();
 }
 
 static void addRoutes();
 
 void networkLoop() {
-  if (joined()) wasJoined = true;
+  if (joined()) seenAt = millis();
   if (!open) {
-    if (!wasJoined && millis() > GIVE_UP_MS) openSetup();
+    if (millis() - seenAt > GIVE_UP_MS) openNetwork(true);
     return;
   }
   static bool added;
@@ -127,7 +144,7 @@ void networkLoop() {
       else if (tried > TRY_MS) failed(WiFi.status() == WL_NO_SSID_AVAIL ? "missing" : "unknown");
       return;
     case JOINED:
-      if (millis() - joinedAt > GOODBYE_MS) closeSetup();
+      if (millis() - joinedAt > (WiFi.softAPgetStationNum() ? GOODBYE_MS : RETURN_MS)) closeSetup();
       return;
     default: break;
   }
@@ -135,9 +152,12 @@ void networkLoop() {
     scanAsked = false;
     WiFi.scanNetworks(true);
   }
-  if (joined()) {  // opened from the panel, or the router is back
-    if (millis() - openedAt > OPEN_MS) closeSetup();
-  } else if (known.ssid[0] && tried > RETRY_MS && !WiFi.softAPgetStationNum()) join(known);  // it disturbs whoever is connected
+  if (!known.ssid[0]) return;  // nothing to go back to
+  bool guest = WiFi.softAPgetStationNum();
+  if (millis() - openedAt > OPEN_MS || (automatic && joined() && !guest)) closeSetup();
+  else if (joined()) return;
+  else if (looking && tried > TRY_MS) rest();
+  else if (!looking && tried > RETRY_MS && !guest) join(known);
 }
 
 // The board answers to its home address on the setup network too, so the sender counts as well.
@@ -178,6 +198,7 @@ static void addRoutes() {
     strlcpy(wanted.ssid, ssid.c_str(), sizeof wanted.ssid);
     strlcpy(wanted.pass, pass.c_str(), sizeof wanted.pass);
     problem = "";
+    openedAt = millis();
     state = ASKED;
     send(r, 200, "ok", "text/plain");
   }).setFilter(viaSetup);
