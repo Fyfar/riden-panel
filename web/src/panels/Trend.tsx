@@ -1,11 +1,12 @@
 import { useSignal } from '@preact/signals';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { clock, fmt, hms } from '../format';
-import { BAD, columns, csv, figures, labels, marks, stamp, type Mark, type Row } from '../rows';
+import { BAD, columns, csv, figures, inside, labels, marks, places, stamp, type Figures, type Mark, type Pair, type Row } from '../rows';
 import { follow, loading, logs, open, opened } from '../state/logs';
 import { dev, hist } from '../state/supply';
 import { t } from '../text/en';
 import { Logs } from './Logs';
+import { Cursors } from '../ui/Cursors';
 import { Plot } from '../ui/Plot';
 import { useSize } from '../ui/useSize';
 import { useTouchZoom } from '../ui/touchZoom';
@@ -60,11 +61,11 @@ function note() {
   return [o.log.parts[0].nth > 0 && t.log.late, !o.content.end && !(on && id == o.log.id) && t.log.cut].filter(Boolean).join(' ');
 }
 
-/** The rows on the chart, their marks and the milliseconds per row. */
-function useSource() {
-  const o = opened.value, live = hist.value, rows = o ? o.content.rows : live, every = o ? o.log.every : 1000;
-  const all = useMemo(() => o ? o.content.marks : marks(live), [o, o ? null : live]), data = useMemo(() => columns(rows, every), [rows]);
-  return { rows, every, all, data };
+/** The rows on the chart, their marks and the milliseconds per row. kept: the live readings when the chart was paused, so none expire. */
+function useSource(kept: Row[] | null) {
+  const o = opened.value, live = kept ?? hist.value, rows = o ? o.content.rows : live, every = o ? o.log.every : 1000;
+  const all = useMemo(() => o ? o.content.marks : marks(live), [o, o ? null : live]), data = useMemo(() => columns(rows, every), [rows]), stops = useMemo(() => places(rows, every), [rows]);
+  return { rows, every, all, data, stops };
 }
 
 /** The reading under the pointer, otherwise the newest one shown. */
@@ -83,11 +84,41 @@ const Strip = ({ j, figure, value }: { j: number; figure: number[]; value?: numb
   </div>;
 };
 
+/** What went through between the cursors. Its layout must not depend on the values, or the chart is resized under the pointer. */
+function Between({ at: [a, b], f, when }: { at: Pair; f: Figures; when: (t: number) => string }) {
+  return <dl id="fig">
+    <div><dt>A</dt><dd id="fa">{when(a)}</dd></div>
+    <div><dt>B</dt><dd id="fb">{when(b)}</dd></div>
+    <div><dt>{t.trend.time}</dt><dd id="ftime">{hms(Math.round((b - a) / 1000))}</dd></div>
+    <div><dt>{t.trend.charge}</dt><dd id="fah">{f.ah.toFixed(4)} Ah</dd></div>
+    <div><dt>{t.trend.energy}</dt><dd id="fwh">{f.wh.toFixed(3)} Wh</dd></div>
+    <div><dt>{t.trend.missing}</dt><dd id="fmiss">{hms(Math.round(f.missing / 1000))}</dd></div>
+  </dl>;
+}
+
+/** The visible part and the cursors, both null = all of a log, or live readings that keep coming. */
+function useParts() {
+  const view = useSignal<Pair | null>(null), cursors = useSignal<Pair | null>(null), kept = useSignal<Row[] | null>(null);
+  const log = opened.value?.log, source = useSource(kept.value), { rows, stops } = source;
+  /** Every change of the visible part goes through here. */
+  function look(part: Pair | null) {
+    view.value = part;
+    kept.value = part && !log ? rows : null;
+    if (!part && !log) cursors.value = null;
+  }
+  useLayoutEffect(() => {
+    look(null);
+    cursors.value = null;
+  }, [log?.id]);
+  const toggle = (from: number, to: number) => { cursors.value = cursors.value ? null : inside(stops, from, to).map(k => stops[k]) as Pair; };
+  return { ...source, log, view, cursors, look, toggle, still: rows.length > 0 && !!(log || view.value) };
+}
+
 export function Trend() {
-  const win = useSignal(300), view = useSignal<[number, number] | null>(null), hover = useSignal<number | null>(null), strips = useRef<HTMLDivElement>(null);
-  const log = opened.value?.log, { rows, every, all, data } = useSource(), end = rows.at(-1)?.t ?? Date.now();
+  const win = useSignal(300), hover = useSignal<number | null>(null), strips = useRef<HTMLDivElement>(null);
+  const { rows, every, all, data, stops, log, view, cursors, look, toggle, still } = useParts(), end = rows.at(-1)?.t ?? Date.now();
   const [from, to] = view.value ?? [log ? (rows[0]?.t ?? end) - every : end - win.value * 1000, end];
-  const f = useMemo(() => figures(rows, from, to, every), [rows, from, to]), when = log ? (x: number) => stamp(x).slice(5) : clock;
+  const [a, b] = cursors.value ?? [from, to], f = useMemo(() => figures(rows, a, b, every), [rows, a, b]), when = log ? (x: number) => stamp(x).slice(5) : clock;
   const at = hover.value, time = at == null ? undefined : data.times[at];
   const last = pointed(data.times, at, to);
   useEffect(() => {
@@ -98,16 +129,17 @@ export function Trend() {
   function show(a: number, b: number) { // only where there are readings
     const first = rows[0]?.t ?? a, span = Math.min(Math.max(b - a, SHORTEST, every * 5), Math.max(end - first, SHORTEST));
     const start = Math.max(first, Math.min(a, end - span));
-    view.value = [start, start + span];
+    look([start, start + span]);
   }
   const touch = useTouchZoom(() => strips.current!.querySelector('.plot')!.getBoundingClientRect(), from, to, !!view.value, show);
 
   return <section id="trend" class="scr">
     <div class="row"><h2 title={t.trend.hint}>{t.trend.title}</h2>
-      <Source choose={id => { view.value = hover.value = null; open(id); }} />
+      <Source choose={id => { hover.value = null; open(id); }} />
       <div class="seg sp" id="win" hidden={!!log}>{[60, 300, 1800].map(s => <button key={s} data-s={s} aria-pressed={!view.value && win.value == s}
-        onClick={() => { win.value = s; if (view.value) view.value = [to - s * 1000, to]; }}>{t.trend.minutes(s / 60)}</button>)}</div>
-      <button id="pause" class={log && 'sp'} disabled={!!log && !view.value} onClick={() => { view.value = view.value ? null : [from, to]; }}>{log ? t.trend.all : view.value ? t.trend.resume : t.trend.pause}</button>
+        onClick={() => { win.value = s; if (view.value) look([to - s * 1000, to]); }}>{t.trend.minutes(s / 60)}</button>)}</div>
+      <button id="pause" class={log && 'sp'} disabled={!!log && !view.value} onClick={() => look(view.value ? null : [from, to])}>{log ? t.trend.all : view.value ? t.trend.resume : t.trend.pause}</button>
+      <button id="cur" title={t.trend.cursorsHint} aria-pressed={!!cursors.value} disabled={!still} onClick={() => toggle(from, to)}>{t.trend.cursors}</button>
       <button id="csv" title={t.trend.saveHint} disabled={!rows.length} onClick={() => save(rows, every, all)}>{t.trend.save}</button>
     </div>
     <Logs />
@@ -123,13 +155,8 @@ export function Trend() {
             strip={j ? undefined : rows} axis={j == 2} onHover={k => { hover.value = k; }} onZoom={show} />
         </div>;
       })}
+      {cursors.value && <Cursors places={stops} at={cursors.value} from={from} to={to} name={t.trend.cursor} say={when} set={x => { cursors.value = x; }} />}
     </div>
-    <dl id="fig" aria-labelledby="part">
-      <div><dt>{t.trend.part}</dt><dd id="part">{view.value ? `${when(from)} – ${when(to)}` : log ? t.trend.whole : t.trend.last(win.value / 60)}</dd></div>
-      <div><dt>{t.trend.charge}</dt><dd id="fah">{f.ah.toFixed(4)} Ah</dd></div>
-      <div><dt>{t.trend.energy}</dt><dd id="fwh">{f.wh.toFixed(3)} Wh</dd></div>
-      <div><dt>{t.trend.time}</dt><dd id="ftime">{hms(f.time / 1000)}</dd></div>
-      {f.missing > 0 && <div><dt>{t.trend.missing}</dt><dd id="fmiss">{hms(f.missing / 1000)}</dd></div>}
-    </dl>
+    {cursors.value && <Between at={cursors.value} f={f} when={when} />}
   </section>;
 }
