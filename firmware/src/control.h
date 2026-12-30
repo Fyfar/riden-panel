@@ -42,7 +42,7 @@ class Control {
   bool runSequence(bool repeat);  // with the output off it only arms
   void stopSequence() { armed = false; step = -1; }
   // The supply locks its keypad while anything talks to it (writing R_LOCK is confirmed but ignored) and unlocks it after
-  // about 3 s of silence. Nothing here can act meanwhile, so it is refused while a sequence or auto-off is at work.
+  // 4 to 5 s of silence. Nothing here can act meanwhile, so it is refused while a sequence or auto-off is at work.
   bool release(bool on);
   double secondsLeft() const { return step < 0 ? 0 : saved.step[step].secs - (millis() - stepAt) / 1000.0; }
   uint32_t secondsOn() const { return s.on() ? (millis() - onSince) / 1000 : 0; }

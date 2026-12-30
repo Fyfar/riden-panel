@@ -16,7 +16,7 @@ The panel is meant for a home network you trust. Do not expose it to the interne
 ## The supply's keypad
 
 The RK6006 locks its keypad while anything talks to it. "Unlock keypad" makes the board go silent; the keypad works after
-about 3 seconds. Until you lock it again there are no readings, and the board can't switch anything off, so it is refused
+about 5 seconds. Until you lock it again there are no readings, and the board can't switch anything off, so it is refused
 while a sequence is running or approved, or auto-off guards a live output. "Switch output off" still works: it takes over first.
 
 ## Wiring (NodeMCU, 4 MB)
@@ -46,4 +46,6 @@ Never connect USB and the supply's 5V at the same time. On the supply, set Inter
 - `pio test -e native`: output rules, without hardware
 - `python3 web/test/run.py`: the page in headless Chrome, against a simulated supply
 - `python3 tools/check_board.py <ip>`: a real board; never switches the output on
+- `python3 tools/check_output.py <ip> --nothing-connected`: the output rules on a real board; **switches the output on**
+- `python3 tools/check_load.py <ip>`: a real board under load, with its free memory
 - `python3 tools/make_demo.py demo.html`: the page with a simulated supply, to try or develop without hardware

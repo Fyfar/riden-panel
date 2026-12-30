@@ -1,6 +1,6 @@
 """Tests the output rules on a real board: python3 tools/check_output.py <ip> --nothing-connected
 SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about a minute. Disconnect everything from the output first."""
-import json, sys, time, urllib.error, urllib.parse, urllib.request
+import json, socket, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 if len(sys.argv) != 3 or sys.argv[2] != "--nothing-connected":
     sys.exit(__doc__)
@@ -31,6 +31,13 @@ def wait_off(limit):
         time.sleep(0.3)
     raise AssertionError(f"still on after {limit} s")
 
+def slow_client():  # sends its request one byte a second
+    k = socket.create_connection((sys.argv[1], 80), 5)
+    k.sendall(b"POST /api/set HTTP/1.1\r\nHost: x\r\nX-")
+    for _ in range(9):
+        k.send(b"a")
+        time.sleep(1)
+
 def near(x, want):
     return abs(x - want) < 0.1
 
@@ -54,9 +61,11 @@ try:
 
     do("auto", rule=0, on=1, value=0.1)  # minutes
     do("set", on=1)
+    for _ in range(3):  # must not hold anything up
+        threading.Thread(target=slow_client, daemon=True).start()
     t, why = wait_off(12)
     assert why == 1 and 4 < t < 9, (t, why)
-    print(f"auto-off by time, 6 s: went off after {t:.1f} s")
+    print(f"auto-off by time with three stalled clients, 6 s: went off after {t:.1f} s")
     do("auto", rule=0, on=0, value=old["auto"][0][1])
 
     do("auto", rule=2, on=1, value=0.05)
@@ -89,7 +98,7 @@ try:
 
     s = do("keypad", free=1)
     assert s["released"] and s["on"]
-    time.sleep(4)  # the manual says the keypad unlocks after 3 s of silence
+    time.sleep(6)  # it unlocks after 4 to 5 s of silence
     assert call("set", vset=3)[0] == 409 and call("presets")[0] == 409, "must stay silent"
     s = do("keypad", free=0)
     assert s["lock"] == 0, "the keypad was not unlocked"
