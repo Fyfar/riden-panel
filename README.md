@@ -31,7 +31,11 @@ without internet.
 - Sets voltage, current limit and both cutoffs. Type a value, step a digit, or drag the point on the map.
 - Loads and saves the supply's own memories, M1 to M9.
 - Switches the output off by itself after a set time or charge, or when the current drops.
-- Runs sequences of up to 10 voltage and current steps. These and auto-off run on the board, so you can close the page.
+- Runs sequences of up to 10 voltage and current steps, with pauses where the output is off. A sequence can also stop when
+  the supply limits the current (CC).
+- Runs sequences, auto-off and logs on the board, so you can close the page.
+- Says the output is off only after a new reading from the supply shows it. If the supply ignores the command, you see an
+  error and the panel keeps trying.
 - Takes [SCPI commands](docs/scpi.md) over the network, for Python scripts and lab software.
 - Works on your Wi-Fi, or on the board's own network when there is none.
 - Updates itself over Wi-Fi, from Settings.
