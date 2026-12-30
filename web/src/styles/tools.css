@@ -23,4 +23,4 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
 @media(pointer:fine){@container(min-width:430px){#slots button{min-height:34px}}}
 #slots .cur{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 #slots.saving button{border-style:dashed;border-color:var(--ink)}
-@media(pointer:coarse){.tabs button,.foot button{min-height:44px}#tools .rule input:not([type=checkbox]),#tools .step input,.step button{min-height:40px}.step label span{line-height:40px}#tools [role=tabpanel]:not([hidden]){height:196px}}
+@media not all and (pointer:fine){.tabs button,.foot button{min-height:44px}#tools .rule input:not([type=checkbox]),#tools .step input,.step button{min-height:40px}.step label span{line-height:40px}#tools [role=tabpanel]:not([hidden]){height:196px}}

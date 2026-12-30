@@ -93,6 +93,7 @@ cd web && npm ci && npm run dev
 ## Contributing
 
 Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the code and the tests.
+For anything else, write to github@fyfar.uk.
 
 > Independent project, not affiliated with or endorsed by Riden. Product names are used only to identify the hardware.
 
