@@ -25,7 +25,7 @@ without internet.
 - Shows voltage, current and power in large digits, with charge and energy.
 - Draws the last 30 minutes as a chart you can zoom. It marks when the output went on or off, reached the current limit (CC) or
   tripped, and shows average, lowest and highest values, charge and energy for the part you see.
-- Saves that part as a CSV file for a spreadsheet.
+- Saves all of it as a CSV file for a spreadsheet.
 - Sets voltage, current limit and both cutoffs. Type a value, step a digit, or drag the point on the map.
 - Loads and saves the supply's own memories, M1 to M9.
 - Switches the output off by itself after a set time or charge, or when the current drops.

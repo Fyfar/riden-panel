@@ -66,8 +66,8 @@ export const t = {
   map: { title: 'Operating point', hint: 'Drag the corner to set', label: 'Voltage and current map with the operating point and limits', cutoff: 'cutoff' },
   trend: {
     title: 'Trend', names: ['Voltage', 'Current', 'Power'], minutes: (n: number) => `${n} min`, pause: 'Pause', resume: 'Resume',
-    save: 'Save CSV', saveHint: 'Saves the visible part as a file', over: (name: string) => `${name} over time`,
-    average: ', average', last: (min: number) => `Last ${min} min`, part: 'Shown',
+    save: 'Save CSV', saveHint: 'Saves all readings there are, whatever part is shown', over: (name: string) => `${name} over time`,
+    figures: ['avg', 'min', 'max'], last: (min: number) => `Last ${min} min`, part: 'Shown',
     charge: 'Charge', energy: 'Energy', time: 'Time', missing: 'No readings for',
     hint: 'Drag across the chart to zoom in. With a finger: pinch.',
     marks: { on: 'On', off: 'Off', cc: 'CC', cv: 'CV', ovp: 'Over-voltage', ocp: 'Over-current', trip: 'Tripped', keypad: 'Keypad unlocked', silent: 'No readings',

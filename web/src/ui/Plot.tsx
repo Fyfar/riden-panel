@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { nice } from '../format';
-import { mode, type Mark, type Row } from '../rows';
+import { BAD, mode, type Mark, type Row } from '../rows';
 import { useSize } from './useSize';
 
 interface PlotProps {
@@ -40,7 +40,7 @@ function grid(u: uPlot, unit: string) {
 }
 
 function modes(u: uPlot, rows: Row[]) {
-  const { ctx, bbox: b } = u, { min, max } = u.scales.x, colour: Record<string, string> = { cc: css('--a'), cv: css('--v') };
+  const { ctx, bbox: b } = u, { min, max } = u.scales.x, colour: Record<string, string> = { cc: css('--bad'), cv: css('--v') };
   let start = b.left, was = 'none';
   const until = (x: number) => {
     if (colour[was]) ctx.fillStyle = colour[was], ctx.fillRect(start, 0, x - start, 5 * uPlot.pxRatio);
@@ -62,9 +62,13 @@ function draw(u: uPlot, p: PlotProps, label: () => void) {
   ctx.save();
   label();
   if (p.strip) modes(u, p.strip);
-  ctx.fillStyle = css('--sdim');
+  const plain = css('--sdim'), bad = css('--bad');
   ctx.globalAlpha = 0.5; // many together must not hide the line
-  for (const m of p.marks) if (m.t >= p.from && m.t <= p.to) ctx.fillRect(Math.round(u.valToPos(m.t, 'x', true)), 0, uPlot.pxRatio, b.top + b.height);
+  for (const m of p.marks) {
+    if (m.t < p.from || m.t > p.to) continue;
+    ctx.fillStyle = BAD.includes(m.kind) ? bad : plain;
+    ctx.fillRect(Math.round(u.valToPos(m.t, 'x', true)), 0, uPlot.pxRatio, b.top + b.height);
+  }
   ctx.restore();
 }
 

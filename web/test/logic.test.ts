@@ -144,7 +144,7 @@ test('markers that would overlap share a label', () => {
   expect(labels(m, t => t, k => k, s => s.length * 8, 210).map(l => [l.x, l.text])).toEqual([[0, 'cc +1'], [162, 'cc']]);
 });
 test('CSV', () => {
-  const rows = [row(1000, 0), row(2000, ON | CC, 5, 1.5), row(3000, NONE)], lines = csv(rows, 0, 3000).split('\r\n'), f = figures(rows, 0, 3000);
+  const rows = [row(1000, 0), row(2000, ON | CC, 5, 1.5), row(3000, NONE)], lines = csv(rows).split('\r\n'), f = figures(rows, 0, 3000);
   expect(lines[0].split(',').length).toBe(14);
   expect(lines[2].slice(20)).toBe(`1,5.00,5.00,5.00,1.500,1.500,1.500,7.50,${f.ah.toFixed(6)},${f.wh.toFixed(6)},on,cc,on cc`);
   expect(lines[3].slice(20)).toBe(`2,,,,,,,,${f.ah.toFixed(6)},${f.wh.toFixed(6)},,,silent`);

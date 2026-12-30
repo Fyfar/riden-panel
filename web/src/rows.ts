@@ -65,6 +65,8 @@ export function figures(rows: Row[], from: number, to: number, every = 1000, eac
 }
 
 export type Kind = 'on' | 'off' | 'cc' | 'cv' | 'ovp' | 'ocp' | 'trip' | 'keypad' | 'silent' | 'back' | 'power';
+/** What usually means trouble. */
+export const BAD: Kind[] = ['cc', 'ovp', 'ocp', 'trip'];
 export interface Mark { t: number; kind: Kind }
 
 function silence(before: number, is: number): Kind[] {
@@ -163,11 +165,12 @@ export const stamp = (t: number) => {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 };
 
-export function csv(rows: Row[], from: number, to: number, every = 1000) {
+/** Every row there is. */
+export function csv(rows: Row[], every = 1000) {
   const events = new Map<number, string>(), out = ['time,elapsed_s,v_min,v_avg,v_max,a_min,a_avg,a_max,w_avg,ah,wh,output,mode,event'];
   for (const m of marks(rows)) events.set(m.t, events.has(m.t) ? `${events.get(m.t)} ${m.kind}` : m.kind);
   let start = 0;
-  figures(rows, from, to, every, (k, f) => {
+  figures(rows, -Infinity, Infinity, every, (k, f) => {
     const { t, f: flags, v, i, p } = rows[k], none = flags & NONE;
     start ||= t;
     out.push([stamp(t), Math.round((t - start) / 1000), ...(none ? Array(7).fill('') : [...v.map(x => x.toFixed(2)), ...i.map(x => x.toFixed(3)), p.toFixed(2)]),
