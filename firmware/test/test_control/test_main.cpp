@@ -205,6 +205,14 @@ void sequence_unsafe_after_approval_is_refused() {
   TEST_ASSERT_EQUAL(0, onWrites);
   TEST_ASSERT_FALSE(r.c.armed);
 }
+void voltage_limits() {
+  Rig r;
+  r.run(1);
+  TEST_ASSERT_EQUAL_FLOAT(19.08, r.s.maxVolts());
+  TEST_ASSERT_EQUAL_FLOAT(20.08, r.c.maxOf(VSET));
+  TEST_ASSERT_EQUAL_FLOAT(60, maxVoltsFor(70));
+  TEST_ASSERT_EQUAL_FLOAT(0, maxVoltsFor(0));
+}
 void released_keypad() {
   Rig r;
   r.run(1), r.set(ON, 1), r.run(2);
@@ -258,6 +266,7 @@ int main() {
   RUN_TEST(sequence_failing_step_switches_off);
   RUN_TEST(sequence_unsafe_after_approval_is_refused);
   RUN_TEST(keypad_switch_on_does_not_start_a_sequence);
+  RUN_TEST(voltage_limits);
   RUN_TEST(released_keypad);
   RUN_TEST(release_refused_while_guarding);
   return UNITY_END();

@@ -8,7 +8,7 @@ const uint32_t LINK_LOST_MS = 5000;     // longer than any run of our own reques
 
 double Control::maxOf(int field) const {
   // BOOT is "switch the output on at power-up": it can only be cleared.
-  const double m[FIELDS] = {s.maxVolts(), MAX_AMPS, MAX_OVP, MAX_OCP, 1, 0, 1, 5};
+  const double m[FIELDS] = {s.acceptVolts(), MAX_AMPS, MAX_OVP, MAX_OCP, 1, 0, 1, 5};
   return m[field];
 }
 
@@ -139,7 +139,7 @@ void Control::setRule(Rule r, bool on, float value) {
 int Control::badStep() const {
   for (int k = 0; k < saved.steps; k++) {
     const Step &q = saved.step[k];
-    if (!(q.v >= 0 && q.v <= s.maxVolts() && lround(q.v * 100) < s.prot[0] && q.i >= 0 && q.i <= MAX_AMPS + 1e-6 && q.secs >= 1))
+    if (!(q.v >= 0 && q.v <= s.acceptVolts() && lround(q.v * 100) < s.prot[0] && q.i >= 0 && q.i <= MAX_AMPS + 1e-6 && q.secs >= 1))
       return k;
   }
   return -1;

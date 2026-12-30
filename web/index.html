@@ -268,7 +268,7 @@ function stage(o,how){ // how: 'preset' always asks on a live output, 'drag' wai
 }
 function release(preset){if(dev.on&&(ask||preset))held=true;if(!held&&!blocked()&&!trips())commit()}
 const trips=()=>dev.on&&want('vset')>=want('ovp'); // would switch a live output off, so it waits for Apply
-const blocked=()=>want('vset')>vmax();
+const blocked=()=>draft.vset>vmax(); // a value already set stays valid when the input sags
 let sending=false,again=false;
 async function commit(){
   if(sending){again=true;return} // steps made meanwhile go out together afterwards
@@ -291,7 +291,7 @@ function drawSet(){
   const ks=Object.keys(draft),b=$('apply'),show=ks.length>0&&(held||blocked()||trips());
   b.hidden=$('undo').hidden=!show;b.disabled=blocked();$('bar').className=show?'dirty':'';
   b.textContent=(dev.on?'Apply to live output: ':'Apply: ')+(ks.length>2?ks.length+' changes':ks.map(k=>fmt(k,draft[k])+' '+F[k][1]).join(', '));
-  $('warn').textContent=!seen?'':blocked()?`With ${(dev.vin||0).toFixed(2)} V in, the output can reach ${vmax().toFixed(2)} V at most.`
+  $('warn').textContent=!seen?'':blocked()?`With ${(dev.vin||0).toFixed(2)} V in, the voltage can be set to ${vmax().toFixed(2)} V at most.`
     :want('ovp')<=want('vset')?'The over-voltage cutoff is not above the voltage, so the output would switch off at once.'
     :want('ocp')<want('iset')?'The over-current cutoff is below the limit, so the output switches off instead of limiting current.'
     :dev.boot?'The supply is set to switch its output on at power-up. Clear that in Settings.':'';
@@ -468,6 +468,7 @@ function tick(){
   put('why',trip?trip+', so the output is off. Check the load, then turn it on again.'
     :!on?['','Auto-off: the time is up. ','Auto-off: the charge was reached. ','Auto-off: the current dropped. ','Sequence finished. ','Switched off for safety: the panel restarted while the output was on. ','Switched off for safety: the panel lost contact with the supply. ','Switched off for safety: the supply did not confirm a change. ','Switched off for safety: a command was refused. ','Switched off for the update. '][dev.why||0]+'Output is off.'
     :cc?`Holding current at ${fmt('iset',dev.iset)} A. The load wants more, so the voltage has dropped.`
+    :dev.vset>vmax()-1&&v<dev.vset-.1?`The input is too low for ${fmt('vset',dev.vset)} V, so the output stays at ${v.toFixed(2)} V.`
     :`Holding voltage at ${fmt('vset',dev.vset)} V. The load can take ${Math.max(0,dev.iset-i).toFixed(1)} A more before the limit.`);
   const o=$('out'),key=[on,...['vset','iset','ovp','ocp'].map(k=>fmt(k,dev[k])),dev.vmax,dev.armed,dev.boot].join();
   if(o.dataset.key!==key){o.dataset.key=key;o.className=on?'on':'';o.innerHTML=on?'Output is on<small id="sub"></small>':`Turn output on<small>${dev.armed?`and run the sequence: ${dev.seq[1]} step${dev.seq[1]>1?'s':''}, starting at ${steps[0]?.[0]} V, ${steps[0]?.[1]} A`:`${fmt('vset',dev.vset)} V, limited to ${fmt('iset',dev.iset)} A`}</small>`;for(const k in draft)if(draft[k]===+fmt(k,dev[k]))delete draft[k];drawSet();drawSlots()}

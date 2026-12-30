@@ -18,6 +18,8 @@ class Supply {
   bool on() const { return regs[R_ON]; }
   uint32_t reg32(int i) const { return uint32_t(regs[i]) << 16 | regs[i + 1]; }
   double maxVolts() const { return maxVoltsFor(regs[R_VIN] / 100.0); }
+  // What we accept: up to the input itself. It sags under load, and that must not turn a good value into a refused one.
+  double acceptVolts() const { return maxVoltsFor(regs[R_VIN] / 100.0 + 1); }
   uint32_t lastOk = 0;  // millis() of the last good poll, 0 = never
 
  private:

@@ -9,8 +9,6 @@ enum Reg {
   R_BOOT = 68, R_BUZZ = 69, R_LIGHT = 72, R_OVP = 82, R_OCP = 83, R_MEMORY = 80  // memory n is at 80 + 4n: V, A, OVP, OCP
 };
 
-// Highest reachable output for an input voltage (formula from dzwer/RK6006-Python-Module).
-inline double maxVoltsFor(double vin) {
-  double v = vin / 1.1 - 1.5;
-  return v < 0 ? 0 : v > 60 ? 60 : v;
-}
+// Highest voltage the supply's own keypad lets you set: 1 V below the input (measured: 19.08 V at 20.08 V in).
+// The output itself ends up a little lower, about 18.6 V in that case.
+inline double maxVoltsFor(double vin) { return vin < 1 ? 0 : vin > 61 ? 60 : vin - 1; }

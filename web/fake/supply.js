@@ -16,13 +16,13 @@ function step(dt){
   if(load=='vary'){if((next-=dt)<0){next=rnd(6,25);goal=Math.random()<.15?rnd(3.5,5):rnd(6.5,22)}R+=(goal-R)*Math.min(1,dt*2)}
   else R=load=='short'?.6:load=='open'?1e9:10;
   let nv=0,ni=0;cc=0;
-  if(D.on){ni=D.vset/R;nv=D.vset;if(ni>D.iset){cc=1;ni=D.iset;nv=ni*R}
+  if(D.on){nv=Math.min(D.vset,18.6);ni=nv/R;if(ni>D.iset){cc=1;ni=D.iset;nv=ni*R}
     if(ni>D.ocp)protect=2;if(nv>D.ovp)protect=1;if(protect){D.on=0;nv=ni=0;cc=0}}
   v=nv?Math.max(0,nv+rnd(-.012,.012)):0;i=ni>.001?Math.max(0,ni+rnd(-.004,.004)):0;ah+=i*dt/3600;wh+=v*i*dt/3600;
 }
 const past=[];for(let s=0;s<1800;s++){step(1);past.push(v*100,i*1000)}
 let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);while(n-at>=1000){at+=1000;past.push(v*100,i*1000);past.splice(0,2)}},250);
-const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left))],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:16.75,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'rk6006.local',rssi,uptime:8040+(Date.now()-started)/1000}},started=Date.now();
+const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left))],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.08,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'rk6006.local',rssi,uptime:8040+(Date.now()-started)/1000}},started=Date.now();
 window.fetch=async(url,o={})=>{
   const json=x=>new Response(JSON.stringify(x)),f=Object.fromEntries(o.body||[]);
   if(url=='/api/history')return new Response(Uint16Array.from(past));
