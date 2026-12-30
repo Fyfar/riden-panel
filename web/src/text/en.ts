@@ -7,6 +7,7 @@ export const t = {
   error: {
     refused: (why: string) => `Not changed: ${why}.`,
     unsure: (why: string) => `${why}. Check the values shown before relying on them.`,
+    close: 'Close',
     rule: 'Auto-off needs a number above zero.',
     step: (n: number) => `Not started: step ${n} is above the over-voltage cutoff or what the supply can deliver.`,
   },

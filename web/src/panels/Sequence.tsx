@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { Step } from '../api';
-import { num } from '../format';
+import { FIELD, num } from '../format';
 import { undo } from '../state/draft';
 import { dev, error, steps, tell } from '../state/supply';
 import { t } from '../text/en';
@@ -11,10 +11,13 @@ import { Field } from '../ui/Field';
 export function Sequence() {
   const list = useRef<HTMLDivElement>(null), loop = useRef<HTMLInputElement>(null);
   const d = dev.value, now = d.seq[0], locked = d.armed || now >= 0, all = steps.value; // approved steps can't be edited either
-  useEffect(() => { if (now >= 0) list.current!.scrollTop = now * 36 - 36; }, [now]);
+  useEffect(() => {
+    const box = list.current!, before = box.children[Math.max(0, now - 1)] as HTMLElement | undefined; // rows are higher with touch
+    if (now >= 0 && before) box.scrollTop = before.offsetTop - box.offsetTop;
+  }, [now]);
 
   function edit(n: number, what: number, text: string) {
-    const x = num(text), max = [dev.value.vmax, 6.1, 86400][what];
+    const x = num(text), max = [dev.value.vmax, FIELD.iset.max, 86400][what];
     if (!(x >= 0)) return;
     const value = Math.min(max, what == 2 ? Math.max(1, Math.round(x)) : x);
     steps.value = all.map((q, m) => (m == n ? (q.map((y, j) => (j == what ? value : y)) as Step) : q));

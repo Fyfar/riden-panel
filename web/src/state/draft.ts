@@ -44,28 +44,31 @@ export function stage(set: Draft, how?: 'preset' | 'drag') {
   else if (how != 'drag') release(how == 'preset');
 }
 
+// Decided when the change under way is done: send what came meanwhile, or let it wait for Apply.
+let again = false, hold = false;
 export function release(preset = false) {
-  if (dev.value.on && (ask.value || preset)) held.value = true;
+  const asks = !!dev.value.on && (ask.value || preset);
+  if (sending.value) {
+    again = true;
+    hold ||= asks;
+    return;
+  }
+  if (asks) held.value = true;
   if (staged.value.length && !held.value && !blocked() && !trips()) commit();
 }
 
-let again = false;
 export async function commit() {
-  if (sending.value) {
-    again = true; // steps made meanwhile go out together afterwards
-    return;
-  }
+  if (sending.value) return release();
   sending.value = true;
   const sent = { ...draft.value }, ok = await send(sent);
   sending.value = false;
   const next = { ...draft.value };
   if (ok) for (const k of KEYS) if (next[k] === sent[k]) delete next[k];
   draft.value = next;
-  held.value = !ok; // a failed change stays on screen until it is applied again or undone
-  if (again) {
-    again = false;
-    if (ok) release();
-  }
+  held.value = !ok || (hold && staged.value.length > 0); // a failed change stays on screen until it is applied again or undone
+  const more = again && ok;
+  again = hold = false;
+  if (more) release();
 }
 
 export function undo() {

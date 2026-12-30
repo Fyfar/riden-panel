@@ -3,7 +3,8 @@ main{display:grid;gap:1px;background:var(--line);border-bottom:1px solid var(--l
 #set,#power,#map{background:var(--pane);padding:14px 16px}
 .scr{padding:16px;background:var(--sbg);color:var(--sink)}
 .scr button{border-color:var(--sline)}
-#err{position:fixed;inset:0 0 auto;z-index:5;margin:0;padding:16px;background:var(--bad);color:var(--sbg);font-weight:600}#err:empty{display:none}
+.err{position:fixed;inset:0 0 auto;z-index:5;display:flex;align-items:center;gap:16px;padding:5px 16px;background:var(--bad);color:var(--sbg);font-weight:600}
+.err p{flex:1;margin:0}.err button{border-color:currentColor}
 body.off main{opacity:.45}body.off #link::before{background:var(--bad)}
 /* phones: the panel's parts join the page flow, so the output switch can stay at the bottom */
 @media(max-width:699px){#ctl{display:contents}}

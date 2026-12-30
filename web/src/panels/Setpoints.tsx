@@ -9,12 +9,12 @@ import { Act } from '../ui/Act';
 import { Tools } from './Tools';
 import '../styles/setpoints.css';
 
-/** Repeats while held down. */
+/** Repeats while held down. The click when it is let go is not one more step; a click by keyboard has no detail. */
 function Hold({ label, act, children }: { label: string; act: () => void; children: ComponentChildren }) {
-  const timer = useRef(0), stop = () => { clearTimeout(timer.current); clearInterval(timer.current); };
+  const timer = useRef(0), ran = useRef(false), stop = () => { clearTimeout(timer.current); clearInterval(timer.current); };
   useLayoutEffect(() => stop, []);
-  return <button type="button" aria-label={label} onClick={act} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
-    onPointerDown={() => { stop(); timer.current = window.setTimeout(() => { timer.current = window.setInterval(act, 90); }, 450); }}>{children}</button>;
+  return <button type="button" aria-label={label} onClick={e => { if (!ran.current || !e.detail) act(); }} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+    onPointerDown={() => { stop(); ran.current = false; timer.current = window.setTimeout(() => { ran.current = true; timer.current = window.setInterval(act, 90); }, 450); }}>{children}</button>;
 }
 
 function Typed({ name, text, select, done }: { name: string; text: string; select: boolean; done: (text: string | null) => void }) {
