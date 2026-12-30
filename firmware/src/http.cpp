@@ -150,12 +150,13 @@ static void answer(AsyncWebServerRequest *r, const Reply &reply) {
   r->send(res);
 }
 
-static bool isOff(const Args &a) { return a.get("cmd").equalsIgnoreCase("OUTP OFF"); }
+// Only the real command counts: any website can load our GET addresses with a cmd of its choice.
+static bool isOff(Reply (*run)(const Args &), const Args &a) { return run == handleScpi && a.get("cmd").equalsIgnoreCase("OUTP OFF"); }
 
 static void queue(AsyncWebServerRequest *r, Reply (*run)(const Args &)) {
   Args a;
   for (size_t k = 0; k < r->params(); k++) a.all.push_back({r->getParam(k)->name(), r->getParam(k)->value()});
-  if (isOff(a)) {  // off goes first, and nothing asked before it may still happen after it
+  if (isOff(run, a)) {  // off goes first, and nothing asked before it may still happen after it
     for (Job &job : jobs)
       if (auto waiting = job.request.lock()) waiting->send(503, "text/plain", "cancelled, the output was switched off");
     jobs.clear();
@@ -193,7 +194,7 @@ void httpLoop() {
   if (jobs.empty()) return;
   Job job = std::move(jobs.front());
   jobs.pop_front();
-  if (job.request.expired() && !isOff(job.args)) return;  // whoever asked has gone, only switching off still matters
+  if (job.request.expired() && !isOff(job.run, job.args)) return;  // whoever asked has gone, only switching off still matters
   Reply reply = job.run(job.args);
   if (auto r = job.request.lock()) answer(r.get(), reply);
 }

@@ -8,6 +8,9 @@
 class Scpi {
  public:
   Scpi(Supply &supply, Control &control, void (*store)(const Saved &));
+  ~Scpi() { SCPI_ErrorClear(&ctx); }  // errors nobody asked for still hold their texts
+  Scpi(const Scpi &) = delete;
+  Scpi &operator=(const Scpi &) = delete;
   // Runs one line and returns what it answers, ending in \n, or "" when there is nothing to say.
   std::string run(const std::string &line);
   bool refused = false;  // the last line was wrong, so nothing was done
