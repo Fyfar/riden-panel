@@ -1,8 +1,8 @@
 # Riden Panel
 
-**Control your Riden RK6006 bench power supply from a browser.** A small ESP8266 board connects to the supply's
-Bluetooth connector and serves the panel over your Wi-Fi. Open it on a computer, tablet or phone. You don't need an
-app, a cloud account or an internet connection.
+**Control your Riden RK6006 bench power supply from a browser.** You install a small ESP8266 Wi-Fi board inside the
+supply, and it serves the panel to your computer, tablet or phone. You don't need an app or a cloud account, and it works
+without internet.
 
 [![Checks](https://img.shields.io/github/actions/workflow/status/Fyfar/riden-panel/checks.yml?branch=main&label=checks)](https://github.com/Fyfar/riden-panel/actions/workflows/checks.yml)
 [![Release](https://img.shields.io/github/v/release/Fyfar/riden-panel?include_prereleases&label=release)](https://github.com/Fyfar/riden-panel/releases)
@@ -11,6 +11,10 @@ app, a cloud account or an internet connection.
 ![Stack: ESP8266 · C++ · Preact · TypeScript](https://img.shields.io/badge/stack-ESP8266%20·%20C%2B%2B%20·%20Preact%20·%20TypeScript-3b82f6)
 
 ![Riden Panel in a browser: output button, voltage and current settings, presets and an operating point map on the left, large live readings and a trend chart on the right](./images/panel.png)
+
+> [!IMPORTANT]
+> **This firmware is for the ESP8266 board, not for the supply.** The RK6006 keeps its own firmware, unchanged. You have to
+> install the board inside your RK6006 and wire or solder it to the Bluetooth connector. Without it, the panel can't work.
 
 > [!NOTE]
 > This is an early version, tested on one RK6006 and not yet with a real load. Please set the supply's own voltage and
@@ -24,22 +28,28 @@ app, a cloud account or an internet connection.
 - Switches the output off by itself after a set time or charge, or when the current drops.
 - Runs sequences of up to 10 voltage and current steps. These and auto-off run on the board, so you can close the page.
 - Takes [SCPI commands](docs/scpi.md) over the network, for Python scripts and lab software.
+- Works on your Wi-Fi, or on the board's own network when there is none.
+- Updates itself over Wi-Fi, from Settings.
 - Has three themes. The one in the screenshot copies the supply's screen.
 
 ## What you need
 
 - A **Riden RK6006**. It is the only model I have, so it is the only one supported today. I'd like to support the rest
   of the RK and RD family. If you own one and can help test, [open an issue](https://github.com/Fyfar/riden-panel/issues).
-- An **ESP8266 board with 4 MB of flash**, such as a NodeMCU. The supply powers it.
-- Four wires.
+- An **ESP8266 board with 4 MB of flash**, such as a NodeMCU, small enough to fit inside the supply. The supply powers it.
+  I haven't tried Riden's own Wi-Fi module.
+- Four wires, and a soldering iron if your board or connector needs one.
+- For the installation, a computer with Chrome or Edge and a USB cable.
 
-## Get started
+## Install
 
-**1. Put the firmware on the board.** Connect the board to a computer over USB and open the
-[installer](https://fyfar.github.io/riden-panel/) in Chrome or Edge. You can also
-[build it yourself](CONTRIBUTING.md#building-the-firmware).
+You need USB only this once. Later updates go over Wi-Fi, so the supply can stay closed.
 
-**2. Unplug USB and wire the board to the supply's Bluetooth connector.**
+**1. Put the firmware on the board.** Do this before the board goes into the supply. Connect it to the computer over USB,
+open the **[installer](https://fyfar.github.io/riden-panel/)** in Chrome or Edge and press **Install**.
+
+**2. Install the board inside the supply.** Unplug USB. Disconnect the supply from its input power and from everything on
+its output, then open it. Wire the board to the Bluetooth connector:
 
 | Supply | ESP8266 |
 |---|---|
@@ -48,25 +58,46 @@ app, a cloud account or an internet connection.
 | GND | GND |
 | 5V | 5V |
 
+Make sure the board can't touch any metal or other electronics inside.
+
 > [!WARNING]
 > Never connect USB and the supply's 5V at the same time.
 
-**3. On the supply, set Interface to Bluetooth.**
+**3. Switch the supply on** and set **Interface** to **Bluetooth** in its own menu.
 
-**4. Connect it to your Wi-Fi.** With your phone, join the network `Riden-Panel-` and four characters. The password is
-`ridenpanel`. A page opens where you choose your Wi-Fi. If it doesn't open, go to `http://192.168.4.1/setup`.
-
-You can also skip this and use the panel right there, at `http://192.168.4.1`. Turn mobile data off if the page doesn't
-load.
+**4. Connect the board to your Wi-Fi.** With your phone, join the network called `Riden-Panel-` and four characters. The
+password is `ridenpanel`. A page opens where you choose your Wi-Fi. If it doesn't open, go to `http://192.168.4.1/setup`.
 
 **5. Open [http://riden.local](http://riden.local)** on your own Wi-Fi. If your device can't find that name, use the
 address the setup page showed you.
 
-## Updates
+**6. Choose your own password** for the board's network in Settings. The first one is public.
 
-Press **Check for updates** in Settings. The panel only asks GitHub when you press it. Without internet, download the
-`.bin` file from [Releases](https://github.com/Fyfar/riden-panel/releases) on another device and choose it with **Update
-from a file**. The output has to be off.
+## Use it
+
+- **Set the voltage and current limit**, or pick a memory from M1 to M9. Changes apply at once, also while the output is on.
+  Only a memory waits for **Apply** then. Settings can make every change wait.
+- **Press the big button** to switch the output on or off. It shows a spinner until the supply has answered.
+- **Auto-off** switches the output off after a time, a charge or when the current drops. It works with
+  the page closed.
+- **Sequence** runs your steps one after another. Press **Run at next turn-on**, then the output button.
+- **Unlock keypad** gives you the supply's own buttons back, after about 5 seconds. They are locked while the panel talks
+  to the supply.
+
+### Without Wi-Fi
+
+If you skip step 4, the board's own network stays on, and the whole panel works at `http://192.168.4.1`. Turn mobile data
+off if the page doesn't load.
+
+If your Wi-Fi disappears for 3 minutes, the board opens that network for 10 minutes at a time until your Wi-Fi is back. You
+can use the panel there or choose another Wi-Fi. The old one stays saved until a new one works.
+
+### Updates
+
+Turn the output off and press **Check for updates** in Settings. The panel only asks GitHub when you press it.
+
+Without internet, download the `.bin` file from [Releases](https://github.com/Fyfar/riden-panel/releases) on another device
+and choose it with **Update from a file**. This updates the board only, never the supply.
 
 ## Safety
 
@@ -83,26 +114,9 @@ Anyone nearby can read the password `ridenpanel` here and control your supply wh
 
 ## Good to know
 
-- The supply locks its own keypad while the panel talks to it. **Unlock keypad** pauses the panel, and the buttons work
-  again after about 5 seconds.
 - The panel shows about two readings a second, because the supply's connection is slow.
-- If the board can't reach your Wi-Fi for 3 minutes, it opens its own network for 10 minutes, and repeats that until it
-  has a connection. The panel works there too. Your Wi-Fi stays saved until a new one works.
 - Settings has the board's Wi-Fi transmit power. If too little cuts it off, it goes back to full power after 3 minutes.
 - SCPI over the network is off until you allow it in Settings.
-
-## Try it without hardware
-
-The page can run with a simulated supply:
-
-```sh
-cd web && npm ci && npm run dev
-```
-
-## Contributing
-
-Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the code and the tests.
-For anything else, write to github@fyfar.uk.
 
 ## Support
 
@@ -126,6 +140,17 @@ If none of these work for you, that's fine. Money isn't the only way to help:
 - Send a small pull request: a typo, a doc fix, anything.
 
 Thanks for using it either way.
+
+## For developers
+
+You don't need any of this to use the panel. The page runs with a simulated supply, so you can try it without hardware:
+
+```sh
+cd web && npm ci && npm run dev
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the code, the tests and how to build the firmware yourself. Bug reports and pull
+requests are welcome. For anything else, write to github@fyfar.uk.
 
 > Independent project, not affiliated with or endorsed by Riden. Product names are used only to identify the hardware.
 
