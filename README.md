@@ -43,7 +43,7 @@ without internet.
 
 ## Logging
 
-Under **Chart**, choose how often to log and press **Start log**. You can close the page; the board carries on by itself.
+Under **Chart**, press **Start log**, choose how often to log and press **Start**. You can close the page; the board carries on by itself.
 
 | A row every | Room for about |
 |---|---|

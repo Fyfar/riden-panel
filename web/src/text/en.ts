@@ -72,7 +72,7 @@ export const t = {
   },
   map: { title: 'Operating point', hint: 'Drag the corner to set', label: 'Voltage and current map with the operating point and limits', cutoff: 'cutoff' },
   log: {
-    every: 'Log every', own: 'Other…', seconds: 'Seconds per row, 1 to 3600', output: 'Stop when the output turns off', start: 'Start log', stop: 'Stop log',
+    every: 'Log every', own: 'Other…', seconds: 'Seconds per row, 1 to 3600', output: 'Stop when the output turns off', start: 'Start log', go: 'Start', stop: 'Stop log',
     each: (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`), mark: (n: number) => `Mark ${n}`,
     long: (min: number) => (min < 60 ? `${Math.floor(min)} min` : min < 2880 ? `${Math.floor(min / 60)} h ${Math.floor(min % 60)} min` : `${Math.floor(min / 1440)} days`),
     room: (time: string) => `Works with the page closed. Room for ${time}.`,
