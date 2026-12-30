@@ -123,7 +123,7 @@ test('figures: averages by time, both ends cut, gaps and silence counted', () =>
   expect(figures([], 0, 1000).time).toBe(0);
 });
 test('a gap breaks the line', () => {
-  expect(columns([row(1000, ON, 5, 1), row(9000, ON, 6, 1), row(10000, NONE)])[1]).toEqual([5, null, 6, null]);
+  expect(columns([row(1000, ON, 5, 1), row(9000, ON, 6, 1), row(10000, NONE)]).lines[0][1]).toEqual([5, null, 6, null]);
 });
 test('markers', () => {
   const cv = ON, cc = ON | CC, at = (...f: number[]) => kinds(f.map((x, k) => row(k * 1000, x, 5, 1)));
@@ -141,13 +141,13 @@ test('constant power is only guessed where voltage changes and power does not', 
 });
 test('markers that would overlap share a label', () => {
   const m = [0, 5, 200].map(t => ({ t, kind: 'cc' as Kind }));
-  expect(labels(m, t => t, k => k, s => s.length * 8, 210).map(l => [l.x, l.text])).toEqual([[0, 'cc +1'], [162, 'cc']]);
+  expect(labels(m, t => t, x => x.kind, s => s.length * 8, 210).map(l => [l.x, l.text])).toEqual([[0, 'cc +1'], [162, 'cc']]);
 });
 test('CSV', () => {
   const rows = [row(1000, 0), row(2000, ON | CC, 5, 1.5), row(3000, NONE)], lines = csv(rows).split('\r\n'), f = figures(rows, 0, 3000);
-  expect(lines[0].split(',').length).toBe(14);
-  expect(lines[2].slice(20)).toBe(`1,5.00,5.00,5.00,1.500,1.500,1.500,7.50,${f.ah.toFixed(6)},${f.wh.toFixed(6)},on,cc,on cc`);
-  expect(lines[3].slice(20)).toBe(`2,,,,,,,,${f.ah.toFixed(6)},${f.wh.toFixed(6)},,,silent`);
+  expect(lines[0].split(',').length).toBe(9);
+  expect(lines[2].slice(20)).toBe(`1,5.00,1.500,7.50,${f.ah.toFixed(6)},${f.wh.toFixed(6)},CC,on cc`);
+  expect(lines[3].slice(20)).toBe(`2,,,,${f.ah.toFixed(6)},${f.wh.toFixed(6)},,silent`);
 });
 test('a reload gives the same readings as watching', async () => {
   vi.stubGlobal('document', { addEventListener: () => {} });

@@ -22,6 +22,8 @@ export interface Dev {
   fw: number; sn: number; ver: string; ip: string; rssi: number; uptime: number;
   /** How often the board has erased flash since its start. */
   erases: number;
+  /** The running or last log since the board's start: seconds per row, rows so far, rows it can still take, why it ended. */
+  log: { on: boolean; id: number; every: number; start: number; rows: number; room: number; marks: number; end: number };
 }
 /** Volts, amps, seconds. */
 export type Step = [number, number, number];

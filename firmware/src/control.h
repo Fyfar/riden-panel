@@ -40,6 +40,7 @@ class Control {
   // Register values, -1 = leave alone. False means not confirmed, and the output has been told to go off.
   bool change(const int32_t (&want)[FIELDS]);
   void off(Why reason);  // keeps trying until the supply reports the output off
+  bool offPending() const { return pendingOff; }
   void setRule(Rule r, bool on, float value);
   // The first step the supply can't do safely, -1 = all fine. cut: the over-voltage cutoff about to be set, if any.
   int badStep(const Saved &q, int32_t cut = -1) const;

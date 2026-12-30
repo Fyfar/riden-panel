@@ -1,0 +1,86 @@
+import { signal } from '@preact/signals';
+import { api } from '../api';
+import { decode, full, list, same, SECTOR, type Content, type Log } from '../log';
+import { t } from '../text/en';
+import { act, dev, error } from './supply';
+
+const AT_ONCE = 8; // sectors per request
+
+export const logs = signal<Log[]>([]);
+/** The log on the chart, null = the live readings. */
+export const opened = signal<{ log: Log; content: Content } | null>(null);
+/** The log being loaded and how much of it is here, 0 to 1. */
+export const loading = signal<{ id: number; done: number } | null>(null);
+
+const kept = new Map<number, Uint8Array>(); // sectors of one log that won't change any more, by seq
+let wanted = 0, shown = '';                  // the id to show, and how far the running log was when it was read
+
+const bytes = async (path: string) => new Uint8Array(await (await api(path)).arrayBuffer());
+const progress = () => { const { rows, marks, on } = dev.value.log; return `${rows} ${marks} ${on}`; };
+
+export async function loadLogs() {
+  logs.value = list(await bytes('log/index'));
+}
+
+/** Loads what is not here yet, a few sectors at a time. Stops when another log is wanted. */
+async function load(log: Log) {
+  const have = new Map(kept), missing = log.parts.filter(p => !kept.has(p.seq));
+  for (let k = 0; k < missing.length;) {
+    let n = 1;
+    while (n < AT_ONCE && missing[k + n]?.sector == missing[k].sector + n) n++;
+    const b = await bytes(`log/data?sector=${missing[k].sector}&count=${n}`);
+    if (wanted != log.id) return;
+    missing.slice(k, k + n).forEach((p, j) => {
+      const one = b.subarray(j * SECTOR, (j + 1) * SECTOR);
+      if (!same(one, p)) return; // a newer log has taken its place meanwhile
+      have.set(p.seq, one);
+      if (full(one)) kept.set(p.seq, one);
+    });
+    k += n;
+    if (loading.value) loading.value = { id: log.id, done: k / missing.length };
+  }
+  return have;
+}
+
+/** Shows a log, 0 = the live readings. */
+export async function open(id: number) {
+  const again = opened.value?.log.id == id;
+  if (wanted != id) kept.clear();
+  wanted = id;
+  if (!id) {
+    loading.value = opened.value = null;
+    return;
+  }
+  const now = progress();
+  if (!again) loading.value = { id, done: 0 };
+  try {
+    await loadLogs();
+    const log = logs.value.find(l => l.id == id), have = log && await load(log);
+    if (wanted != id) return;
+    if (have) opened.value = { log, content: decode(log, have) };
+    else error.value = t.log.gone;
+    shown = now;
+  } catch (e) {
+    if (wanted == id && !again) error.value = t.log.failed((e as Error).message);
+  }
+  if (wanted != id) return;
+  loading.value = null;
+  if (!opened.value) wanted = 0;
+}
+
+let following = false;
+/** Keeps the running log on the chart up to date. */
+export async function follow() {
+  const { id } = dev.value.log;
+  if (following || document.hidden || opened.value?.log.id != id || shown == progress()) return;
+  following = true;
+  await open(id);
+  following = false;
+}
+
+const command = (path: string, form = {}) => act(async () => (await api(`log/${path}`, form)).json());
+export async function startLog(every: number, output: boolean) {
+  if (await command('start', { every: String(every), time: String(Math.floor(Date.now() / 1000)), output: output ? '1' : '0' })) setTimeout(() => loadLogs().catch(() => {}), 1500); // its first sector is there by then
+}
+export const stopLog = () => command('stop');
+export const markLog = () => command('mark');

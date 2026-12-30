@@ -1,11 +1,27 @@
 // Stands in for the board's API so the real page can run with changing values and no hardware.
 import type { Step } from '../src/api';
+import { HEAD, SECTOR, SECTORS } from '../src/log';
+import * as L from './log';
 
 const D:Record<string,number>={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
 const auto=[[0,60],[0,2],[0,.1]];
 /** For the checks: fail = the supply takes no change, offline = it is silent, delay = ms until it answers a command, commands = what it was told, set() changes it behind the page's back. */
-const T={fail:false,offline:false,txFull:false,newest:'0.1.0',delay:300,commands:[] as string[],set:(o:Record<string,number>)=>Object.assign(D,o)};
+const T={fail:false,offline:false,txFull:false,newest:'0.1.0',delay:300,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
 Object.assign(window,{fakeSupply:T});
+let wasOn=1,wasCc=0,took:number[][]=[],rowAt=0;
+/** Four readings a second go into the running log. */
+function logTick(now:number){
+  if(!L.log.on){took=[];rowAt=now;wasOn=D.on;return}
+  if(D.on!=wasOn){wasOn=D.on;L.output(!!D.on,why)}
+  if(D.on&&cc!=wasCc)L.limit(!!cc);
+  wasCc=D.on&&cc;
+  if(!T.offline&&!released)took.push([v,i]);
+  if(!L.log.on||now-rowAt<L.log.every*1000)return;
+  rowAt+=L.log.every*1000;
+  const three=(k:number)=>{const a=took.map(x=>x[k]);return[Math.min(...a),a.at(-1)!,Math.max(...a)]};
+  if(took.length)L.addRow(D.on?cc?3:1:0,three(0),three(1),three(0)[1]*three(1)[1]);else L.addRow(8);
+  took=[];
+}
 let released=false,armed=false,steps:Step[]=[[5,1,10],[9,1.5,10],[12,2,15]],seq=-1,loop=false,left=0,why=0,low=0,ah0=0,on0=754;
 let load='vary',R=9,goal=9,next=0,ah=.412,wh=4.87,protect=0,cc=0,v=12,i=1.3,last=Date.now(),rssi=-60;
 const off=(n:number)=>{D.on=0;why=n;seq=-1;armed=false};
@@ -26,8 +42,8 @@ function step(dt:number){
   v=nv?Math.max(0,nv+rnd(-.012,.012)):0;i=ni>.001?Math.max(0,ni+rnd(-.004,.004)):0;ah+=i*dt/3600;wh+=v*i*dt/3600;
 }
 const past:number[]=[],keep=()=>past.push(...(T.offline||released?[0xffff,+released]:[Math.round(v*100)|D.on<<13|cc<<14,Math.round(i*1000)|protect<<13]));for(let s=0;s<1800;s++){step(1);keep()}
-let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);while(n-at>=1000){at+=1000;keep();past.splice(0,2)}},250);
-const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left))],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0}};
+let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);logTick(n);while(n-at>=1000){at+=1000;keep();past.splice(0,2)}},250);
+const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left))],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log}};
 // The few SCPI commands the page uses. Like the board: check the whole line, then do it.
 const KEY:Record<string,string>={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
 let port=false,setup='',setupPass='ridenpanel',tx=20,size=0,booted=Date.now()-8040e3;
@@ -64,6 +80,11 @@ window.fetch=async(url,o={})=>{
     return {ok:true,arrayBuffer:async()=>new Uint8Array([0xe9,...new TextEncoder().encode(`riden-panel:esp8266:${T.newest}:`)]).buffer} as Response;
   }
   if(url=='/api/history')return new Response(Uint16Array.from(past));
+  if(url=='/api/log/index')return new Response(Uint8Array.from({length:SECTORS*HEAD},(_,k)=>L.area[Math.floor(k/HEAD)*SECTOR+k%HEAD]));
+  if(String(url).startsWith('/api/log/data')){const q=new URLSearchParams(String(url).split('?')[1]),a=+q.get('sector')!*SECTOR;T.reads++;return new Response(L.area.slice(a,a+ +q.get('count')!*SECTOR))}
+  if(url=='/api/log/start')L.start(+f.every,+f.time,f.output=='1');
+  if(url=='/api/log/stop')L.stop();
+  if(url=='/api/log/mark')L.mark();
   if(url=='/api/sequence')return json(steps);
   if(url=='/api/presets')return json(P);
   if(url=='/api/port')port=!!+f.on;

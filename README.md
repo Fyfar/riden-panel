@@ -25,7 +25,8 @@ without internet.
 - Shows voltage, current and power in large digits, with charge and energy.
 - Draws the last 30 minutes as a chart you can zoom. It marks when the output went on or off, reached the current limit (CC) or
   tripped, and shows average, lowest and highest values, charge and energy for the part you see.
-- Saves all of it as a CSV file for a spreadsheet.
+- Logs for hours or days on the board, with the page closed. See [Logging](#logging).
+- Saves the chart or a whole log as a CSV file for a spreadsheet.
 - Sets voltage, current limit and both cutoffs. Type a value, step a digit, or drag the point on the map.
 - Loads and saves the supply's own memories, M1 to M9.
 - Switches the output off by itself after a set time or charge, or when the current drops.
@@ -34,6 +35,30 @@ without internet.
 - Works on your Wi-Fi, or on the board's own network when there is none.
 - Updates itself over Wi-Fi, from Settings.
 - Has three themes. The one in the screenshot copies the supply's screen.
+
+## Logging
+
+Under **Chart**, choose how often to log and press **Start log**. You can close the page; the board carries on by itself.
+
+| A row every | Room for about |
+|---|---|
+| 1 s | 17 hours |
+| 10 s | 7 days |
+| 1 min | 44 days |
+
+Any interval from 1 second to 1 hour works. Each row is the reading at that time. The board reads the supply about twice a second
+all the while, so the chart also shows the lowest and highest in between, and charge and energy count every reading.
+
+- Choose a log in the list next to **Chart** to see it, also while it is running. **Save CSV** then saves the whole log.
+- The log notes when the output went on or off and why, trips, changed settings and lost readings. **Mark** adds a note of your own.
+- It ends when you stop it, when its space is full, before an update and, if you leave that ticked, when the output turns off.
+- New logs use free space first and then replace the oldest ones.
+- The CSV file has one reading per line: time, voltage, current, power, charge, energy and mode (CV, CC or OFF). When the mode
+  changes between two rows, that moment gets a line of its own.
+- After a power cut the log is still there, up to a minute before the cut. Logging stays off until you start it again.
+- "Constant power?" on the chart is a guess. The supply only reports constant voltage (CV) and constant current (CC).
+- The board writes readings to its flash memory only while a log is running. Flash wears out, but slowly: logging every second
+  around the clock should take many years to reach its limit.
 
 ## What you need
 

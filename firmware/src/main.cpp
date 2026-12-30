@@ -4,6 +4,7 @@
 #include <ESP8266mDNS.h>
 #include "board.h"
 #include "http.h"
+#include "log.h"
 #include "network.h"
 #include "port.h"
 #include "secrets_or_none.h"
@@ -19,21 +20,25 @@ static_assert(!OTA || sizeof OTA_PASS > 8, "OTA_PASS in secrets.h needs at least
 
 Supply supply;
 Control control(supply);
+Log logger(supply, control);
 
 void setup() {
   lineBegin();
   loadSaved(control.saved);
+  logger.begin();
   networkBegin();
   if (OTA) {
     ArduinoOTA.setHostname("riden");  // also registers riden.local
     ArduinoOTA.setPassword(OTA_PASS);
     ArduinoOTA.onStart([] {
       control.off(UPDATING);
+      logger.stop(END_UPDATE);
+      logger.finish();
       storeNow();
     });
     ArduinoOTA.begin();
   } else MDNS.begin("riden");
-  httpBegin(supply, control);
+  httpBegin(supply, control, logger);
 }
 
 void loop() {
@@ -48,6 +53,8 @@ void loop() {
   if (millis() - lastPoll >= 400) {
     lastPoll = millis();
     control.tick();
+    logger.watch();
+    logger.save(httpWaiting() || control.offPending());  // here, because the next reading is furthest away
   }
   if (millis() - lastRecord >= 1000) {
     lastRecord += 1000;

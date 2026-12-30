@@ -1,9 +1,9 @@
 // What the chart, the figures and the CSV file are made of. No page in here, so all of it can be tested.
 
-/** Lowest, average, highest. */
+/** Lowest, average or the reading itself, highest. */
 type Range = [number, number, number];
-/** The readings of one interval, which ends at t. */
-export interface Row { t: number; f: number; v: Range; i: Range; p: number }
+/** The reading at t, between the lowest and highest since the row before. mean: average current and power since then, if there were more readings. */
+export interface Row { t: number; f: number; v: Range; i: Range; p: number; mean?: { i: number; p: number } }
 
 /** Flags of a row. The bits from 4 up hold the protection that tripped: 1 voltage, 2 current, 3 another. */
 export const ON = 1, CC = 2, NONE = 4, KEYPAD = 8, TRIP = 4;
@@ -25,15 +25,19 @@ const lost = (rows: Row[], k: number, every: number) => {
   return d > every + LATE ? d - every : 0;
 };
 
-/** For uPlot: times, volts, amps, watts. A gap in the readings is a null. */
+/** For uPlot: times, then volts, amps and watts, each as lowest, reading and highest. A gap in the readings is a null. */
 export function columns(rows: Row[], every = 1000) {
-  const x: number[] = [], v: (number | null)[] = [], i: (number | null)[] = [], p: (number | null)[] = [];
-  const add = (t: number, r?: Row) => { x.push(t); v.push(r ? r.v[1] : null); i.push(r ? r.i[1] : null); p.push(r ? r.p : null); };
+  const times: number[] = [], of = () => [[], [], []] as (number | null)[][], v = of(), i = of(), p: (number | null)[] = [];
+  const add = (t: number, r?: Row) => {
+    times.push(t);
+    for (let n = 0; n < 3; n++) v[n].push(r ? r.v[n] : null), i[n].push(r ? r.i[n] : null);
+    p.push(r ? r.p : null);
+  };
   rows.forEach((r, k) => {
     if (lost(rows, k, every)) add(r.t - every);
     add(r.t, r.f & NONE ? undefined : r);
   });
-  return [x, v, i, p] as [number[], ...(number | null)[][]];
+  return { times, lines: [v, i, [p, p, p]] };
 }
 
 interface Figures { v: Range; i: Range; p: Range; ah: number; wh: number; time: number; missing: number }
@@ -41,9 +45,9 @@ interface Figures { v: Range; i: Range; p: Range; ah: number; wh: number; time: 
 export function figures(rows: Row[], from: number, to: number, every = 1000, each?: (k: number, f: Figures) => void): Figures {
   const none = (): Range => [Infinity, 0, -Infinity], f: Figures = { v: none(), i: none(), p: none(), ah: 0, wh: 0, time: 0, missing: 0 };
   const within = (a: number, b: number) => Math.max(0, Math.min(b, to) - Math.max(a, from));
-  const add = (x: Range, y: Range, ms: number) => {
+  const add = (x: Range, y: Range, ms: number, mean = y[1]) => {
     x[0] = Math.min(x[0], y[0]);
-    x[1] += (y[1] - x[1]) * (ms / f.time);
+    x[1] += (mean - x[1]) * (ms / f.time);
     x[2] = Math.max(x[2], y[2]);
   };
   rows.forEach((r, k) => {
@@ -52,22 +56,24 @@ export function figures(rows: Row[], from: number, to: number, every = 1000, eac
     if (!ms) return;
     if (r.f & NONE) f.missing += ms;
     else {
+      const { i, p } = r.mean ?? { i: r.i[1], p: r.p };
       f.time += ms;
       add(f.v, r.v, ms);
-      add(f.i, r.i, ms);
-      add(f.p, [r.p, r.p, r.p], ms);
-      f.ah += (r.i[1] * ms) / 3.6e6;
-      f.wh += (r.p * ms) / 3.6e6;
+      add(f.i, r.i, ms, i);
+      add(f.p, [Math.min(r.p, p), p, Math.max(r.p, p)], ms);
+      f.ah += (i * ms) / 3.6e6;
+      f.wh += (p * ms) / 3.6e6;
     }
     each?.(k, f);
   });
   return f;
 }
 
-export type Kind = 'on' | 'off' | 'cc' | 'cv' | 'ovp' | 'ocp' | 'trip' | 'keypad' | 'silent' | 'back' | 'power';
+export type Kind = 'on' | 'off' | 'cc' | 'cv' | 'ovp' | 'ocp' | 'trip' | 'keypad' | 'silent' | 'back' | 'power' | 'set' | 'step' | 'mark' | 'dropped';
 /** What usually means trouble. */
 export const BAD: Kind[] = ['cc', 'ovp', 'ocp', 'trip'];
-export interface Mark { t: number; kind: Kind }
+/** n: number of the mark or step, or why the output went off. set: the settings, now: the reading at that time, volts and amps. */
+export interface Mark { t: number; kind: Kind; n?: number; set?: [number, number]; now?: [number, number] }
 
 function silence(before: number, is: number): Kind[] {
   if (!(is & NONE)) return before & NONE ? ['back'] : [];
@@ -141,17 +147,17 @@ function power(rows: Row[]): Mark[] {
 }
 
 interface Label { x: number; text: string; all: Mark[] }
-/** Puts marks that would cover each other under one label with a count. x: where a time is, wide: how wide a text is,
+/** Puts marks that would cover each other under one label with a count, named after the first that means trouble. x: where a time is, wide: how wide a text is,
  * most: where the last one has to end. */
-export function labels(all: Mark[], x: (t: number) => number, text: (kind: Kind) => string, wide: (text: string) => number, most: number): Label[] {
+export function labels(all: Mark[], x: (t: number) => number, text: (m: Mark) => string, wide: (text: string) => number, most: number): Label[] {
   const out: Label[] = [];
   let free = -Infinity;
   for (const m of all) {
-    const last = out.at(-1), at = Math.min(x(m.t), most - wide(`${text(m.kind)} +99`));
+    const last = out.at(-1), at = Math.min(x(m.t), most - wide(`${text(m)} +99`));
     if (last && at < free) {
       last.all.push(m);
-      last.text = `${text(last.all[0].kind)} +${last.all.length - 1}`;
-    } else out.push({ x: at, text: text(m.kind), all: [m] });
+      last.text = `${text(last.all.find(x => BAD.includes(x.kind)) ?? last.all[0])} +${last.all.length - 1}`;
+    } else out.push({ x: at, text: text(m), all: [m] });
     const l = out.at(-1)!;
     free = l.x + wide(l.text);
   }
@@ -165,16 +171,33 @@ export const stamp = (t: number) => {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 };
 
-/** Every row there is. */
-export function csv(rows: Row[], every = 1000) {
-  const events = new Map<number, string>(), out = ['time,elapsed_s,v_min,v_avg,v_max,a_min,a_avg,a_max,w_avg,ah,wh,output,mode,event'];
-  for (const m of marks(rows)) events.set(m.t, events.has(m.t) ? `${events.get(m.t)} ${m.kind}` : m.kind);
-  let start = 0;
+const MODE: Partial<Record<Kind, string>> = { on: 'CV', cv: 'CV', cc: 'CC', off: 'OFF', ovp: 'OFF', ocp: 'OFF', trip: 'OFF' };
+/** Every reading there is, one a line. What happened between two readings gets its own line, with its own time and reading. */
+export function csv(rows: Row[], every = 1000, all = marks(rows)) {
+  const out = ['time,elapsed_s,voltage_V,current_A,power_W,charge_Ah,energy_Wh,mode,event'], start = rows[0]?.t;
+  let next = 0, state = '', ah = 0, wh = 0;
+  const line = (t: number, now: [number, number, number] | undefined, event: string) => out.push([stamp(t), Math.round((t - start) / 1000),
+    ...(now ? [now[0].toFixed(2), now[1].toFixed(3), now[2].toFixed(2)] : ['', '', '']), ah.toFixed(6), wh.toFixed(6), now ? state : '', event].join());
+  const name = (m: Mark) => (m.kind == 'mark' || m.kind == 'step' ? m.kind + m.n : m.kind);
+  const until = (t: number) => { // the marks before t, those of the same second together
+    while (all[next]?.t < t) {
+      const { t: at, now } = all[next], names: string[] = [];
+      for (; all[next]?.t == at; next++) {
+        state = MODE[all[next].kind] ?? state;
+        names.push(name(all[next]));
+      }
+      const silent = names.some(x => x == 'silent' || x == 'keypad');
+      line(at, now && !silent ? [...now, now[0] * now[1]] : undefined, names.join(' '));
+    }
+  };
   figures(rows, -Infinity, Infinity, every, (k, f) => {
-    const { t, f: flags, v, i, p } = rows[k], none = flags & NONE;
-    start ||= t;
-    out.push([stamp(t), Math.round((t - start) / 1000), ...(none ? Array(7).fill('') : [...v.map(x => x.toFixed(2)), ...i.map(x => x.toFixed(3)), p.toFixed(2)]),
-      f.ah.toFixed(6), f.wh.toFixed(6), none ? '' : flags & ON ? 'on' : 'off', none || !(flags & ON) ? '' : mode(flags), events.get(t) ?? ''].join());
+    const r = rows[k], names: string[] = [];
+    until(r.t);
+    for (; all[next]?.t == r.t; next++) names.push(name(all[next]));
+    ({ ah, wh } = f);
+    if (!(r.f & NONE)) state = mode(r.f).toUpperCase();
+    line(r.t, r.f & NONE ? undefined : [r.v[1], r.i[1], r.p], names.join(' '));
   });
+  until(Infinity);
   return out.join('\r\n') + '\r\n';
 }
