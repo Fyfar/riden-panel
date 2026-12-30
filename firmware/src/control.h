@@ -29,6 +29,7 @@ class Control {
   int8_t step = -1;            // running step, -1 = none
   bool armed = false;          // the sequence is approved and starts with the next switch-on
   bool loop = false;
+  bool released = false;       // silent, so the supply unlocks its keypad
   Why why = NONE;              // what switched the output off, NONE = the user or the supply itself
 
   void tick();  // polls the supply and applies every rule; call it all the time
@@ -40,13 +41,16 @@ class Control {
   int badStep() const;   // the first step the supply can't do safely, -1 = all fine
   bool runSequence(bool repeat);  // with the output off it only arms
   void stopSequence() { armed = false; step = -1; }
+  // The supply locks its keypad while anything talks to it (writing R_LOCK is confirmed but ignored) and unlocks it after
+  // about 3 s of silence. Nothing here can act meanwhile, so it is refused while a sequence or auto-off is at work.
+  bool release(bool on);
   double secondsLeft() const { return step < 0 ? 0 : saved.step[step].secs - (millis() - stepAt) / 1000.0; }
   uint32_t secondsOn() const { return s.on() ? (millis() - onSince) / 1000 : 0; }
 
  private:
   Supply &s;
   bool wasOn = false, pendingOff = false;
-  uint32_t onSince = 0, ahAtOn = 0, lowSince = 0, stepAt = 0;
+  uint32_t resumedAt = 0, onSince = 0, ahAtOn = 0, lowSince = 0, stepAt = 0;
   bool poll(bool all = false);
   bool applyStep(int n);
 };

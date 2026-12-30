@@ -13,6 +13,12 @@ Work in progress, not released yet.
 
 The panel is meant for a home network you trust. Do not expose it to the internet.
 
+## The supply's keypad
+
+The RK6006 locks its keypad while anything talks to it. "Unlock keypad" makes the board go silent; the keypad works after
+about 3 seconds. Until you lock it again there are no readings, and the board can't switch anything off, so it is refused
+while a sequence is running or approved, or auto-off guards a live output. "Switch output off" still works: it takes over first.
+
 ## Wiring (NodeMCU, 4 MB)
 
 | Supply connector | ESP8266 |

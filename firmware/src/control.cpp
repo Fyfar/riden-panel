@@ -13,8 +13,9 @@ double Control::maxOf(int field) const {
 }
 
 bool Control::poll(bool all) {
-  uint32_t before = s.lastOk;
-  if (!s.poll(all)) return false;
+  uint32_t before = resumedAt ? resumedAt : s.lastOk;
+  if (!s.poll(all || resumedAt)) return false;
+  resumedAt = 0;
   if (!s.on()) {
     wasOn = pendingOff = false;
     step = -1;
@@ -42,8 +43,20 @@ void Control::off(Why reason) {
   if (s.write(R_ON, 0)) s.regs[R_ON] = 0;
 }
 
+bool Control::release(bool on) {
+  if (on) {
+    bool rules = saved.ruleOn[BY_TIME] || saved.ruleOn[BY_CHARGE] || saved.ruleOn[BY_CURRENT];
+    if (armed || step >= 0 || pendingOff || (s.on() && rules)) return false;
+  } else if (released) {
+    resumedAt = stamp();  // our own silence is not a lost link
+    wasOn = false;        // the keypad may have switched it since
+  }
+  released = on;
+  return true;
+}
+
 void Control::tick() {
-  if (!poll()) return;
+  if (released || !poll()) return;
   for (float &p : progress) p = 0;
   if (!s.on()) return;
   if (pendingOff) return off(why);

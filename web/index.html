@@ -176,7 +176,7 @@ dialog label{display:flex;align-items:center;gap:12px;min-height:44px}dialog inp
 <b>RK6006</b><span id="link" role="status">Connecting</span>
 <span><span class="dim">Input</span> <span id="vin"></span></span>
 <span><span class="dim">Temperature</span> <span id="temp"></span></span>
-<button class="sp" id="cfg">Settings</button>
+<span class="sp row" style="gap:8px"><button id="kpoff" hidden>Switch output off</button><button id="kp">Unlock keypad</button><button id="cfg">Settings</button></span>
 </header>
 <p id="err" role="alert"></p>
 <main>
@@ -219,7 +219,6 @@ dialog label{display:flex;align-items:center;gap:12px;min-height:44px}dialog inp
 <span><span>Address</span> <b id="ip"></b></span>
 <span><span>Updates</span> <b id="rate"></b></span>
 <span><span>Board up</span> <b id="up"></b></span>
-<span><span>Keypad</span> <b id="lock"></b></span>
 <span class="sp"><span>Supply firmware</span> <b id="fw"></b></span>
 <span><span>Serial</span> <b id="sn"></b></span>
 <span><span>Panel</span> <b id="ver"></b></span>
@@ -438,10 +437,19 @@ function foot(){
   put('rssi',`−${-dev.rssi} dBm`);put('ip',dev.ip);put('up',m<1440?`${Math.floor(m/60)} h ${m%60} min`:`${Math.floor(m/1440)} d ${Math.floor(m/60)%24} h`);
   const key=String(level);if($('bars').dataset.k!==key){$('bars').dataset.k=key;$('bars').innerHTML=[3,6,8,10].map((h,n)=>`<i style="height:${h}px" class="${n<level?'up':''}"></i>`).join('')}
   put('rate',times.length>1?((times.length-1)/(times.at(-1)-times[0])*1000).toFixed(1)+' per second':'');
-  put('lock',dev.lock?'locked':'unlocked');put('fw',dev.fw.toFixed(2));put('sn',String(dev.sn));put('ver','v'+dev.ver);
+  put('fw',dev.fw.toFixed(2));put('sn',String(dev.sn));put('ver','v'+dev.ver);
 }
 function link(ok,text){put('link',text);document.body.classList.toggle('off',!ok);document.querySelector('main').inert=!ok}
+// The supply locks its keypad while the board talks to it, so unlocking means going silent: no readings, no control.
+let released=false;
+function keypad(on){released=on;put('kp',on?'Lock keypad':'Unlock keypad');$('kpoff').hidden=!on;$('cfg').hidden=on;
+  if(on){for(const id of ['v','i','p'])put(id,'–');put('mode','Paused');$('mode').className='';put('why','Someone may be changing the supply by hand. The last known values are not shown.');
+    const o=$('out');o.dataset.key='';o.className='';o.textContent='Output state not known'}}
+$('kp').onclick=()=>ctl('keypad',{free:+!released});
+$('kpoff').onclick=()=>send({on:0});
 function accept(s){
+  if(s.released!==released)keypad(s.released);
+  if(released)return link(false,'Keypad unlocked on the supply. Readings and control are paused');
   if(!s.online)return link(false,'Supply not answering');
   dev=s;link(true,'Connected');
   times.push(performance.now());if(times.length>12)times.shift();

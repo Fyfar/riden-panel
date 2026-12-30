@@ -205,6 +205,30 @@ void sequence_unsafe_after_approval_is_refused() {
   TEST_ASSERT_EQUAL(0, onWrites);
   TEST_ASSERT_FALSE(r.c.armed);
 }
+void released_keypad() {
+  Rig r;
+  r.run(1), r.set(ON, 1), r.run(2);
+  TEST_ASSERT_TRUE(r.c.release(true));
+  unsigned long t = now;
+  r.c.tick();
+  TEST_ASSERT_EQUAL(t, now);  // silent
+  now += 60000, reg[R_VSET] = 700;
+  r.c.release(false), r.run(5);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  TEST_ASSERT_EQUAL(700, r.s.regs[R_VSET]);
+  TEST_ASSERT_TRUE(r.c.secondsOn() < 10);
+  r.c.release(true), now += 60000, dead = true, r.c.release(false), r.run(10), dead = false, r.run(1);
+  OFF(LINK_LOST);  // a real dropout still counts
+}
+void release_refused_while_guarding() {
+  Rig r;
+  r.run(1), r.c.runSequence(false);
+  TEST_ASSERT_FALSE(r.c.release(true));
+  r.c.stopSequence(), r.c.setRule(BY_TIME, true, 1), r.set(ON, 1);
+  TEST_ASSERT_FALSE(r.c.release(true));
+  r.set(ON, 0);
+  TEST_ASSERT_TRUE(r.c.release(true));
+}
 void keypad_switch_on_does_not_start_a_sequence() {
   Rig r;
   r.run(1), r.c.runSequence(false);
@@ -234,5 +258,7 @@ int main() {
   RUN_TEST(sequence_failing_step_switches_off);
   RUN_TEST(sequence_unsafe_after_approval_is_refused);
   RUN_TEST(keypad_switch_on_does_not_start_a_sequence);
+  RUN_TEST(released_keypad);
+  RUN_TEST(release_refused_while_guarding);
   return UNITY_END();
 }

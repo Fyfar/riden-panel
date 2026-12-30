@@ -87,6 +87,24 @@ try:
     assert near(state()["v"], 3.5)
     print("a manual change stops the sequence: ok")
 
+    s = do("keypad", free=1)
+    assert s["released"] and s["on"]
+    time.sleep(4)  # the manual says the keypad unlocks after 3 s of silence
+    assert call("set", vset=3)[0] == 409 and call("presets")[0] == 409, "must stay silent"
+    s = do("keypad", free=0)
+    assert s["lock"] == 0, "the keypad was not unlocked"
+    time.sleep(2)
+    s = state()
+    assert s["lock"] == 1 and s["on"] and near(s["v"], 3.5), s
+    do("keypad", free=1)
+    time.sleep(4)
+    assert do("set", on=0)["on"] == 0 and not state()["released"]
+    do("auto", rule=0, on=1, value=5)
+    do("set", on=1)
+    assert call("keypad", free=1)[0] == 409 and state()["on"], "refused while auto-off guards the output"
+    do("auto", rule=0, on=0, value=old["auto"][0][1])
+    print("keypad: unlocks, output stays on, off works, refused under auto-off: ok")
+
     code, text = call("set", vset=99)
     s = state()
     assert code == 400 and not s["on"] and s["why"] == 8, (code, text, s["on"], s["why"])

@@ -38,7 +38,7 @@ static void sendState() {
            "\"ovp\":%.2f,\"ocp\":%.3f,\"vin\":%.2f,\"vmax\":%.2f,\"temp\":%d,\"ah\":%.3f,\"wh\":%.3f,"
            "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
            "\"model\":%u,\"fw\":%.2f,\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"reset\":\"%s\","
-           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"why\":%d}",
+           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"released\":%s,\"why\":%d}",
            s->online() ? "true" : "false", s->regs[18], s->regs[10] / 100.0, s->regs[11] / 1000.0, s->reg32(12) / 100.0,
            s->regs[8] / 100.0, s->regs[9] / 1000.0, s->prot[0] / 100.0, s->prot[1] / 1000.0, s->regs[14] / 100.0, s->maxVolts(),
            s->regs[4] ? -s->regs[5] : s->regs[5], s->reg32(38) / 1000.0, s->reg32(40) / 1000.0, s->regs[17], s->regs[16], s->regs[15],
@@ -46,16 +46,25 @@ static void sendState() {
            VERSION, WiFi.localIP().toString().c_str(), WiFi.RSSI(), millis() / 1000, ESP.getResetReason().c_str(),
            c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
            c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps,
-           fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->why);
+           fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->released ? "true" : "false", c->why);
   web.sendHeader("Cache-Control", "no-store");
   web.send(200, "application/json", b);
 }
 
 // Other websites can't add this header without permission, so they can't drive the supply through your browser.
+// Switching off must work even while the keypad has the supply.
+static bool takeBack() {
+  if (!c->released) return false;
+  c->release(false);
+  c->tick();
+  return s->online();
+}
+
 static bool allowed() {
   if (!ownHost()) return false;
   if (web.header("X-Panel") != "1") web.send(403, "text/plain", "missing X-Panel header");
-  else if (!s->online()) {
+  else if (c->released && web.arg("on") != "0") web.send(409, "text/plain", "the keypad is unlocked, lock it first");
+  else if (!takeBack() && !s->online()) {
     if (web.arg("on") == "0") c->off(NONE);  // remembered until the supply answers
     web.send(503, "text/plain", "RK6006 is not responding");
   }
@@ -157,8 +166,22 @@ static void handleSequence() {
   c->runSequence(web.arg("loop") == "1") ? sendState() : unconfirmed();
 }
 
+// POST /api/keypad with free=1 to unlock the supply's keypad by going silent, free=0 to take over again.
+static void handleKeypad() {
+  bool on = web.arg("free") == "1";
+  if (!c->released && !allowed()) return;
+  if (c->released) {
+    if (!ownHost()) return;
+    if (web.header("X-Panel") != "1") return web.send(403, "text/plain", "missing X-Panel header");
+  }
+  if (!c->release(on)) return web.send(409, "text/plain", "auto-off or a sequence is active and can't work while the keypad is unlocked");
+  c->tick();
+  sendState();
+}
+
 // The supply's memories M1..M9.
 static void sendPresets() {
+  if (c->released) return web.send(409, "text/plain", "the keypad is unlocked, lock it first");
   uint16_t m[36];
   bool ok = false;
   for (int i = 0; i < 3 && !ok; i++) ok = s->read(R_MEMORY + 4, 36, m);
@@ -214,6 +237,7 @@ void httpBegin(Supply &supply, Control &control) {
   web.on("/api/set", HTTP_POST, handleSet);
   web.on("/api/presets", HTTP_GET, [] { if (ownHost()) sendPresets(); });
   web.on("/api/presets", HTTP_POST, savePreset);
+  web.on("/api/keypad", HTTP_POST, handleKeypad);
   web.on("/api/auto", HTTP_POST, handleAuto);
   web.on("/api/sequence", HTTP_GET, [] { if (ownHost()) sendSequence(); });
   web.on("/api/sequence", HTTP_POST, handleSequence);
