@@ -1,5 +1,5 @@
 """Tests the output rules on a real board: python3 tools/check_output.py <ip> --nothing-connected
-SWITCHES THE OUTPUT ON (3 to 5 V, 0.1 A) for about a minute. Disconnect everything from the output first."""
+SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about a minute. Disconnect everything from the output first."""
 import json, sys, time, urllib.error, urllib.parse, urllib.request
 
 if len(sys.argv) != 3 or sys.argv[2] != "--nothing-connected":
@@ -105,6 +105,20 @@ try:
     do("auto", rule=0, on=0, value=old["auto"][0][1])
     print("keypad: unlocks, output stays on, off works, refused under auto-off: ok")
 
+    do("set", ovp=max(old["ovp"], old["vin"] + 1))
+    top = state()["vmax"]
+    assert do("set", vset=top)["vset"] == top
+    time.sleep(2)
+    s = state()
+    assert s["on"] and top - 1 < s["v"] <= top + 0.05, s
+    print(f"highest setting {top} V: taken, output {s['v']} V")
+    code, text = call("set", vset=round(s["vin"] - 0.3, 2))  # the supply confirms this one but ignores it
+    s = state()
+    assert code == 502 and not s["on"] and s["why"] == 7, (code, text, s["on"], s["why"])
+    print("a setting the supply ignores switches off: ok")
+    do("set", vset=3.5)
+    do("set", on=1)
+
     code, text = call("set", vset=99)
     s = state()
     assert code == 400 and not s["on"] and s["why"] == 8, (code, text, s["on"], s["why"])
@@ -125,7 +139,7 @@ finally:
     do("sequence", run=0)
     for k, (on, value, _) in enumerate(old["auto"]):
         do("auto", rule=k, on=on, value=value)
-    do("set", **{k: old[k] for k in ("vset", "iset")})
+    do("set", **{k: old[k] for k in ("vset", "iset", "ovp")})
     s = state()
     print("restored, output", "ON" if s["on"] else "off", s["vset"], "V", s["iset"], "A")
 print("all output checks passed")

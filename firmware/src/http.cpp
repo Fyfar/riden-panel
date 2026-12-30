@@ -87,7 +87,7 @@ static void refuse(String message) {
   web.send(400, "text/plain", message);
 }
 
-static void unconfirmed() { web.send(502, "text/plain", "RK6006 did not confirm the change, so the output was switched off"); }
+static void unconfirmed() { web.send(502, "text/plain", "RK6006 did not take the change, so the output is switched off"); }
 
 // POST /api/set with any of the names in FIELD. Everything is checked before anything is written.
 static void handleSet() {

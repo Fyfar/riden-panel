@@ -9,6 +9,11 @@ enum Reg {
   R_BOOT = 68, R_BUZZ = 69, R_LIGHT = 72, R_OVP = 82, R_OCP = 83, R_MEMORY = 80  // memory n is at 80 + 4n: V, A, OVP, OCP
 };
 
-// Highest voltage the supply's own keypad lets you set: 1 V below the input (measured: 19.08 V at 20.08 V in).
-// The output itself ends up a little lower, about 18.6 V in that case.
-inline double maxVoltsFor(double vin) { return vin < 1 ? 0 : vin > 61 ? 60 : vin - 1; }
+// Highest voltage that is safe to ask for. The supply confirms a voltage from about 1 V below its input upwards, but then
+// silently keeps the old one (at 20.08 V in: 19.07 V taken 8 of 8 times, 19.08 V ignored 8 of 8).
+// The output itself ends up lower still, about 18.7 V in that case.
+const double HEADROOM = 1.05;
+inline double maxVoltsFor(double vin) {
+  double v = vin - HEADROOM;
+  return v < 0 ? 0 : v > 60 ? 60 : v;
+}

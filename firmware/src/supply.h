@@ -16,10 +16,12 @@ class Supply {
 
   bool online() const { return lastOk && millis() - lastOk < 3000; }
   bool on() const { return regs[R_ON]; }
+  // The value of a polled register: 0..41, 67..72, 82 or 83.
+  uint16_t held(uint16_t r) const { return r < 42 ? regs[r] : r < R_OVP ? opts[r - 67] : prot[r - R_OVP]; }
   uint32_t reg32(int i) const { return uint32_t(regs[i]) << 16 | regs[i + 1]; }
   double maxVolts() const { return maxVoltsFor(regs[R_VIN] / 100.0); }
   // What we accept: up to the input itself. It sags under load, and that must not turn a good value into a refused one.
-  double acceptVolts() const { return maxVoltsFor(regs[R_VIN] / 100.0 + 1); }
+  double acceptVolts() const { return maxVoltsFor(regs[R_VIN] / 100.0 + HEADROOM); }
   uint32_t lastOk = 0;  // millis() of the last good poll, 0 = never
 
  private:

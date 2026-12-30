@@ -109,17 +109,14 @@ bool Control::change(const int32_t (&want)[FIELDS]) {
   ok = ok && (want[ISET] >= 0 && want[ISET] < s.regs[R_ISET] ? amps() && volts() : volts() && amps());
   ok = ok && put(BOOT) && put(BUZZ) && put(LIGHT);
   ok = ok && (!sequence || applyStep(0));
+  ok = ok && taken(want);  // before switching on
   ok = ok && (!starting || put(ON));
   if (want[ON] == 0) stopSequence();
+  if (ok && want[ON] >= 0) ok = poll(true) || poll(true) || poll(true);
+  if (starting) armed = false;
   if (!ok) {
     off(want[ON] == 0 ? NONE : UNCONFIRMED);  // even if it looks off: the switch-on may have arrived without its reply
     poll(true);
-    return false;
-  }
-  bool seen = poll(true) || poll(true) || poll(true);
-  if (starting) armed = false;
-  if (starting && !seen) {
-    off(UNCONFIRMED);
     return false;
   }
   if (want[ON] == 0) why = NONE;
@@ -158,8 +155,25 @@ bool Control::runSequence(bool repeat) {
   return true;
 }
 
+// The supply can confirm a value and still ignore it, so read back what it really uses.
+bool Control::taken(const int32_t (&want)[FIELDS]) {
+  for (int t = 0; t < 3; t++) {
+    if (!poll(true)) continue;
+    bool same = true;
+    for (int k = 0; k < FIELDS; k++)
+      if (k != ON && want[k] >= 0 && s.held(FIELD[k].reg) != want[k]) same = false;
+    if (same) return true;
+  }
+  return false;
+}
+
 // Lowers the current limit before touching the voltage, and raises it after.
 bool Control::applyStep(int n) {
   uint16_t v = lround(saved.step[n].v * 100), i = lround(saved.step[n].i * 1000);
-  return i < s.regs[R_ISET] ? s.write(R_ISET, i) && s.write(R_VSET, v) : s.write(R_VSET, v) && s.write(R_ISET, i);
+  if (!(i < s.regs[R_ISET] ? s.write(R_ISET, i) && s.write(R_VSET, v) : s.write(R_VSET, v) && s.write(R_ISET, i))) return false;
+  int32_t want[FIELDS];
+  for (int32_t &w : want) w = -1;
+  want[VSET] = v;
+  want[ISET] = i;
+  return taken(want);
 }

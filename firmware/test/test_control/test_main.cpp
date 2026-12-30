@@ -8,6 +8,7 @@ static uint16_t reg[128];
 static bool dead;          // the supply doesn't answer
 static int loseReplies;    // carries out the next writes but loses the replies
 static int onWrites;       // how often the output was told to go on
+static int ignoreReg = -1; // writes to this register are confirmed but ignored
 static int badReg = -1;    // writes to this register fail
 
 unsigned long millis() { return now; }
@@ -18,7 +19,7 @@ bool lineAsk(const uint8_t *q, size_t n, uint8_t *r, size_t len) {
   if (dead || n != 8 || crc16(q, 6) != (q[6] | q[7] << 8) || (q[1] == 6 && addr == badReg)) return false;
   if (q[1] == 6) {
     if (addr == R_ON && val) onWrites++;
-    reg[addr] = val;
+    if (addr != ignoreReg) reg[addr] = val;
     if (loseReplies > 0) return loseReplies--, false;
     memcpy(r, q, 8);
     return true;
@@ -48,7 +49,7 @@ struct Rig {
 void setUp() {
   now = 1000;
   memset(reg, 0, sizeof reg);
-  dead = false, loseReplies = onWrites = 0, badReg = -1;
+  dead = false, loseReplies = onWrites = 0, badReg = ignoreReg = -1;
   reg[R_VIN] = 2008, reg[R_VSET] = 500, reg[R_ISET] = 1000, reg[R_OVP] = 1600, reg[R_OCP] = 3000, reg[R_I] = 500;
 }
 void tearDown() {}
@@ -137,6 +138,30 @@ void failed_setting_never_reaches_on() {
   TEST_ASSERT_FALSE(r.set(VSET, 6, ON, 1));
   TEST_ASSERT_EQUAL(0, onWrites);
 }
+void ignored_setting_never_reaches_on() {
+  Rig r;
+  reg[R_VSET] = 700;  // not what the first step asks for
+  r.run(1);
+  ignoreReg = R_VSET;
+  TEST_ASSERT_FALSE(r.set(VSET, 6, ON, 1));
+  TEST_ASSERT_TRUE(r.c.runSequence(false));
+  TEST_ASSERT_FALSE(r.set(ON, 1));
+  ignoreReg = R_OVP;
+  TEST_ASSERT_FALSE(r.set(OVP, 20, ON, 1));
+  TEST_ASSERT_EQUAL(0, onWrites);
+}
+void ignored_live_change_switches_off() {
+  Rig r;
+  r.run(1), r.set(ON, 1);
+  ignoreReg = R_VSET;
+  TEST_ASSERT_FALSE(r.set(VSET, 6));
+  OFF(UNCONFIRMED);
+  setUp();
+  Rig q;
+  q.run(1), q.set(ON, 1), q.c.runSequence(false);
+  ignoreReg = R_VSET, q.run(12);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+}
 void auto_off_by_time() {
   Rig r;
   r.run(1), r.c.setRule(BY_TIME, true, 1), r.set(ON, 1);
@@ -208,7 +233,7 @@ void sequence_unsafe_after_approval_is_refused() {
 void voltage_limits() {
   Rig r;
   r.run(1);
-  TEST_ASSERT_EQUAL_FLOAT(19.08, r.s.maxVolts());
+  TEST_ASSERT_EQUAL_FLOAT(19.03, r.s.maxVolts());
   TEST_ASSERT_EQUAL_FLOAT(20.08, r.c.maxOf(VSET));
   TEST_ASSERT_EQUAL_FLOAT(60, maxVoltsFor(70));
   TEST_ASSERT_EQUAL_FLOAT(0, maxVoltsFor(0));
@@ -258,6 +283,8 @@ int main() {
   RUN_TEST(unconfirmed_change_switches_off);
   RUN_TEST(switch_on_without_reply_goes_off_again);
   RUN_TEST(failed_setting_never_reaches_on);
+  RUN_TEST(ignored_setting_never_reaches_on);
+  RUN_TEST(ignored_live_change_switches_off);
   RUN_TEST(auto_off_by_time);
   RUN_TEST(auto_off_by_charge);
   RUN_TEST(auto_off_by_low_current);

@@ -466,7 +466,7 @@ function tick(){
   put('ton',on?hms(dev.ton):'–');put('ah',dev.ah.toFixed(3)+' Ah');put('wh',dev.wh.toFixed(2)+' Wh');
   const m=trip?['Tripped','trip']:!on?['Off','']:cc?['CC','cc']:['CV','cv'];put('mode',m[0]);$('mode').className=m[1];
   put('why',trip?trip+', so the output is off. Check the load, then turn it on again.'
-    :!on?['','Auto-off: the time is up. ','Auto-off: the charge was reached. ','Auto-off: the current dropped. ','Sequence finished. ','Switched off for safety: the panel restarted while the output was on. ','Switched off for safety: the panel lost contact with the supply. ','Switched off for safety: the supply did not confirm a change. ','Switched off for safety: a command was refused. ','Switched off for the update. '][dev.why||0]+'Output is off.'
+    :!on?['','Auto-off: the time is up. ','Auto-off: the charge was reached. ','Auto-off: the current dropped. ','Sequence finished. ','Switched off for safety: the panel restarted while the output was on. ','Switched off for safety: the panel lost contact with the supply. ','Switched off for safety: the supply did not take a change. ','Switched off for safety: a command was refused. ','Switched off for the update. '][dev.why||0]+'Output is off.'
     :cc?`Holding current at ${fmt('iset',dev.iset)} A. The load wants more, so the voltage has dropped.`
     :dev.vset>vmax()-1&&v<dev.vset-.1?`The input is too low for ${fmt('vset',dev.vset)} V, so the output stays at ${v.toFixed(2)} V.`
     :`Holding voltage at ${fmt('vset',dev.vset)} V. The load can take ${Math.max(0,dev.iset-i).toFixed(1)} A more before the limit.`);

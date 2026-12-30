@@ -53,4 +53,5 @@ class Control {
   uint32_t resumedAt = 0, onSince = 0, ahAtOn = 0, lowSince = 0, stepAt = 0;
   bool poll(bool all = false);
   bool applyStep(int n);
+  bool taken(const int32_t (&want)[FIELDS]);
 };
