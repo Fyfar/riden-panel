@@ -170,7 +170,9 @@ void networkLoop() {
   }
   if (!known.ssid[0]) return;  // nothing to go back to
   bool guest = WiFi.softAPgetStationNum();
-  if (!guest && (millis() - openedAt > OPEN_MS || (automatic && joined()))) closeSetup();  // not while someone uses it
+  bool over = millis() - openedAt > OPEN_MS;
+  // Without the known Wi-Fi this is the only way in, so it stays while someone uses it.
+  if (joined() ? over || (automatic && !guest) : over && !guest) closeSetup();
   else if (joined()) return;
   else if (looking && tried > TRY_MS) rest();
   else if (!looking && tried > (guest ? OPEN_MS : RETRY_MS)) join(known);
