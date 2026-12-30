@@ -40,6 +40,7 @@ const char *setupName() { return open ? name : ""; }
 
 bool setupUnguarded() { return open && !guarded; }
 
+static void closeSetup();
 static void openNetwork(bool byItself) {
   openedAt = millis();
   automatic = byItself;
@@ -49,8 +50,8 @@ static void openNetwork(bool byItself) {
   if (!joined()) rest();
   WiFi.mode(WIFI_AP_STA);
   // The password of the known Wi-Fi: its owner knows it, a neighbour doesn't. WPA2 needs 8 characters.
-  guarded = strlen(known.pass) >= 8 && WiFi.softAP(name, known.pass);
-  if (!guarded) WiFi.softAP(name);
+  guarded = strlen(known.pass) >= 8;
+  if (!WiFi.softAP(name, guarded ? known.pass : nullptr)) return closeSetup();  // never open instead; tried again later
   dns.reset(new DNSServer);
   dns->start(53, "*", WiFi.softAPIP());  // every address leads to the setup page
 }
@@ -64,7 +65,7 @@ static void closeSetup() {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   seenAt = millis();
-  if (!joined()) join(known);
+  if (!joined() && known.ssid[0]) join(known);
 }
 
 void networkBegin() {
