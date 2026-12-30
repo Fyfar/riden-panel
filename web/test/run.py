@@ -1,0 +1,31 @@
+"""Page checks in headless Chrome against the simulated supply: python3 web/test/run.py. CHROME overrides the browser."""
+import html, os, re, shutil, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+root = Path(__file__).parents[2]
+chrome = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.which("chromium") \
+    or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+def run(size, page, tmp):
+    r = subprocess.run([chrome, "--headless=new", "--no-sandbox", f"--user-data-dir={tmp}/{size}", f"--window-size={size}",
+                        "--virtual-time-budget=90000", "--dump-dom", f"file://{page}"], capture_output=True, text=True, timeout=120)
+    found = re.search(r'<pre id="R">(.*?)</pre>', r.stdout, re.S)
+    return html.unescape(found[1]).splitlines() if found else ["FAIL no results from the page"]
+
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    page = Path(tmp) / "demo.html"
+    subprocess.run([sys.executable, root / "tools/make_demo.py", page], check=True)
+    test = (Path(__file__).parent / "page.js").read_text()
+    s = page.read_text()
+    i = s.rindex("</body>")
+    page.write_text(s[:i] + "<script>" + test + "</script>" + s[i:])
+    sizes = ["1440,900", "1100,800", "760,1100", "500,1500"]
+    with ThreadPoolExecutor() as pool:
+        results = list(pool.map(lambda z: run(z, page, tmp), sizes))
+bad = 0
+for size, lines in zip(sizes, results):
+    fails = [x for x in lines if not x.startswith("ok ")]
+    bad += len(fails)
+    print(size, sum(x.startswith("ok ") for x in lines), "ok", *fails, sep="  ")
+sys.exit(bool(bad))

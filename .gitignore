@@ -1,0 +1,7 @@
+.pio/
+firmware/include/secrets.h
+firmware/include/page.h
+ota.ini
+__pycache__/
+.DS_Store
+design/
