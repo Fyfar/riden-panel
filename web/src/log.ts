@@ -9,12 +9,14 @@ interface Part { sector: number; seq: number; start: number; rows: number; every
 /** A log and the parts of it that still exist, oldest first. */
 export interface Log { id: number; start: number; every: number; parts: Part[] }
 
-export function crc16(b: Uint8Array) {
+const TABLE = Uint16Array.from({ length: 256 }, (_, c) => {
+  for (let k = 0; k < 8; k++) c = c & 1 ? (c >> 1) ^ 0xa001 : c >> 1;
+  return c;
+});
+/** zero: the place of a byte that counts as 0. */
+export function crc16(b: Uint8Array, zero = -1) {
   let c = 0xffff;
-  for (const x of b) {
-    c ^= x;
-    for (let k = 0; k < 8; k++) c = c & 1 ? (c >> 1) ^ 0xa001 : c >> 1;
-  }
+  for (let k = 0; k < b.length; k++) c = (c >> 8) ^ TABLE[(c ^ (k == zero ? 0 : b[k])) & 255];
   return c;
 }
 
@@ -86,9 +88,8 @@ export function decode(log: Log, sectors: Map<number, Uint8Array>): Content {
     rows.push(r);
   };
   const slot = (b: Uint8Array, t: number) => { // whether it was a row
-    const clean = b.slice(), d = view(clean), isRow = !(b[0] & 0x80);
-    clean[1] = 0;
-    if ((crc16(clean) & 0xff) != b[1]) return isRow;
+    const d = view(b), isRow = !(b[0] & 0x80);
+    if ((crc16(b, 1) & 0xff) != b[1]) return isRow;
     if (isRow) add(reading(d, t));
     else if ((b[0] & 0x7f) == END) end = d.getUint16(2, true);
     else events.push(event(d, log.start));

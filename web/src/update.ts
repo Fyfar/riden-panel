@@ -36,7 +36,7 @@ export async function install(file: Uint8Array<ArrayBuffer>, progress: (part: nu
 
 /** Resolves once the board has restarted; false if it doesn't come back within a minute. */
 export async function restarted() {
-  for (let n = 0; n < 60; n++) {
+  for (const end = Date.now() + 60000; Date.now() < end;) { // an attempt can take 9 s by itself
     await new Promise(r => setTimeout(r, 1000));
     try {
       if ((await (await api('state')).json()).uptime < 30) return true;

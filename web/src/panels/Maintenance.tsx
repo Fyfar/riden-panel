@@ -20,7 +20,7 @@ export function WifiSetup() {
       <input id="appass" class="sp" maxLength={63} autocomplete="off" autocapitalize="off" spellcheck={false} value={pass}
         onInput={e => { typed.value = e.currentTarget.value; }} />
       <Act id="appasssave" disabled={pass == saved.value || !/^[ !#-[\]-~]{8,63}$/.test(pass)}
-        act={async () => { await setSetupPass(pass); typed.value = null; }}>{t.wifi.save}</Act>
+        act={async () => { if (await setSetupPass(pass)) typed.value = null; }}>{t.wifi.save}</Act>
     </div>
     <p class="note dim">{t.wifi.passHint}</p>
     <label>{t.wifi.tx} <select id="tx" class="sp" value={String(tx.value)}

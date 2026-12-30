@@ -7,6 +7,7 @@ export const t = {
   error: {
     refused: (why: string) => `Not changed: ${why}.`,
     unsure: (why: string) => `${why}. Check the values shown before relying on them.`,
+    close: 'Close',
     rule: 'Auto-off needs a number above zero.',
     step: (n: number) => `Not started: step ${n} is above the over-voltage cutoff or what the supply can deliver.`,
   },
@@ -25,8 +26,10 @@ export const t = {
     /** By the board's reason number. */
     why: ['', 'Auto-off: the time is up. ', 'Auto-off: the charge was reached. ', 'Auto-off: the current dropped. ', 'Sequence finished. ',
       'Switched off for safety: the panel restarted while the output was on. ', 'Switched off for safety: the panel lost contact with the supply. ',
-      'Switched off for safety: the supply did not take a change. ', 'Switched off for the update. '],
+      'Switched off for safety: the supply did not take a change. ', 'Switched off for the update. ',
+      'Sequence stopped: the supply limited the current (CC). '],
     off: 'Output is off.',
+    rest: 'Output is off for this step. The sequence goes on by itself and may switch it back on.',
     cc: (x: string) => `Holding current at ${x} A. The load wants more, so the voltage has dropped.`,
     low: (set: string, v: string) => `The input is too low for ${set} V, so the output stays at ${v} V.`,
     cv: (x: string, room: string) => `Holding voltage at ${x} V. The load can take ${room} A more before the limit.`,
@@ -34,8 +37,10 @@ export const t = {
   output: {
     title: 'Output', waiting: 'Waiting for the supply', unknown: 'Output state not known', on: 'Output is on', turnOn: 'Turn output on',
     values: (v: string, i: string) => `${v} V, limited to ${i} A`,
-    sequence: (n: number, v?: number, i?: number) => `and run the sequence: ${n} step${n > 1 ? 's' : ''}, starting at ${v} V, ${i} A`,
+    sequence: (n: number, v?: number | string, i?: number) => `and run the sequence: ${n} step${n > 1 ? 's' : ''}, starting at ${v} V, ${i} A`,
     step: (n: number, all: number, left: number) => `Step ${n} of ${all}, ${left} s left. Press to turn off`,
+    resting: 'Off for this step',
+    rest: (n: number, all: number, left: number) => `Step ${n} of ${all}, ${left} s left. Press to stop the sequence`,
     auto: (min: number) => `Auto-off in ${min} min. Press to turn off now`, press: 'Press to turn off',
     turning: { on: 'Turning on…', off: 'Turning off…' }, asked: 'Waiting for the supply',
     slow: { on: 'No answer yet. Press to turn off', off: 'No answer yet. Press to try again' },
@@ -60,7 +65,9 @@ export const t = {
     hint: 'Whichever comes first. Works with the page closed.',
   },
   seq: {
-    run: 'Run at next turn-on', runLive: 'Run on live output', stop: 'Stop', cancel: 'Cancel', add: 'Add step', repeat: 'Repeat',
+    run: 'Run at next turn-on', runLive: 'Run on live output', stop: 'Stop', cancel: 'Cancel', add: 'Add step', repeat: 'Repeat', cc: 'Stop on CC',
+    ccHint: 'Ends the sequence and turns the output off when the supply limits the current',
+    off: 'Off', output: 'Output off', rest: (n: number) => `Output off in step ${n}`,
     field: (n: number, what: number) => `Step ${n} ${['volts', 'amps', 'seconds'][what]}`, remove: (n: number) => `Remove step ${n}`,
   },
   map: { title: 'Operating point', hint: 'Drag the corner to set', label: 'Voltage and current map with the operating point and limits', cutoff: 'cutoff' },

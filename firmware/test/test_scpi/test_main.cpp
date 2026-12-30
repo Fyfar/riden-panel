@@ -129,6 +129,30 @@ void sequence() {
   DO("SEQ:STOP");
   ASK("SEQ:STAT?;:OUTP?", "IDLE;1\n");
 }
+void sequence_with_off() {
+  Rig r;
+  DO("SEQ:LIST 3,1,5,off,0,5,4,1,5");
+  ASK("SEQ:LIST?", "3.00,1.000,5,OFF,0.000,5,4.00,1.000,5\n");
+  REFUSED("SEQ:LIST OFF,1,5", "-224,");
+  REFUSED("SEQ:LIST -1,1,5", "-222,");
+  REFUSED("SEQ:LIST 3,OFF,5", "-");
+  REFUSED("VOLT OFF", "-");
+  DO("SEQ:RUN;:OUTP ON"), r.run(7);
+  ASK("SEQ:STAT?;:OUTP?;:OUTP:OFF:REAS?", "2;0;NONE\n");
+  DO("SEQ:RUN"), r.run(10);  // starts over, so it waits again
+  ASK("SEQ:STAT?;:OUTP?", "WAIT;0\n");
+}
+void sequence_stop_on_cc() {
+  Rig r;
+  int before = stored;
+  ASK("SEQ:CCST?", "0\n");
+  ASK("SEQ:CCST ON;CCST?", "1\n");
+  TEST_ASSERT_EQUAL(before + 1, stored);
+  REFUSED("SEQ:CCST OFF;:FOO", "-113,");
+  DO("SEQ:LIST 3,1,5;RUN;:OUTP ON");
+  reg[R_CC] = 1, r.run(3);
+  ASK("OUTP?;OUTP:OFF:REAS?;:SEQ:STAT?;CCST?", "0;CC;IDLE;1\n");
+}
 void waiting_sequence_beyond_new_limits() {
   Rig r;
   DO("SEQ:LIST 5,1,5;RUN");
@@ -190,6 +214,21 @@ void nothing_goes_on_during_an_update() {
   TEST_ASSERT_EQUAL(0, onWrites);
   DO("OUTP OFF");
 }
+void off_goes_first_while_the_keypad_is_unlocked() {
+  Rig r;
+  DO("OUTP ON;:SYST:LOC");
+  now += 10000;
+  asked = offAt = 0;
+  DO("OUTP OFF");
+  TEST_ASSERT_EQUAL(1, offAt);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+  TEST_ASSERT_FALSE(r.c.released || r.c.offPending());
+  DO("SYST:LOC");
+  now += 10000, dead = true, asked = offAt = 0;
+  r.p.run("OUTP OFF");
+  TEST_ASSERT_EQUAL(1, offAt);
+  TEST_ASSERT_TRUE(r.p.failed && r.c.offPending());
+}
 void supply_gone() {
   Rig r;
   DO("OUTP ON");
@@ -224,11 +263,14 @@ int main() {
   RUN_TEST(readings);
   RUN_TEST(auto_off);
   RUN_TEST(sequence);
+  RUN_TEST(sequence_with_off);
+  RUN_TEST(sequence_stop_on_cc);
   RUN_TEST(waiting_sequence_beyond_new_limits);
   RUN_TEST(memories);
   RUN_TEST(keypad);
   RUN_TEST(keypad_refused_while_guarding);
   RUN_TEST(nothing_goes_on_during_an_update);
+  RUN_TEST(off_goes_first_while_the_keypad_is_unlocked);
   RUN_TEST(supply_gone);
   RUN_TEST(common_commands);
   return UNITY_END();

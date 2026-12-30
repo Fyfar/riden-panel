@@ -71,6 +71,7 @@ class Log {
   uint8_t was = 0;
   uint16_t wasV = 0, wasI = 0, wasTrip = 0, dropped = 0, budget = 0;
   int8_t wasStep = -1;
+  bool wasResting = false;
 
   void closeRow();
   void push(LogSlot &slot);

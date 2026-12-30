@@ -88,6 +88,28 @@ test('a waiting change the supply gets another way does not keep later ones wait
   await settle();
   expect(sent).toEqual([':VOLT 7']);
 });
+test('a preset pressed while a change is under way still waits for Apply', async () => {
+  stage({ vset: 6 });
+  stage({ vset: 9, iset: 1.5 }, 'preset');
+  await settle();
+  expect([sent, draft.value, waiting.value]).toEqual([[':VOLT 6'], { vset: 9, iset: 1.5 }, true]);
+  stage({ iset: 1.6 }); // a step must not release it
+  await settle();
+  expect(sent.length).toBe(1);
+});
+test('a step made while Apply is under way goes out afterwards', async () => {
+  stage({ vset: 6 }, 'preset');
+  commit();
+  stage({ vset: 6.5 });
+  await settle();
+  expect([sent, draft.value, waiting.value]).toEqual([[':VOLT 6', ':VOLT 6.5'], {}, false]);
+});
+test('a drag that is not finished is not sent with the change before it', async () => {
+  stage({ vset: 6 });
+  stage({ vset: 8 }, 'drag');
+  await settle();
+  expect([sent, draft.value]).toEqual([[':VOLT 6'], { vset: 8 }]);
+});
 test('versions', () => {
   expect(newer('0.2.0', '0.1.9')).toBe(true);
   expect(newer('0.10.0', '0.9.0')).toBe(true);
@@ -166,4 +188,18 @@ test('a reload gives the same readings as watching', async () => {
   await settle();
   const [a, b] = hist.value;
   expect([{ ...a, t: 0 }, b.f]).toEqual([row(0, ON | CC, 12, 1.5, 18), NONE | KEYPAD]);
+});
+test('readings missed while the board could not be reached are fetched later', async () => {
+  let down = true;
+  vi.stubGlobal('document', { addEventListener: () => {} });
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (down) throw TypeError('offline');
+    return url == '/api/history' ? new Response(Uint16Array.from([100, 1, 200, 2, 300, 3])) : new Response(url == '/api/state' ? JSON.stringify(state()) : '[]');
+  });
+  hist.value = [];
+  connect();
+  await settle();
+  down = false;
+  await new Promise(r => setTimeout(r, 1100));
+  expect(hist.value.slice(0, 3).map(r => r.v[1])).toEqual([1, 2, 3]);
 });

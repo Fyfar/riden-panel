@@ -10,19 +10,19 @@ import { Readings } from './panels/Readings';
 import { Setpoints } from './panels/Setpoints';
 import { Settings } from './panels/Settings';
 import { Trend } from './panels/Trend';
-import { connect, error, link } from './state/supply';
+import { connect, link } from './state/supply';
+import { Problem } from './ui/Problem';
 
 declare const themeOf: () => string; // from index.html
 declare const paint: (theme: string) => void;
 
-const Problem = () => <p id="err" role="alert">{error}</p>;
 const Main = ({ children }: { children: ComponentChildren }) => <main inert={!link.value.ok}>{children}</main>;
 
 /** extra: something to add to the header, for the demo. */
 export function start(extra?: ComponentChildren) {
   render(<>
     <Header extra={extra} />
-    <Problem />
+    <Problem id="err" />
     <Main>
       <Readings />
       <div id="ctl"><Output /><Setpoints /><OpMap /></div>

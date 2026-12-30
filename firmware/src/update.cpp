@@ -12,14 +12,14 @@ static uint32_t wantCrc, crc, lastData, restartAt;
 static bool active;
 
 String updateStart(Supply &supply, Control &control, size_t bytes, uint32_t sum) {
-  if (active || restartAt) return "an update is already running";
-  if (control.released) return "the keypad is unlocked, lock it first";
+  if (active || restartAt) return F("an update is already running");
+  if (control.released) return F("the keypad is unlocked, lock it first");
   control.updating = true;  // nothing can switch it on from here
   control.off(UPDATING);
   for (int t = 0; t < 5 && supply.online() && supply.on(); t++) control.tick();
   if (supply.online() && supply.on()) {
     control.updating = false;
-    return "the output could not be switched off";
+    return F("the output could not be switched off");
   }
   Update.runAsync(true);
   Update.clearError();

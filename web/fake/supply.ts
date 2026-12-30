@@ -12,7 +12,7 @@ let wasOn=1,wasCc=0,took:number[][]=[],rowAt=0;
 /** Four readings a second go into the running log. */
 function logTick(now:number){
   if(!L.log.on){took=[];rowAt=now;wasOn=D.on;return}
-  if(D.on!=wasOn){wasOn=D.on;L.output(!!D.on,why)}
+  if(D.on!=wasOn){wasOn=D.on;L.output(!!D.on,why,rest())}
   if(D.on&&cc!=wasCc)L.limit(!!cc);
   wasCc=D.on&&cc;
   if(!T.offline&&!released)took.push([v,i]);
@@ -22,16 +22,18 @@ function logTick(now:number){
   if(took.length)L.addRow(D.on?cc?3:1:0,three(0),three(1),three(0)[1]*three(1)[1]);else L.addRow(8);
   took=[];
 }
-let released=false,armed=false,steps:Step[]=[[5,1,10],[9,1.5,10],[12,2,15]],seq=-1,loop=false,left=0,why=0,low=0,ah0=0,on0=754;
+let released=false,armed=false,steps:Step[]=[[5,1,10],[9,1.5,10],[12,2,15]],seq=-1,loop=false,ccStop=0,left=0,why=0,low=0,ah0=0,on0=754;
 let load='vary',R=9,goal=9,next=0,ah=.412,wh=4.87,protect=0,cc=0,v=12,i=1.3,last=Date.now(),rssi=-60;
+const rest=()=>seq>=0&&steps[seq][0]=='OFF';
 const off=(n:number)=>{D.on=0;why=n;seq=-1;armed=false};
-function auto3(){return [on0/60/auto[0][1],(ah-ah0)/auto[1][1],low/10].map((p,n)=>auto[n][0]&&D.on?Math.min(1,p):0)}
+function auto3(){return [on0/60/auto[0][1],(ah-ah0)/auto[1][1],low/10].map((p,n)=>auto[n][0]&&(D.on||rest())?Math.min(1,p):0)}
 function automate(dt:number){
-  if(!D.on){seq=-1;return}
-  on0+=dt;low=i<auto[2][1]?low+dt:0;const n=auto3().findIndex(p=>p>=1);if(n>=0)return off(n+1);
+  if(!D.on&&!rest()){seq=-1;return}
+  on0+=dt;low=D.on&&i<auto[2][1]?low+dt:0;const n=auto3().findIndex(p=>p>=1);if(n>=0)return off(n+1);
+  if(ccStop&&seq>=0&&D.on&&cc)return off(9);
   if(seq>=0&&(left-=dt)<=0){if(++seq>=steps.length){if(!loop)return off(4);seq=0}go(seq)}
 }
-function go(n:number){seq=n;[D.vset,D.iset,left]=steps[n]}
+function go(n:number){const [volts,amps,secs]=steps[n];seq=n;left=secs;D.on=+(volts!='OFF');if(volts!='OFF'){D.vset=volts;D.iset=amps}}
 const rnd=(a:number,b:number)=>a+Math.random()*(b-a);
 function step(dt:number){
   if(load=='vary'){if((next-=dt)<0){next=rnd(6,25);goal=Math.random()<.15?rnd(3.5,5):rnd(6.5,22)}R+=(goal-R)*Math.min(1,dt*2)}
@@ -43,7 +45,7 @@ function step(dt:number){
 }
 const past:number[]=[],keep=()=>past.push(...(T.offline||released?[0xffff,+released]:[Math.round(v*100)|D.on<<13|cc<<14,Math.round(i*1000)|protect<<13]));for(let s=0;s<1800;s++){step(1);keep()}
 let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);logTick(n);while(n-at>=1000){at+=1000;keep();past.splice(0,2)}},250);
-const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left))],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log}};
+const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log}};
 // The few SCPI commands the page uses. Like the board: check the whole line, then do it.
 const KEY:Record<string,string>={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
 let port=false,setup='',setupPass='ridenpanel',tx=20,size=0,booted=Date.now()-8040e3;
@@ -58,8 +60,9 @@ function run(line:string){
     if(k){const x=+arg;if(k=='vset'&&x>19.03)return no(-222,'voltage must be 0 to 19.03');todo.push(()=>{if(k=='vset'||k=='iset'){seq=-1;armed=false}D[k]=x})}
     else if(name=='OUTP')arg=='ON'?on=true:todo.push(()=>{D.on=0;released=false;seq=-1;armed=false;why=0});
     else if(auto_){const r=RULE.indexOf(auto_[1]);todo.push(()=>{auto[r][auto_[2]?0:1]=+arg;low=0})}
-    else if(name=='SEQ:LIST'){const a=arg.split(',').map(Number);todo.push(()=>{steps=[];while(a.length)steps.push(a.splice(0,3) as Step)})}
-    else if(name=='SEQ:RUN')todo.push(()=>{loop=arg=='LOOP';if(D.on)go(0);else armed=true});
+    else if(name=='SEQ:LIST'){const a=arg.split(',').map(x=>x=='OFF'?x:+x);todo.push(()=>{steps=[];while(a.length)steps.push(a.splice(0,3) as unknown as Step)})}
+    else if(name=='SEQ:RUN')todo.push(()=>{loop=arg=='LOOP';if(D.on)go(0);else{seq=-1;armed=true}});
+    else if(name=='SEQ:CCST')todo.push(()=>{ccStop=+arg});
     else if(name=='SEQ:STOP')todo.push(()=>{seq=-1;armed=false});
     else if(name=='SYST:LOC'){if(armed||seq>=0||D.on&&auto.some(a=>a[0]))return no(-221,"auto-off or a sequence is active and can't work while the keypad is unlocked");todo.push(()=>released=true)}
     else if(name=='SYST:REM')todo.push(()=>released=false);
@@ -68,7 +71,7 @@ function run(line:string){
   }
   if(T.fail){off(7);return no(-240,'the supply did not take the change, the output is switched off')}
   todo.forEach(f=>f());
-  if(on&&!D.on){D.on=1;ah=wh=ah0=on0=low=protect=why=0;if(armed){armed=false;go(0)}}
+  if(on&&!D.on){D.on=1;seq=-1;ah=wh=ah0=on0=low=protect=why=0;if(armed){armed=false;go(0)}}
   step(0);return new Response('');
 }
 window.fetch=async(url,o={})=>{

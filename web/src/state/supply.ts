@@ -6,7 +6,7 @@ import { t } from '../text/en';
 
 export const dev = signal<Dev>({
   on: 0, vset: 0, iset: 0, ovp: 0, ocp: 0, v: 0, i: 0, p: 0, cc: 0, protect: 0, why: 0, vin: 0, vmax: 60, temp: 0,
-  ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0],
+  ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0],
   armed: false, released: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
   log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0 },
 });
@@ -23,7 +23,8 @@ export const rate = signal(0);
 export const slots = signal<Slot[]>([]);
 export const steps = signal<Step[]>([]);
 
-let busy = 0; // commands under way; readings from before them must not be shown after them
+let busy = 0, runs = 0; // commands under way, and all so far: readings from before them must not be shown after them
+let behind = true;      // the board may have readings that this page has missed
 const times: number[] = [];
 
 function setLink(ok: boolean, text: string) {
@@ -59,18 +60,20 @@ const refresh = async () => (await api('state')).json() as Promise<Dev>;
 /** Counts as busy meanwhile. Shows what went wrong and returns whether it worked. */
 export async function act(run: () => Promise<Dev>) {
   busy++;
+  runs++;
   error.value = '';
+  let s: Dev;
   try {
-    const s = await run();
-    busy--;
-    accept(s);
-    return true;
+    s = await run();
   } catch (e) {
-    busy--;
     const text = (e as Error).message;
     error.value = e instanceof Refused ? t.error.refused(text) : t.error.unsure(text);
     return false;
+  } finally {
+    busy--;
   }
+  accept(s);
+  return true;
 }
 
 export const tell = (cmd: string) => act(async () => {
@@ -108,18 +111,24 @@ export async function loadSlots() {
 
 /** The board keeps half an hour, so a reload or a sleeping tab loses nothing. */
 async function loadHistory() {
+  behind = false;
   try {
     const a = new Uint16Array(await (await api('history')).arrayBuffer()), n = a.length / 2, now = Date.now();
     hist.value = Array.from({ length: n }, (_, k) => unpack(now - (n - 1 - k) * 1000, a[2 * k], a[2 * k + 1]));
-  } catch {}
+  } catch {
+    behind = true;
+  }
 }
 
 async function poll() {
-  if (!busy) {
+  if (!busy && !document.hidden) { // nobody looks: spare the board
+    const n = runs;
     try {
       const s = await refresh();
-      if (!busy) accept(s);
+      if (n == runs) accept(s);
+      if (behind) loadHistory();
     } catch {
+      behind = true;
       if (!busy) setLink(false, t.link.unreachable);
     }
   }
@@ -128,8 +137,7 @@ async function poll() {
 
 export function connect() {
   poll();
-  loadHistory();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) loadHistory();
+    if (!document.hidden) behind = true;
   });
 }

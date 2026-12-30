@@ -26,6 +26,7 @@ bool Scpi::flush() {
   if (!any || idle()) return !failed;
   if (want[ON] == 0 && c.released) {  // off must work even while the keypad has the supply
     c.release(false);
+    c.off(NONE);  // before the first reading, which takes longer
     c.tick();
   }
   if (!s.online()) {
@@ -36,7 +37,8 @@ bool Scpi::flush() {
     error(SCPI_ERROR_SETTINGS_CONFLICT, UNFIT);
     ok = false;
   } else if (!c.change(want)) {
-    error(SCPI_ERROR_HARDWARE_ERROR, "the supply did not take the change, the output is switched off");
+    error(SCPI_ERROR_HARDWARE_ERROR, want[ON] == 0 ? "the supply did not confirm that the output is off, the panel keeps trying"
+                                                   : "the supply did not take the change, the output is switched off");
     ok = false;
   }
   for (int32_t &w : want) w = -1;
@@ -63,10 +65,18 @@ static bool ready(scpi_t *x) {
   return false;
 }
 
-static bool number(scpi_t *x, const char *name, scpi_unit_t unit, double min, double max, double &value, bool mandatory = true) {
+const int32_t OFF_WORD = 100;  // not one of the parser's own
+static const scpi_choice_def_t STEP_VOLTS[] = {{"MINimum", SCPI_NUM_MIN}, {"MAXimum", SCPI_NUM_MAX}, {"OFF", OFF_WORD}, SCPI_CHOICE_LIST_END};
+
+static bool number(scpi_t *x, const char *name, scpi_unit_t unit, double min, double max, double &value, bool mandatory = true,
+                   const scpi_choice_def_t *words = scpi_special_numbers_def) {
   scpi_number_t n;
-  if (!SCPI_ParamNumber(x, scpi_special_numbers_def, &n, mandatory)) return false;
+  if (!SCPI_ParamNumber(x, words, &n, mandatory)) return false;
   if (n.special) {
+    if (n.content.tag == OFF_WORD) {
+      value = STEP_OFF;
+      return true;
+    }
     if (n.content.tag != SCPI_NUM_MIN && n.content.tag != SCPI_NUM_MAX) {
       self(x).error(SCPI_ERROR_ILLEGAL_PARAMETER_VALUE, name);
       return false;
@@ -154,7 +164,7 @@ static scpi_result_t modeQ(scpi_t *x) {
   return SCPI_RES_OK;
 }
 static scpi_result_t reasonQ(scpi_t *x) {
-  static const char *const WHY[] = {"NONE", "TIME", "CHARGE", "CURRENT", "FINISHED", "RESTART", "LINK", "UNCONFIRMED", "UPDATE"};
+  static const char *const WHY[] = {"NONE", "TIME", "CHARGE", "CURRENT", "FINISHED", "RESTART", "LINK", "UNCONFIRMED", "UPDATE", "CC"};
   ANSWER(x);
   const char *m = q.s.on() ? "NONE" : q.s.regs[R_PROTECT] == 1 ? "OVP" : q.s.regs[R_PROTECT] == 2 ? "OCP" : WHY[q.c.why];
   SCPI_ResultCharacters(x, m, strlen(m));
@@ -226,10 +236,11 @@ static scpi_result_t steps(scpi_t *x) {
   Saved n = p.c.saved;
   n.steps = 0;
   double v, i, secs;
-  while (number(x, "step voltage", SCPI_UNIT_VOLT, 0, 60, v, n.steps == 0)) {
+  while (number(x, "step voltage", SCPI_UNIT_VOLT, 0, 60, v, n.steps == 0, STEP_VOLTS)) {
     if (!number(x, "step current", SCPI_UNIT_AMPER, 0, MAX_AMPS, i) || !number(x, "step seconds", SCPI_UNIT_SECOND, 1, 86400, secs))
       return SCPI_RES_ERR;
     if (n.steps == MAX_STEPS) return p.error(SCPI_ERROR_TOO_MUCH_DATA, "a sequence has 10 steps at most");
+    if (v < 0 && !n.steps) return p.error(SCPI_ERROR_ILLEGAL_PARAMETER_VALUE, "the first step can't be OFF");
     n.step[n.steps++] = {float(v), float(i), float(secs)};
   }
   if (!n.steps || SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
@@ -244,9 +255,23 @@ static scpi_result_t stepsQ(scpi_t *x) {
   ANSWER(x);
   for (int k = 0; k < q.c.saved.steps; k++) {
     const Step &p = q.c.saved.step[k];
-    say(x, "%.2f", p.v), say(x, "%.3f", p.i), say(x, "%.0f", p.secs);
+    if (p.off()) SCPI_ResultCharacters(x, "OFF", 3);
+    else say(x, "%.2f", p.v);
+    say(x, "%.3f", p.i), say(x, "%.0f", p.secs);
   }
   return SCPI_RES_OK;
+}
+static scpi_result_t stopOnCc(scpi_t *x) {
+  scpi_bool_t on;
+  if (!SCPI_ParamBool(x, &on, TRUE)) return SCPI_RES_ERR;
+  ACT(x);
+  q.c.saved.stopOnCc = on;
+  q.store(q.c.saved);
+  return SCPI_RES_OK;
+}
+static scpi_result_t stopOnCcQ(scpi_t *x) {
+  ANSWER(x);
+  return say(x, "%.0f", q.c.saved.stopOnCc);
 }
 static scpi_result_t runSteps(scpi_t *x) {
   static const scpi_choice_def_t HOW[] = {{"ONCE", 0}, {"LOOP", 1}, SCPI_CHOICE_LIST_END};
@@ -351,7 +376,9 @@ template <scpi_result_t (*FN)(scpi_t *)> static scpi_result_t commonNumber(scpi_
 }
 
 #define PAIR(name, set, get) {name, set, 0}, {name "?", get, 0}
-static const scpi_command_t COMMANDS[] = {
+// In flash, which can only be read in whole words. The patterns are read byte by byte, so they stay in RAM.
+static_assert(!USE_COMMAND_PARAMS, "its 16-bit field can't be read from flash");
+static const scpi_command_t COMMANDS[] PROGMEM = {
     PAIR("[SOURce]:VOLTage[:LEVel][:IMMediate][:AMPLitude]", set<VSET>, get<VSET>),
     PAIR("[SOURce]:CURRent[:LEVel][:IMMediate][:AMPLitude]", set<ISET>, get<ISET>),
     PAIR("[SOURce]:VOLTage:PROTection[:LEVel]", set<OVP>, get<OVP>),
@@ -382,6 +409,7 @@ static const scpi_command_t COMMANDS[] = {
     {"FETCh[:SCALar]:POWer[:DC]?", reading<'p', false>, 0},
     {"FETCh[:SCALar]:ALL[:DC]?", reading<'a', false>, 0},
     PAIR("SEQuence:LIST", steps, stepsQ),
+    PAIR("SEQuence:CCSTop", stopOnCc, stopOnCcQ),
     {"SEQuence:RUN", runSteps, 0},
     {"SEQuence:STOP", stopSteps, 0},
     {"SEQuence:STATe?", sequenceQ, 0},

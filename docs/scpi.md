@@ -41,7 +41,7 @@ A Python example is in [examples/sweep.py](../examples/sweep.py).
 | `VOLTage:PROTection:TRIPped?`, `CURRent:PROTection:TRIPped?` | 1 if that cutoff has switched the output off |
 | `OUTPut ON\|OFF`, `OUTP?` | the output |
 | `OUTPut:MODE?` | `CV`, `CC` or `OFF` |
-| `OUTPut:OFF:REASon?` | `NONE`, `OVP`, `OCP`, `TIME`, `CHARGE`, `CURRENT`, `FINISHED`, `RESTART`, `LINK`, `UNCONFIRMED`, `UPDATE` |
+| `OUTPut:OFF:REASon?` | `NONE`, `OVP`, `OCP`, `TIME`, `CHARGE`, `CURRENT`, `FINISHED`, `RESTART`, `LINK`, `UNCONFIRMED`, `UPDATE`, `CC` |
 | `OUTPut:PON OFF`, `OUTP:PON?` | the supply's own "output on at power-up"; can only be switched off |
 
 ## Readings
@@ -59,7 +59,9 @@ After changing the voltage give the supply about a second before measuring.
 
 ## Auto-off and sequence
 
-They run on the board, so they keep working after your script ends. They never switch the output on.
+They run on the board, so they keep working after your script ends. They never start with the output off: that takes `OUTP ON`.
+A running sequence switches the output back on after an `OFF` step of its own. `OUTP OFF` in such a step ends the sequence, and so
+does `OUTP ON`, which switches on at once. Auto-off by time goes on counting in an `OFF` step, the low current is not counted.
 Changes work at once. To spare the board's flash they are saved at most once a minute, so a power cut can lose the last minute's.
 
 | Command | |
@@ -67,10 +69,11 @@ Changes work at once. To spare the board's flash they are saved at most once a m
 | `OUTPut:AUTO:TIME <minutes>`, `OUTP:AUTO:TIME:STATe ON\|OFF` | off after a time |
 | `OUTPut:AUTO:CHARge <Ah>`, `...:STATe` | off after a charge |
 | `OUTPut:AUTO:CURRent <A>`, `...:STATe` | off when the current stays below this for 10 s |
-| `SEQuence:LIST <V>,<A>,<s>[,<V>,<A>,<s>...]`, `?` | up to 10 steps |
+| `SEQuence:LIST <V>,<A>,<s>[,<V>,<A>,<s>...]`, `?` | up to 10 steps. `OFF` as the voltage keeps the output off for that time: `SEQ:LIST 5,1,10,OFF,0,5`. Not in the first step |
 | `SEQuence:RUN [ONCE\|LOOP]` | with the output off it waits for `OUTP ON` |
+| `SEQuence:CCSTop ON\|OFF`, `?` | on: when the supply limits the current (CC) in a running sequence, the output goes off and the sequence ends. The first 1.5 s of a step don't count, because the supply reports CC for a moment whenever its voltage rises. Kept, also works during a run |
 | `SEQuence:STOP` | stops, the output stays as it is |
-| `SEQuence:STATe?` | `IDLE`, `WAIT` or the step number |
+| `SEQuence:STATe?` | `IDLE`, `WAIT` or the step number, also in an `OFF` step |
 
 ## The rest
 

@@ -136,6 +136,18 @@ void rows_hold_what_was_measured() {
   TEST_ASSERT_INT_WITHIN(2, 100, x.events[0].event.i);
   TEST_ASSERT_EQUAL(L_ON | L_CC, x.rows[1].kind);
 }
+void a_row_cut_short_does_not_reach_the_next_log() {
+  Rig r;
+  r.log.start(60, 9, false);
+  r.run(50);
+  r.log.stop(END_USER);
+  r.run(5);
+  TEST_ASSERT_FALSE(r.log.running());
+  r.log.start(1, 10, false);
+  r.run(3);
+  LogSlot a = Read(r.log, r.log.id).rows[0];
+  TEST_ASSERT_TRUE(a.row.imin <= a.row.iavg && a.row.iavg <= a.row.imax);
+}
 void silence_becomes_rows_without_a_reading() {
   Rig r;
   r.log.start(1, 9, false);
@@ -193,6 +205,15 @@ void ends_with_the_output_if_asked() {
   TEST_ASSERT_FALSE(r.log.running());
   TEST_ASSERT_EQUAL(END_OUTPUT, r.log.ended);
   KINDS("on off end2");
+}
+void an_off_step_does_not_end_it() {
+  Rig r;
+  r.s.regs[R_ON] = 1;
+  r.log.start(1, 9, true);
+  r.run(5), r.s.regs[R_ON] = 0, r.c.resting = true, r.run(20);
+  TEST_ASSERT_TRUE(r.log.running());
+  r.c.resting = false, r.run(5);  // but the end of the sequence does
+  TEST_ASSERT_EQUAL(END_OUTPUT, r.log.ended);
 }
 void ends_when_full_and_never_erases_twice() {
   Rig r;
@@ -374,10 +395,12 @@ int main() {
   RUN_TEST(simulated_flash_behaves);
   RUN_TEST(nothing_is_written_without_a_log);
   RUN_TEST(rows_hold_what_was_measured);
+  RUN_TEST(a_row_cut_short_does_not_reach_the_next_log);
   RUN_TEST(silence_becomes_rows_without_a_reading);
   RUN_TEST(events);
   RUN_TEST(a_flood_of_events_is_limited);
   RUN_TEST(ends_with_the_output_if_asked);
+  RUN_TEST(an_off_step_does_not_end_it);
   RUN_TEST(ends_when_full_and_never_erases_twice);
   RUN_TEST(a_new_log_takes_the_place_of_the_oldest);
   RUN_TEST(foreign_data_is_free_space);

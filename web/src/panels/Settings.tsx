@@ -3,6 +3,7 @@ import type { TargetedEvent } from 'preact';
 import { ask, setAsk } from '../state/draft';
 import { allowPort, dev, send } from '../state/supply';
 import { t } from '../text/en';
+import { Problem } from '../ui/Problem';
 import { Update, WifiSetup } from './Maintenance';
 import '../styles/settings.css';
 
@@ -35,7 +36,7 @@ function setTheme(theme: string) {
 }
 
 export function Settings() {
-  return <dialog id="dlg"><form method="dialog">
+  return <dialog id="dlg"><Problem /><form method="dialog">
     <h2 style="font-size:20px;margin-bottom:8px">{t.settings.title}</h2>
     <label>{t.settings.theme} <select id="theme" class="sp" onChange={e => setTheme(e.currentTarget.value)}>
       {Object.entries(t.settings.themes).map(([k, name]) => <option key={k} value={k} selected={k == themeOf()}>{name}</option>)}

@@ -10,6 +10,7 @@ function state(d: Dev): [mode: string, look: string, say: string] {
   if (released.value) return [t.mode.paused, '', t.say.paused];
   if (!seen.value) return ['', '', ''];
   if (d.protect) return [t.mode.tripped, 'trip', t.say.tripped(trip(d))];
+  if (!d.on && d.seq[0] >= 0) return [t.mode.off, '', t.say.rest];
   if (!d.on) return [t.mode.off, '', (t.say.why[d.why] ?? '') + t.say.off];
   if (d.cc) return [t.mode.cc, 'cc', t.say.cc(fmt('iset', d.iset))];
   const low = d.vset > d.vmax - 1 && d.v < d.vset - 0.1;
