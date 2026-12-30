@@ -13,7 +13,7 @@ def send(data):
         try:
             k.sendall(data)
             return k.recv(200)
-        except (ConnectionError, socket.timeout):
+        except (TimeoutError, ConnectionError):
             return b""
 
 # A website can load this address. It must not pass for a switch-off, which cancels everything that waits.

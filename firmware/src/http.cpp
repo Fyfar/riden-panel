@@ -74,7 +74,7 @@ static Reply stateReply() {
            "\"ovp\":%.2f,\"ocp\":%.3f,\"vin\":%.2f,\"vmax\":%.2f,\"temp\":%d,\"ah\":%.3f,\"wh\":%.3f,"
            "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
            "\"model\":%u,\"fw\":%.2f,\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"reset\":\"%s\","
-           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"released\":%s,\"port\":%s,\"setup\":\"%s\",\"setupPass\":\"%s\",\"why\":%d}",
+           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"released\":%s,\"port\":%s,\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d}",
            s->online() ? "true" : "false", s->regs[18], s->regs[10] / 100.0, s->regs[11] / 1000.0, s->reg32(12) / 100.0,
            s->regs[8] / 100.0, s->regs[9] / 1000.0, s->prot[0] / 100.0, s->prot[1] / 1000.0, s->regs[14] / 100.0, s->maxVolts(),
            s->regs[4] ? -s->regs[5] : s->regs[5], s->reg32(38) / 1000.0, s->reg32(40) / 1000.0, s->regs[17], s->regs[16], s->regs[15],
@@ -82,7 +82,7 @@ static Reply stateReply() {
            VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, millis() / 1000, ESP.getFreeHeap(), ESP.getResetReason().c_str(),
            c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
            c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps,
-           fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", setupName(), setupPass(), c->why);
+           fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", setupName(), setupPass(), txPower(), txFull() ? "true" : "false", c->why);
   return {200, b, "application/json"};
 }
 
@@ -117,7 +117,10 @@ static Reply handleScpi(const Args &a) {
   static Scpi scpi(*s, *c, storeSaved);
   std::string out = scpi.run(a.get("cmd").c_str());
   std::string errors = scpi.errors();
+  // The reply holds copies of both.
+  // cppcheck-suppress returnDanglingLifetime
   if (scpi.refused || scpi.failed) return {scpi.refused ? 400 : 502, errors.c_str()};
+  // cppcheck-suppress returnDanglingLifetime
   return {200, out.c_str()};
 }
 
@@ -131,6 +134,12 @@ static Reply handlePort(const Args &a) {
 // POST /api/setup: open the network for choosing another Wi-Fi.
 static Reply handleSetup(const Args &) {
   openSetup();
+  return stateReply();
+}
+
+// POST /api/tx with dbm: how strongly the board transmits.
+static Reply handleTx(const Args &a) {
+  if (!setTxPower(a.get("dbm").toInt())) return {400, "the power must be 8 to 20 dBm"};
   return stateReply();
 }
 
@@ -217,6 +226,7 @@ void httpBegin(Supply &supply, Control &control) {
   web.on("/api/sequence", HTTP_GET, get<sendSequence>);
   web.on("/api/port", HTTP_POST, post<handlePort>);
   web.on("/scpi", HTTP_POST, post<handleScpi>);
+  web.on("/api/tx", HTTP_POST, post<handleTx>);
   web.on("/api/setup-password", HTTP_POST, post<handleSetupPass>);
   web.on("/api/setup", HTTP_POST, post<handleSetup>);
   web.on("/api/update/start", HTTP_POST, post<handleUpdate>);

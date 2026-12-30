@@ -1,27 +1,64 @@
+# Runs for every pull request and for main. "verify" is the one result a merge has to wait for.
 name: checks
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call: # the release runs the same checks
 permissions:
   contents: read
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   firmware:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - uses: actions/setup-node@v4
-        with: { node-version: "24", cache: npm, cache-dependency-path: web/package-lock.json }
-      - run: pip install platformio
-      - run: pio test -e native
-      - run: pio run
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - name: Output rules and commands, with memory checks
+        run: pio test -e native
+      - name: Code quality (cppcheck)
+        run: pio check -e esp8266 --skip-packages --fail-on-defect=medium --fail-on-defect=high
+      - name: Build without warnings
+        run: pio run
   page:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
         with: { node-version: "24", cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
         working-directory: web
-      - run: npm test
+      - name: Types and logic
+        run: npm test
         working-directory: web
-      - run: python3 web/test/run.py
+      - name: Code quality (fallow)
+        run: npx fallow
+        working-directory: web
+      - name: The whole page in Chrome
+        run: python3 web/test/run.py
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: pip install ruff==0.17.8 actionlint-py==1.7.12.25
+      - name: Python scripts
+        run: ruff check --output-format github .
+      - name: Workflows
+        run: actionlint
+  verify:
+    if: always() # a skipped check would count as passed
+    needs: [firmware, page, scripts]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULTS" = "success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

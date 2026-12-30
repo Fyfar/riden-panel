@@ -1,0 +1,64 @@
+# Publishing a release on GitHub (tag v1.2.3) builds that version, adds the firmware to the release and updates the
+# installer page. Nothing else changes them, not even a push to main.
+name: release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+  build: # runs downloaded tools, so it may not write to the repository
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: The tag must match the version in main.cpp
+        run: grep -qxF "#define PANEL_VERSION \"${TAG#v}\"" firmware/src/main.cpp
+      - uses: ./.github/actions/setup
+      - run: pio run
+      - run: tools/build_installer.sh site
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - name: Collect the files for the release
+        run: |
+          mkdir release && cd release
+          cp ../.pio/build/esp8266/firmware.bin "riden-panel-${TAG#v}-esp8266.bin"
+          sha256sum ./*.bin > "riden-panel-${TAG#v}-esp8266.bin.sha256"
+      - uses: actions/upload-artifact@v7
+        with: { name: release, path: release, if-no-files-found: error, retention-days: 1 }
+  upload:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: release }
+      - run: gh release upload "$TAG" ./*.bin ./*.sha256 --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+  installer:
+    needs: upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

@@ -28,6 +28,19 @@ Changes must keep these:
 - A restart with the output on, a lost link, a setting the supply doesn't take, or a firmware update switches it off.
 - A command line with any mistake in it is refused as a whole and changes nothing.
 
+## Building the firmware
+
+Install [PlatformIO](https://platformio.org/install/cli) and [Node.js](https://nodejs.org) 22 or newer. Disconnect the board
+from the supply, connect it over USB and run:
+
+```sh
+git clone https://github.com/Fyfar/riden-panel.git && cd riden-panel
+pio run -t upload
+```
+
+`pio run` alone leaves the file for **Update from a file** in `.pio/build/esp8266/firmware.bin`. If you have a `secrets.h`,
+that file contains your passwords, so don't share it.
+
 ## Working on the page
 
 Run these in `web/`, after `npm ci`:
@@ -38,11 +51,15 @@ Run these in `web/`, after `npm ci`:
 
 ## Checks
 
-GitHub runs the first three on every push. No hardware is needed for them.
+GitHub runs these for every pull request, and all of them have to pass before it can be merged. No hardware is needed.
 
 - `pio test -e native`: output rules and commands
+- `pio check -e esp8266 --skip-packages`: code quality of the firmware (cppcheck)
+- `pio run`: has to build without warnings
 - `npm test` in `web/`: types and logic of the page
+- `npx fallow` in `web/`: unused code, duplicates and functions that have grown too complex
 - `python3 web/test/run.py`: the whole page in headless Chrome
+- `ruff check` and `actionlint`: the Python scripts and the workflows
 
 These need a real board. Run them from the project folder:
 
@@ -65,3 +82,11 @@ upload_flags = --auth=your OTA_PASS
 ```
 
 Then run `pio run -e ota -t upload`. An update switches the output off.
+
+## Making a release
+
+1. Run the checks for a real board, the one with the output included.
+2. Change `PANEL_VERSION` in `firmware/src/main.cpp` and merge that.
+3. Publish a release on GitHub with a new tag, such as `v0.1.0`. GitHub then tests and builds that version, adds the
+   firmware to the release and updates the [installer](https://fyfar.github.io/riden-panel/). Pushes to `main` change
+   neither. The page is in `installer/`.

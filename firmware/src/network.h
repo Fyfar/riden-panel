@@ -10,6 +10,9 @@ void openSetup();                         // for ten minutes, or until a new net
 const char *setupName();                  // the name of the board's own network while it is open, else ""
 const char *setupPass();
 bool setSetupPass(const String &pass);    // false if it can't be used
+bool setTxPower(int dbm);                 // 8 to 20, false if it is something else
+int txPower();
+bool txFull();                            // full power instead, because the Wi-Fi was lost since the start
 String address();                         // where the panel is found
 bool viaSetup(AsyncWebServerRequest *r);  // the request came in over the board's own network
 void toSetup(AsyncWebServerRequest *r);   // sends the browser to the setup page

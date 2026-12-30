@@ -5,6 +5,7 @@ Bluetooth connector and serves the panel over your Wi-Fi. Open it on a computer,
 app, a cloud account or an internet connection.
 
 [![Checks](https://img.shields.io/github/actions/workflow/status/Fyfar/riden-panel/checks.yml?branch=main&label=checks)](https://github.com/Fyfar/riden-panel/actions/workflows/checks.yml)
+[![Release](https://img.shields.io/github/v/release/Fyfar/riden-panel?include_prereleases&label=release)](https://github.com/Fyfar/riden-panel/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](./LICENSE)
 ![Tested on: RK6006](https://img.shields.io/badge/tested%20on-RK6006-f59e0b)
 ![Stack: ESP8266 · C++ · Preact · TypeScript](https://img.shields.io/badge/stack-ESP8266%20·%20C%2B%2B%20·%20Preact%20·%20TypeScript-3b82f6)
@@ -12,7 +13,8 @@ app, a cloud account or an internet connection.
 ![Riden Panel in a browser: output button, voltage and current settings, presets and an operating point map on the left, large live readings and a trend chart on the right](./images/panel.png)
 
 > [!NOTE]
-> This is an early version. For now you build it yourself. Ready-made downloads are planned.
+> This is an early version, tested on one RK6006 and not yet with a real load. Please set the supply's own voltage and
+> current cutoffs.
 
 ## What it does
 
@@ -33,13 +35,9 @@ app, a cloud account or an internet connection.
 
 ## Get started
 
-**1. Put the firmware on the board.** Install [PlatformIO](https://platformio.org/install/cli) and
-[Node.js](https://nodejs.org) 22 or newer, then connect the board over USB:
-
-```sh
-git clone https://github.com/Fyfar/riden-panel.git && cd riden-panel
-pio run -t upload
-```
+**1. Put the firmware on the board.** Connect the board to a computer over USB and open the
+[installer](https://fyfar.github.io/riden-panel/) in Chrome or Edge. You can also
+[build it yourself](CONTRIBUTING.md#building-the-firmware).
 
 **2. Unplug USB and wire the board to the supply's Bluetooth connector.**
 
@@ -64,8 +62,11 @@ load.
 **5. Open [http://riden.local](http://riden.local)** on your own Wi-Fi. If your device can't find that name, use the
 address the setup page showed you.
 
-To update later, run `pio run` and choose `.pio/build/esp8266/firmware.bin` under **Settings, Update from a file**. The
-output has to be off.
+## Updates
+
+Press **Check for updates** in Settings. The panel only asks GitHub when you press it. Without internet, download the
+`.bin` file from [Releases](https://github.com/Fyfar/riden-panel/releases) on another device and choose it with **Update
+from a file**. The output has to be off.
 
 ## Safety
 
@@ -87,6 +88,7 @@ Anyone nearby can read the password `ridenpanel` here and control your supply wh
 - The panel shows about two readings a second, because the supply's connection is slow.
 - If the board can't reach your Wi-Fi for 3 minutes, it opens its own network for 10 minutes, and repeats that until it
   has a connection. The panel works there too. Your Wi-Fi stays saved until a new one works.
+- Settings has the board's Wi-Fi transmit power. If too little cuts it off, it goes back to full power after 3 minutes.
 - SCPI over the network is off until you allow it in Settings.
 
 ## Try it without hardware
