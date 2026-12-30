@@ -85,7 +85,9 @@ export const t = {
     txFull: 'Your Wi-Fi was lost, so full power is in use until the panel restarts or you choose a power here.',
   },
   update: {
-    choose: 'Update from a file…', install: (v: string) => `Install ${v}`, hint: (v: string) => `Version ${v} is installed.`, where: 'Get new versions',
+    check: 'Check for updates', checking: 'Asking GitHub for the newest version.', latest: (v: string) => `Version ${v} is the newest.`,
+    offline: 'Could not reach GitHub. This device needs internet access for it.',
+    choose: 'Update from a file…', install: (v: string) => `Install ${v}`, hint: (v: string) => `Version ${v} is installed.`, where: 'All versions',
     offFirst: 'Turn the output off first.', wrong: 'This file is not Riden Panel firmware for this board.',
     sending: 'Sending the file. The output stays off until the panel has restarted.', restarting: 'Checking and restarting. This takes about 20 seconds.',
     failed: (why: string) => `Not updated: ${why}.`, gone: 'the panel did not come back within a minute. Reload this page to check',

@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { api, Refused, scpi } from '../src/api';
-import { crc32, imageVersion } from '../src/update';
+import { crc32, imageVersion, newer } from '../src/update';
 import { fmt, hms, nice, num, quart } from '../src/format';
 import { commit, draft, held, setAsk, stage, undo, waiting } from '../src/state/draft';
 import { dev, error } from '../src/state/supply';
@@ -86,6 +86,12 @@ test('a waiting change the supply gets another way does not keep later ones wait
   stage({ vset: 7 });
   await settle();
   expect(sent).toEqual([':VOLT 7']);
+});
+test('versions', () => {
+  expect(newer('0.2.0', '0.1.9')).toBe(true);
+  expect(newer('0.10.0', '0.9.0')).toBe(true);
+  expect(newer('0.1.0', '0.1.0')).toBe(false);
+  expect(newer('0.1.0', '1.0.0')).toBe(false);
 });
 test('firmware files', () => {
   const bytes = (s: string) => new TextEncoder().encode(s), image = (s: string) => new Uint8Array([0xe9, ...bytes(s)]);

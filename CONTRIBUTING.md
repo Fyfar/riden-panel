@@ -28,6 +28,19 @@ Changes must keep these:
 - A restart with the output on, a lost link, a setting the supply doesn't take, or a firmware update switches it off.
 - A command line with any mistake in it is refused as a whole and changes nothing.
 
+## Building the firmware
+
+Install [PlatformIO](https://platformio.org/install/cli) and [Node.js](https://nodejs.org) 22 or newer. Disconnect the board
+from the supply, connect it over USB and run:
+
+```sh
+git clone https://github.com/Fyfar/riden-panel.git && cd riden-panel
+pio run -t upload
+```
+
+`pio run` alone leaves the file for **Update from a file** in `.pio/build/esp8266/firmware.bin`. If you have a `secrets.h`,
+that file contains your passwords, so don't share it.
+
 ## Working on the page
 
 Run these in `web/`, after `npm ci`:
@@ -65,3 +78,10 @@ upload_flags = --auth=your OTA_PASS
 ```
 
 Then run `pio run -e ota -t upload`. An update switches the output off.
+
+## Making a release
+
+1. Run the checks for a real board, the one with the output included.
+2. Change `PANEL_VERSION` in `firmware/src/main.cpp` and describe the release in `docs/releases/<version>.md`.
+3. Push a tag such as `v0.1.0`. GitHub tests and builds it, publishes the release and updates the
+   [installer](https://fyfar.github.io/riden-panel/). The page is in `installer/`.

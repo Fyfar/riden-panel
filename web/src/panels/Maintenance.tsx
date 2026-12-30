@@ -3,7 +3,7 @@ import { useRef } from 'preact/hooks';
 import { dev, openSetup, setSetupPass, setTx } from '../state/supply';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
-import { imageVersion, install, restarted } from '../update';
+import { imageVersion, install, published, restarted } from '../update';
 
 const tx = computed(() => dev.value.tx), txFull = computed(() => dev.value.txFull);
 const setup = computed(() => dev.value.setup), saved = computed(() => dev.value.setupPass), here = computed(() => dev.value.ip == '192.168.4.1'), on = computed(() => !!dev.value.on), version = computed(() => dev.value.ver);
@@ -39,10 +39,25 @@ export function Update() {
     const f = input.current!.files?.[0];
     input.current!.value = ''; // so that the same file can be chosen again
     if (!f) return;
-    const data = new Uint8Array(await f.arrayBuffer()), v = imageVersion(data);
+    offer(new Uint8Array(await f.arrayBuffer()));
+  }
+  function offer(data: Uint8Array<ArrayBuffer>) {
+    const v = imageVersion(data);
     file.value = v ? { data, version: v } : null;
     say.value = v ? '' : t.update.wrong;
     bad.value = !v;
+  }
+  async function check() {
+    bad.value = false;
+    say.value = t.update.checking;
+    try {
+      const data = await published(version.value);
+      if (data) offer(data);
+      else say.value = t.update.latest(version.value);
+    } catch {
+      bad.value = true;
+      say.value = t.update.offline;
+    }
   }
   async function go() {
     bad.value = false;
@@ -64,6 +79,7 @@ export function Update() {
   }
   return <div class="part">
     <div class="row">
+      <Act id="check" disabled={part.value != null} act={check}>{t.update.check}</Act>
       <button type="button" id="pick" disabled={part.value != null} onClick={() => input.current!.click()}>{t.update.choose}</button>
       <input type="file" id="bin" ref={input} accept=".bin" hidden onChange={choose} />
       {file.value && <Act id="install" class="pri" disabled={on.value} act={go}>{t.update.install(file.value.version)}</Act>}

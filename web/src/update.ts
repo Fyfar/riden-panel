@@ -44,3 +44,22 @@ export async function restarted() {
   }
   return false;
 }
+
+const SITE = 'https://fyfar.github.io/riden-panel/';
+
+export function newer(a: string, b: string) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let n = 0; n < 3; n++) if (x[n] != y[n]) return (x[n] ?? 0) > (y[n] ?? 0);
+  return false;
+}
+
+/** The published firmware if it is newer than the installed version, else null. */
+export async function published(installed: string) {
+  const get = async (name: string) => {
+    const r = await fetch(SITE + name, { cache: 'no-cache', signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw Error(String(r.status));
+    return r;
+  };
+  if (!newer((await (await get('manifest.json')).json()).version, installed)) return null;
+  return new Uint8Array(await (await get('firmware.bin')).arrayBuffer());
+}
