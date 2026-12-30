@@ -1,0 +1,46 @@
+#include "supply.h"
+
+uint16_t crc16(const uint8_t *p, size_t n) {
+  uint16_t c = 0xFFFF;
+  while (n--) {
+    c ^= *p++;
+    for (int i = 0; i < 8; i++) c = c & 1 ? (c >> 1) ^ 0xA001 : c >> 1;
+  }
+  return c;
+}
+
+// One Modbus request and its reply.
+// ponytail: blocks ~150 ms per call, fine for a few browsers; add a queue if the page or scripts feel slow.
+static bool modbus(uint8_t fn, uint16_t addr, uint16_t val, uint8_t *reply, size_t len) {
+  uint8_t req[8] = {1, fn, uint8_t(addr >> 8), uint8_t(addr), uint8_t(val >> 8), uint8_t(val)};
+  uint16_t c = crc16(req, 6);
+  req[6] = c;
+  req[7] = c >> 8;
+  return lineAsk(req, 8, reply, len) && reply[0] == 1 && reply[1] == fn &&
+         crc16(reply, len - 2) == (reply[len - 2] | reply[len - 1] << 8);
+}
+
+bool Supply::read(uint16_t addr, uint16_t n, uint16_t *out) {
+  uint8_t r[5 + 2 * 42];
+  if (!modbus(3, addr, n, r, 5 + 2 * n) || r[2] != 2 * n) return false;
+  for (int i = 0; i < n; i++) out[i] = r[3 + 2 * i] << 8 | r[4 + 2 * i];
+  return true;
+}
+
+// Safe to retry: writing the same value twice is harmless.
+bool Supply::write(uint16_t addr, uint16_t val) {
+  uint8_t r[8];
+  for (int i = 0; i < 3; i++)
+    if (modbus(6, addr, val, r, 8) && (r[2] << 8 | r[3]) == addr && (r[4] << 8 | r[5]) == val) return true;
+  return false;
+}
+
+bool Supply::poll(bool all) {
+  if (!read(0, 42, regs)) return false;
+  if (all || !haveSlow || ++count >= 10) {
+    count = 0;
+    if (read(R_OVP, 2, prot) && read(67, 6, opts)) haveSlow = true;
+  }
+  if (haveSlow) lastOk = stamp();
+  return haveSlow;
+}

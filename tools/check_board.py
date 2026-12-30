@@ -17,9 +17,10 @@ s = state()
 assert s["online"] and s["on"] == 0, "module must be online with its output off"
 for bad in ("-1", "abc", "", "nan", "99", "5x"):
     assert post(vset=bad)[0] == 400, bad
-assert post(iset="6.5")[0] == 400 and post(on="2")[0] == 400 and post()[0] == 400
+assert post(iset="6.5")[0] == 400 and post(on="2")[0] == 400 and post(boot="1")[0] == 400 and post()[0] == 400
 assert post({}, vset="3.3")[0] == 403, "request without X-Panel must be refused"
 assert post(vset="3.3", iset="9")[0] == 400 and state()["vset"] == s["vset"], "one bad value must block the whole change"
+assert post({"X-Panel": "1", "Host": "evil.example"}, vset="3.3")[0] == 403, "foreign Host must be refused"
 page = urllib.request.urlopen(base + "/", timeout=8)
 assert gzip.decompress(page.read()).rstrip().endswith(b"</html>")
 try:

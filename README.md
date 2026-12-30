@@ -1,0 +1,43 @@
+# RK6006 web panel
+
+Control a Riden RK6006 bench supply from a browser, through an ESP8266 on its Bluetooth connector.
+Work in progress, not released yet.
+
+## Output rules
+
+- The output goes on only when you press the output button (or its key on the supply). Nothing else switches it on.
+- Running a sequence with the output off only approves it. It starts when you press the output button.
+- Anything unusual switches the output off: the board restarting while it is on, a lost link to the supply,
+  a change the supply does not confirm, a refused command, a firmware update.
+- The board can't act while it, or its link, is down. Set the supply's own over-voltage and over-current cutoffs.
+
+The panel is meant for a home network you trust. Do not expose it to the internet.
+
+## Wiring (NodeMCU, 4 MB)
+
+| Supply connector | ESP8266 |
+|---|---|
+| Rx | D4 |
+| Tx | D7 |
+| GND | GND |
+| 5V | 5V |
+
+Never connect USB and the supply's 5V at the same time. On the supply, set Interface to Bluetooth.
+
+## Build
+
+1. Copy `firmware/include/secrets.example.h` to `secrets.h` and fill it in.
+2. `pio run -t upload` over USB. Later over Wi-Fi: `pio run -e ota -t upload`, with this in `ota.ini`:
+
+   ```ini
+   [env:ota]
+   upload_flags = --auth=your OTA_PASS
+   ```
+3. Open http://rk6006.local/
+
+## Checks
+
+- `pio test -e native`: output rules, without hardware
+- `python3 web/test/run.py`: the page in headless Chrome, against a simulated supply
+- `python3 tools/check_board.py <ip>`: a real board; never switches the output on
+- `python3 tools/make_demo.py demo.html`: the page with a simulated supply, to try or develop without hardware

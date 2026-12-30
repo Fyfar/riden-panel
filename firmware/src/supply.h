@@ -1,0 +1,28 @@
+// The only code that talks to the supply.
+#pragma once
+#include "board.h"
+#include "model.h"
+
+class Supply {
+ public:
+  uint16_t regs[42] = {};  // registers 0..41
+  uint16_t prot[2] = {};   // OVP, OCP
+  uint16_t opts[6] = {};   // registers 67..72
+
+  // Settings change rarely, so they are read every 10th time or when asked.
+  bool poll(bool all = false);
+  bool read(uint16_t addr, uint16_t n, uint16_t *out);
+  bool write(uint16_t addr, uint16_t val);  // true once the supply has echoed it
+
+  bool online() const { return lastOk && millis() - lastOk < 3000; }
+  bool on() const { return regs[R_ON]; }
+  uint32_t reg32(int i) const { return uint32_t(regs[i]) << 16 | regs[i + 1]; }
+  double maxVolts() const { return maxVoltsFor(regs[R_VIN] / 100.0); }
+  uint32_t lastOk = 0;  // millis() of the last good poll, 0 = never
+
+ private:
+  bool haveSlow = false;
+  uint8_t count = 0;
+};
+
+uint16_t crc16(const uint8_t *p, size_t n);

@@ -227,7 +227,7 @@ dialog label{display:flex;align-items:center;gap:12px;min-height:44px}dialog inp
 <dialog id="dlg"><form method="dialog"><h2 style="font-size:20px;margin-bottom:8px">Settings</h2>
 <label>Theme <select id="theme" class="sp"><option value="auto">Same as this device</option><option value="graphite">Graphite</option><option value="screen">RK screen</option><option value="paper">Paper</option></select></label>
 <label><input type="checkbox" id="buzz"> Beep on key press</label>
-<label><input type="checkbox" id="boot"> Turn output on when power returns</label>
+<label id="bootrow" hidden><input type="checkbox" id="boot"> The supply switches its output on at power-up</label>
 <label><input type="checkbox" id="ask"> Ask before every change to a live output</label>
 <p class="hint dim">When off, only presets ask. Changes always apply at once while the output is off.</p>
 <label>Screen brightness <input type="range" id="light" min="0" max="5"></label>
@@ -239,7 +239,7 @@ const F={vset:['Voltage','V',2,60],iset:['Current limit','A',3,6.1],ovp:['Over-v
 const fmt=(k,x)=>x.toFixed(F[k][2]);
 
 /* ---------- the supply, through the board's API ---------- */
-let dev={on:0,vset:0,iset:0,ovp:0,ocp:0,v:0,i:0,cc:0,protect:0,vmax:60,auto:[[0,60,0],[0,2,0],[0,.1,0]],seq:[-1,0,0]},seen=false,busy=0;
+let dev={on:0,vset:0,iset:0,ovp:0,ocp:0,v:0,i:0,cc:0,protect:0,vmax:60,auto:[[0,60,0],[0,2,0],[0,.1,0]],seq:[-1,0,0],armed:false},seen=false,busy=0;
 const hist=[]; // [time, volts, amps, watts], one a second
 async function api(path,form){
   const r=await fetch('/api/'+path,{signal:AbortSignal.timeout(9000),...(form&&{method:'POST',headers:{'X-Panel':'1'},body:new URLSearchParams(form)})});
@@ -294,7 +294,8 @@ function drawSet(){
   b.textContent=(dev.on?'Apply to live output: ':'Apply: ')+(ks.length>2?ks.length+' changes':ks.map(k=>fmt(k,draft[k])+' '+F[k][1]).join(', '));
   $('warn').textContent=!seen?'':blocked()?`With ${(dev.vin||0).toFixed(2)} V in, the output can reach ${vmax().toFixed(2)} V at most.`
     :want('ovp')<=want('vset')?'The over-voltage cutoff is not above the voltage, so the output would switch off at once.'
-    :want('ocp')<want('iset')?'The over-current cutoff is below the limit, so the output switches off instead of limiting current.':'';
+    :want('ocp')<want('iset')?'The over-current cutoff is below the limit, so the output switches off instead of limiting current.'
+    :dev.boot?'The supply is set to switch its output on at power-up. Clear that in Settings.':'';
   $('warn').className=$('warn').textContent?'bad':'';if(seen&&!show&&!$('warn').textContent)$('warn').textContent=ask?'Changes to a live output wait for Apply.':'Changes apply at once.';
 }
 for(const box of document.querySelectorAll('[data-k]')){
@@ -391,19 +392,19 @@ function drawAuto(){
 /* ---------- sequence: runs on the board ---------- */
 let steps=[],shown=null;
 function drawSteps(){
-  const run=dev.seq[0];
+  const run=dev.armed?99:dev.seq[0]; // approved steps can't be edited either
   $('steps').innerHTML=steps.map((q,n)=>`<div class="step${n==run?' now':''}">${q.map((x,j)=>`<label><input id="q${n}-${j}" inputmode="decimal" aria-label="Step ${n+1} ${['volts','amps','seconds'][j]}" ${run>=0?'disabled':''}><span aria-hidden="true">${'VAs'[j]}</span></label>`).join('')}<button aria-label="Remove step ${n+1}" data-n="${n}" ${run>=0||steps.length<2?'disabled':''}>×</button></div>`).join('');
   steps.forEach((q,n)=>q.forEach((x,j)=>$(`q${n}-${j}`).value=x));
   $('add').disabled=run>=0||steps.length>=10;$('loop').disabled=run>=0;
 }
 function drawSeq(){
-  const [run]=dev.seq;put('run',run>=0?'Stop':dev.on?'Run on live output':'Turn on and run');tabs[2].className=run>=0?'act':'';
-  if(run!==shown){shown=run;drawSteps();if(run>=0)$('steps').scrollTop=run*36-36}
+  const run=dev.armed?99:dev.seq[0];put('run',dev.armed?'Cancel':run>=0?'Stop':dev.on?'Run on live output':'Run at next turn-on');tabs[2].className=run>=0?'act':'';
+  if(run!==shown){shown=run;drawSteps();if(dev.seq[0]>=0)$('steps').scrollTop=run*36-36}
 }
 $('steps').onchange=e=>{const [n,j]=e.target.id.slice(1).split('-').map(Number),x=num(e.target.value);if(x>=0)steps[n][j]=Math.min([vmax(),6.1,86400][j],j==2?Math.max(1,Math.round(x)):x);e.target.value=steps[n][j]};
 $('steps').onclick=e=>{const n=e.target.dataset.n;if(n!=null){steps.splice(n,1);drawSteps()}};
 $('add').onclick=()=>{steps.push([...steps.at(-1)]);drawSteps();$('steps').scrollTop=1e4};
-$('run').onclick=()=>dev.seq[0]>=0?ctl('sequence',{run:0}):ctl('sequence',{run:1,loop:+$('loop').checked,steps:steps.map(q=>q.join()).join(';')}).then(ok=>{if(ok)undo()});
+$('run').onclick=()=>dev.armed||dev.seq[0]>=0?ctl('sequence',{run:0}):steps.some(q=>q[0]>=dev.ovp||q[0]>vmax())?void($('err').textContent=`Not started: step ${steps.findIndex(q=>q[0]>=dev.ovp||q[0]>vmax())+1} is above the over-voltage cutoff or what the supply can deliver.`):ctl('sequence',{run:1,loop:+$('loop').checked,steps:steps.map(q=>q.join()).join(';')}).then(ok=>{if(ok)undo()});
 /* ---------- trend: one strip per quantity, never two scales on one plot ---------- */
 const CH=[['Voltage','V','--v',2],['Current','A','--a',3],['Power','W','--w',2]];
 $('strips').innerHTML=CH.map(([n,,c],j)=>`<div class="strip"><div><span>${n}</span><b id="c${j}" style="color:var(${c})"></b><span class="dim" id="m${j}"></span></div><div class="plot"><svg id="g${j}" role="img" aria-label="${n} over time"></svg></div></div>`).join('');
@@ -457,17 +458,17 @@ function tick(){
   put('ton',on?hms(dev.ton):'–');put('ah',dev.ah.toFixed(3)+' Ah');put('wh',dev.wh.toFixed(2)+' Wh');
   const m=trip?['Tripped','trip']:!on?['Off','']:cc?['CC','cc']:['CV','cv'];put('mode',m[0]);$('mode').className=m[1];
   put('why',trip?trip+', so the output is off. Check the load, then turn it on again.'
-    :!on?['','Auto-off: the time is up. ','Auto-off: the charge was reached. ','Auto-off: the current dropped. ','Sequence finished. '][dev.why||0]+'Output is off.'
+    :!on?['','Auto-off: the time is up. ','Auto-off: the charge was reached. ','Auto-off: the current dropped. ','Sequence finished. ','Switched off for safety: the panel restarted while the output was on. ','Switched off for safety: the panel lost contact with the supply. ','Switched off for safety: the supply did not confirm a change. ','Switched off for safety: a command was refused. ','Switched off for the update. '][dev.why||0]+'Output is off.'
     :cc?`Holding current at ${fmt('iset',dev.iset)} A. The load wants more, so the voltage has dropped.`
     :`Holding voltage at ${fmt('vset',dev.vset)} V. The load can take ${Math.max(0,dev.iset-i).toFixed(1)} A more before the limit.`);
-  const o=$('out'),key=[on,...['vset','iset','ovp','ocp'].map(k=>fmt(k,dev[k])),dev.vmax].join();
-  if(o.dataset.key!==key){o.dataset.key=key;o.className=on?'on':'';o.innerHTML=on?'Output is on<small id="sub"></small>':`Turn output on<small>${fmt('vset',dev.vset)} V, limited to ${fmt('iset',dev.iset)} A</small>`;for(const k in draft)if(draft[k]===+fmt(k,dev[k]))delete draft[k];drawSet();drawSlots()}
+  const o=$('out'),key=[on,...['vset','iset','ovp','ocp'].map(k=>fmt(k,dev[k])),dev.vmax,dev.armed,dev.boot].join();
+  if(o.dataset.key!==key){o.dataset.key=key;o.className=on?'on':'';o.innerHTML=on?'Output is on<small id="sub"></small>':`Turn output on<small>${dev.armed?`and run the sequence: ${dev.seq[1]} step${dev.seq[1]>1?'s':''}, starting at ${steps[0]?.[0]} V, ${steps[0]?.[1]} A`:`${fmt('vset',dev.vset)} V, limited to ${fmt('iset',dev.iset)} A`}</small>`;for(const k in draft)if(draft[k]===+fmt(k,dev[k]))delete draft[k];drawSet();drawSlots()}
   if(on){const [n,all,left]=dev.seq,[armed,min,p]=dev.auto[0];
     put('sub',n>=0?`Step ${n+1} of ${all}, ${left} s left. Press to turn off`:armed?`Auto-off in ${Math.max(1,Math.ceil(min*(1-p)))} min. Press to turn off now`:'Press to turn off')}
   drawMap();if(!frozen)drawTrend();
 }
 /* ---------- settings ---------- */
-$('cfg').onclick=()=>{$('buzz').checked=dev.buzz;$('boot').checked=dev.boot;$('light').value=dev.light;$('dlg').showModal()};
+$('cfg').onclick=()=>{$('bootrow').hidden=!dev.boot;$('buzz').checked=dev.buzz;$('boot').checked=dev.boot;$('light').value=dev.light;$('dlg').showModal()};
 for(const k of ['buzz','boot'])$(k).onchange=async e=>{if(!await send({[k]:+e.target.checked}))e.target.checked=dev[k]};
 $('light').onchange=async e=>{if(!await send({light:e.target.value}))e.target.value=dev.light};
 $('ask').checked=ask;$('ask').onchange=e=>{ask=e.target.checked;try{localStorage.setItem('rk-ask',+ask)}catch{}drawSet()};
