@@ -1,0 +1,6 @@
+#logs{gap:8px 14px;padding:10px 0;border-block:1px solid var(--sline)}
+#logs label{display:flex;align-items:center;gap:8px;min-height:44px}
+#logs #logown{width:76px}
+#logsay{margin:0;font-size:14px;flex:1 1 220px}
+#logs b::before{content:"";display:inline-block;width:.6em;height:.6em;margin-right:.4em;border-radius:50%;background:var(--bad)}
+#show{max-width:100%}

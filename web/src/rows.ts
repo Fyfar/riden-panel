@@ -25,15 +25,19 @@ const lost = (rows: Row[], k: number, every: number) => {
   return d > every + LATE ? d - every : 0;
 };
 
-/** For uPlot: times, volts, amps, watts. A gap in the readings is a null. */
+/** For uPlot: times, then volts, amps and watts, each as lowest, average and highest. A gap in the readings is a null. */
 export function columns(rows: Row[], every = 1000) {
-  const x: number[] = [], v: (number | null)[] = [], i: (number | null)[] = [], p: (number | null)[] = [];
-  const add = (t: number, r?: Row) => { x.push(t); v.push(r ? r.v[1] : null); i.push(r ? r.i[1] : null); p.push(r ? r.p : null); };
+  const times: number[] = [], of = () => [[], [], []] as (number | null)[][], v = of(), i = of(), p: (number | null)[] = [];
+  const add = (t: number, r?: Row) => {
+    times.push(t);
+    for (let n = 0; n < 3; n++) v[n].push(r ? r.v[n] : null), i[n].push(r ? r.i[n] : null);
+    p.push(r ? r.p : null);
+  };
   rows.forEach((r, k) => {
     if (lost(rows, k, every)) add(r.t - every);
     add(r.t, r.f & NONE ? undefined : r);
   });
-  return [x, v, i, p] as [number[], ...(number | null)[][]];
+  return { times, lines: [v, i, [p, p, p]] };
 }
 
 interface Figures { v: Range; i: Range; p: Range; ah: number; wh: number; time: number; missing: number }
@@ -64,10 +68,11 @@ export function figures(rows: Row[], from: number, to: number, every = 1000, eac
   return f;
 }
 
-export type Kind = 'on' | 'off' | 'cc' | 'cv' | 'ovp' | 'ocp' | 'trip' | 'keypad' | 'silent' | 'back' | 'power';
+export type Kind = 'on' | 'off' | 'cc' | 'cv' | 'ovp' | 'ocp' | 'trip' | 'keypad' | 'silent' | 'back' | 'power' | 'set' | 'step' | 'mark' | 'dropped';
 /** What usually means trouble. */
 export const BAD: Kind[] = ['cc', 'ovp', 'ocp', 'trip'];
-export interface Mark { t: number; kind: Kind }
+/** n: number of the mark or step, or why the output went off. v, i: the settings at that time. */
+export interface Mark { t: number; kind: Kind; n?: number; v?: number; i?: number }
 
 function silence(before: number, is: number): Kind[] {
   if (!(is & NONE)) return before & NONE ? ['back'] : [];
@@ -141,17 +146,17 @@ function power(rows: Row[]): Mark[] {
 }
 
 interface Label { x: number; text: string; all: Mark[] }
-/** Puts marks that would cover each other under one label with a count. x: where a time is, wide: how wide a text is,
+/** Puts marks that would cover each other under one label with a count, named after the first that means trouble. x: where a time is, wide: how wide a text is,
  * most: where the last one has to end. */
-export function labels(all: Mark[], x: (t: number) => number, text: (kind: Kind) => string, wide: (text: string) => number, most: number): Label[] {
+export function labels(all: Mark[], x: (t: number) => number, text: (m: Mark) => string, wide: (text: string) => number, most: number): Label[] {
   const out: Label[] = [];
   let free = -Infinity;
   for (const m of all) {
-    const last = out.at(-1), at = Math.min(x(m.t), most - wide(`${text(m.kind)} +99`));
+    const last = out.at(-1), at = Math.min(x(m.t), most - wide(`${text(m)} +99`));
     if (last && at < free) {
       last.all.push(m);
-      last.text = `${text(last.all[0].kind)} +${last.all.length - 1}`;
-    } else out.push({ x: at, text: text(m.kind), all: [m] });
+      last.text = `${text(last.all.find(x => BAD.includes(x.kind)) ?? last.all[0])} +${last.all.length - 1}`;
+    } else out.push({ x: at, text: text(m), all: [m] });
     const l = out.at(-1)!;
     free = l.x + wide(l.text);
   }
@@ -165,16 +170,18 @@ export const stamp = (t: number) => {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 };
 
-/** Every row there is. */
-export function csv(rows: Row[], every = 1000) {
-  const events = new Map<number, string>(), out = ['time,elapsed_s,v_min,v_avg,v_max,a_min,a_avg,a_max,w_avg,ah,wh,output,mode,event'];
-  for (const m of marks(rows)) events.set(m.t, events.has(m.t) ? `${events.get(m.t)} ${m.kind}` : m.kind);
-  let start = 0;
+/** Every row there is, each with what happened since the one before. */
+export function csv(rows: Row[], every = 1000, all = marks(rows)) {
+  const out = ['time,elapsed_s,v_min,v_avg,v_max,a_min,a_avg,a_max,w_avg,ah,wh,output,mode,event'];
+  let start = 0, next = 0;
   figures(rows, -Infinity, Infinity, every, (k, f) => {
     const { t, f: flags, v, i, p } = rows[k], none = flags & NONE;
     start ||= t;
+    const first = next;
+    while (next < all.length && (all[next].t <= t || k == rows.length - 1)) next++;
+    const events = all.slice(first, next).map(m => (m.kind == 'mark' || m.kind == 'step' ? m.kind + m.n : m.kind)).join(' ');
     out.push([stamp(t), Math.round((t - start) / 1000), ...(none ? Array(7).fill('') : [...v.map(x => x.toFixed(2)), ...i.map(x => x.toFixed(3)), p.toFixed(2)]),
-      f.ah.toFixed(6), f.wh.toFixed(6), none ? '' : flags & ON ? 'on' : 'off', none || !(flags & ON) ? '' : mode(flags), events.get(t) ?? ''].join());
+      f.ah.toFixed(6), f.wh.toFixed(6), none ? '' : flags & ON ? 'on' : 'off', none || !(flags & ON) ? '' : mode(flags), events].join());
   });
   return out.join('\r\n') + '\r\n';
 }

@@ -7,7 +7,9 @@ import { useSize } from './useSize';
 
 interface PlotProps {
   id: string; label: string; unit: string; colour: string;
-  times: number[]; values: (number | null)[];
+  times: number[];
+  /** Lowest, average and highest. */
+  line: (number | null)[][];
   from: number; to: number; marks: Mark[];
   /** Draws the strip that shows CC and CV. */
   strip?: Row[];
@@ -72,16 +74,24 @@ function draw(u: uPlot, p: PlotProps, label: () => void) {
   ctx.restore();
 }
 
+/** The date at midnight, otherwise the time. */
+function tick(d: Date, step: number) {
+  if (step >= 3.6e6 && !d.getHours() && !d.getMinutes()) return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...(step < 60000 && { second: '2-digit' }) });
+}
+
 function options(p: { current: PlotProps }, width: number, height: number): uPlot.Options {
   const { unit, colour, axis } = p.current;
   let label = () => {};
+  const edge = { stroke: 'transparent', width: 0, points: { show: false } };
   return {
     width, height, ms: 1, padding: [0, 0, 0, 0], legend: { show: false },
     scales: { x: { range: (_, min, max) => [min, max] }, y: { range: (_, _min, max) => [0, nice(Math.max((max ?? 0) * 1.3, 0.1))] } },
     axes: [{ show: !!axis, size: AXIS, font: FONT, stroke: () => css('--sdim'), grid: { show: false }, ticks: { show: false }, gap: 6, space: 90,
-      values: (_, at, _axis, _space, step) => at.map(x => new Date(x).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...(step < 60000 && { second: '2-digit' }) })) },
+      values: (_, at, _axis, _space, step) => at.map(x => tick(new Date(x), step)) },
     { show: false }],
-    series: [{}, { stroke: () => css(colour), width: 2, points: { show: false } }],
+    series: [{}, { stroke: () => css(colour), width: 2, points: { show: false } }, edge, edge],
+    bands: [{ series: [3, 2], fill: () => `color-mix(in srgb,${css(colour)} 35%,transparent)` }],
     cursor: { sync: { key: 'trend' }, y: false, drag: { x: true, y: false, setScale: false }, bind: { dblclick: () => null } },
     hooks: {
       drawClear: [u => { label = grid(u, unit); }],
@@ -99,13 +109,13 @@ function options(p: { current: PlotProps }, width: number, height: number): uPlo
 
 /** One quantity over time. */
 export function Plot(props: PlotProps) {
-  const { ref, size } = useSize<HTMLDivElement>(), { W, H } = size.value, { times, values, from, to, marks } = props;
+  const { ref, size } = useSize<HTMLDivElement>(), { W, H } = size.value, { times, line, from, to, marks } = props;
   const p = useRef(props), plot = useRef<uPlot>(null);
   p.current = props;
   const height = H + (props.axis ? AXIS : 0), ready = W > 0 && H > 0;
   useEffect(() => {
     if (!ready) return;
-    const u = plot.current = new uPlot(options(p, W, height), [[], []], ref.current!), again = () => u.redraw(false);
+    const u = plot.current = new uPlot(options(p, W, height), [[], [], [], []], ref.current!), again = () => u.redraw(false);
     const theme = new MutationObserver(again);
     theme.observe(document.documentElement, { attributeFilter: ['data-skin'] });
     document.fonts.ready.then(() => { if (plot.current == u) again(); });
@@ -119,10 +129,10 @@ export function Plot(props: PlotProps) {
   useEffect(() => {
     const u = plot.current;
     u?.batch(() => {
-      u.setData([times, values], false);
+      u.setData([times, line[1], line[0], line[2]], false);
       u.setScale('x', { min: from, max: to });
     });
-  }, [ready, times, values, from, to, marks]);
+  }, [ready, times, line, from, to, marks]);
   const sync = () => plot.current?.syncRect(); // it remembers where it is on the page, but texts above it come and go
   return <div class="plot" id={props.id} ref={ref} onMouseMoveCapture={sync} onMouseDownCapture={sync} role="img" aria-label={props.label} />;
 }

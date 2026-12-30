@@ -18,7 +18,7 @@ def browser():
     n = 0
     while time.time() < stop:
         if n % 20 == 0:
-            for path in ("/", "/api/history", "/api/presets", "/api/sequence"):
+            for path in ("/", "/api/history", "/api/presets", "/api/sequence", "/api/log/index", "/api/log/data?sector=0&count=8"):
                 body = get(path)
                 if path == "/" and body and not gzip.decompress(body).rstrip().endswith(b"</html>"):
                     errors.append("page is damaged")

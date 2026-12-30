@@ -16,6 +16,7 @@
 static AsyncWebServer web(80);
 static Supply *s;
 static Control *c;
+static Log *logger;
 
 struct Reply {
   int code;
@@ -68,21 +69,24 @@ static bool ownHost(AsyncWebServerRequest *r) {
 }
 
 static Reply stateReply() {
-  static char b[1024];
+  static char b[1200];
   snprintf(b, sizeof b,
            "{\"online\":%s,\"on\":%d,\"v\":%.2f,\"i\":%.3f,\"p\":%.2f,\"vset\":%.2f,\"iset\":%.3f,"
            "\"ovp\":%.2f,\"ocp\":%.3f,\"vin\":%.2f,\"vmax\":%.2f,\"temp\":%d,\"ah\":%.3f,\"wh\":%.3f,"
            "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
            "\"model\":%u,\"fw\":%.2f,\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
-           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"released\":%s,\"port\":%s,\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d}",
+           "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f],\"armed\":%s,\"released\":%s,\"port\":%s,\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
+           "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d}}",
            s->online() ? "true" : "false", s->regs[18], s->regs[10] / 100.0, s->regs[11] / 1000.0, s->reg32(12) / 100.0,
            s->regs[8] / 100.0, s->regs[9] / 1000.0, s->prot[0] / 100.0, s->prot[1] / 1000.0, s->regs[14] / 100.0, s->maxVolts(),
            s->regs[4] ? -s->regs[5] : s->regs[5], s->reg32(38) / 1000.0, s->reg32(40) / 1000.0, s->regs[17], s->regs[16], s->regs[15],
            (unsigned long)c->secondsOn(), s->opts[1], s->opts[2], s->opts[5], s->regs[0], s->regs[3] / 100.0, s->reg32(1),
-           VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, millis() / 1000, ESP.getFreeHeap(), (unsigned long)flashErases(), ESP.getResetReason().c_str(),
+           VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetReason().c_str(),
            c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
            c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps,
-           fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", setupName(), setupPass(), txPower(), txFull() ? "true" : "false", c->why);
+           fmax(0, c->secondsLeft()), c->armed ? "true" : "false", c->released ? "true" : "false", c->saved.scpiPort ? "true" : "false", setupName(), setupPass(), txPower(), txFull() ? "true" : "false", c->why,
+           logger->running() ? "true" : "false", (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
+           (unsigned long)logger->room(), logger->marks, logger->ended);
   return {200, b, "application/json"};
 }
 
@@ -153,7 +157,58 @@ static Reply handleSetupPass(const Args &a) {
 static Reply handleUpdate(const Args &a) {
   String problem = updateStart(*s, *c, a.get("size").toInt(), strtoul(a.get("crc").c_str(), nullptr, 10));
   if (problem.length()) return {400, problem};
+  logger->watch();  // the output has just gone off
+  logger->stop(END_UPDATE);
+  logger->finish();
   return {200, IMAGE};
+}
+
+// POST /api/log/start with every = seconds per row, time = seconds since 1970, output = 1: end when the output turns off.
+static Reply startLog(const Args &a) {
+  long every = a.get("every").toInt();
+  uint32_t time = strtoul(a.get("time").c_str(), nullptr, 10);
+  if (a.get("every") != String(every)) every = 0;
+  if (!time) return {400, "time is missing"};
+  const char *problem = logger->start(every < 0 ? 0 : every, time, a.get("output") == "1");
+  if (*problem) return {400, problem};
+  return stateReply();
+}
+
+// POST /api/log/stop
+static Reply stopLog(const Args &) {
+  logger->stop(END_USER);
+  return stateReply();
+}
+
+// POST /api/log/mark: a numbered mark at this moment.
+static Reply markLog(const Args &) {
+  if (!logger->mark()) return {409, "no log is running"};
+  return stateReply();
+}
+
+// The first bytes of each sector, one after the other. See log.h for what is in them.
+static void sendSectors(AsyncWebServerRequest *r, uint32_t first, uint32_t count, uint32_t bytes) {
+  auto *res = r->beginResponse("application/octet-stream", count * bytes, [=](uint8_t *out, size_t room, size_t at) {
+    size_t done = 0;
+    while (done < room && at + done < count * bytes) {
+      uint32_t part[32], pos = (at + done) % bytes, skip = pos % 4;  // flash is read in words
+      uint32_t n = std::min({uint32_t(sizeof part) - skip, bytes - pos, uint32_t(room - done)});
+      logger->read(first + (at + done) / bytes, pos - skip, (uint8_t *)part, (skip + n + 3) & ~3u);
+      memcpy(out + done, (uint8_t *)part + skip, n);
+      done += n;
+    }
+    return done;
+  });
+  res->addHeader("Cache-Control", "no-store");
+  r->send(res);
+}
+
+// GET /api/log/data with sector and count.
+static void sendLog(AsyncWebServerRequest *r) {
+  long first = r->arg("sector").toInt(), count = r->arg("count").toInt();
+  bool fits = r->hasArg("sector") && first >= 0 && count > 0 && count <= long(LOG_SECTORS) && first <= long(LOG_SECTORS) - count;
+  if (!fits) return r->send(400, "text/plain", "there is no such sector");
+  sendSectors(r, first, count, Log::SECTOR);
 }
 
 // Oldest to newest, one Reading a second, little-endian.
@@ -209,9 +264,10 @@ template <Reply (*run)(const Args &)> static void post(AsyncWebServerRequest *r)
   queue(r, run);
 }
 
-void httpBegin(Supply &supply, Control &control) {
+void httpBegin(Supply &supply, Control &control, Log &log) {
   s = &supply;
   c = &control;
+  logger = &log;
   networkRoutes(web);
   web.on("/", HTTP_GET, [](AsyncWebServerRequest *r) {
     if (viaSetup(r) && !isOwn(r)) return toSetup(r);  // a phone looking for the internet
@@ -224,6 +280,11 @@ void httpBegin(Supply &supply, Control &control) {
   web.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendHistory(r); });
   web.on("/api/presets", HTTP_GET, get<sendPresets>);
   web.on("/api/sequence", HTTP_GET, get<sendSequence>);
+  web.on("/api/log/index", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendSectors(r, 0, LOG_SECTORS, sizeof(LogHead)); });
+  web.on("/api/log/data", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendLog(r); });
+  web.on("/api/log/start", HTTP_POST, post<startLog>);
+  web.on("/api/log/stop", HTTP_POST, post<stopLog>);
+  web.on("/api/log/mark", HTTP_POST, post<markLog>);
   web.on("/api/port", HTTP_POST, post<handlePort>);
   web.on("/scpi", HTTP_POST, post<handleScpi>);
   web.on("/api/tx", HTTP_POST, post<handleTx>);
@@ -233,6 +294,8 @@ void httpBegin(Supply &supply, Control &control) {
   updateRoutes(web, [](AsyncWebServerRequest *r) { return r->header("X-Panel") == "1"; });
   web.begin();
 }
+
+bool httpWaiting() { return !jobs.empty(); }
 
 // One job per pass, so the safety rules get their turn in between.
 void httpLoop() {

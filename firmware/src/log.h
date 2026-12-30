@@ -1,0 +1,81 @@
+// Records readings for hours, into flash. The rules:
+// - Flash is written only while a log is running, and only in the area set aside for it.
+// - Nothing here can switch the output or hold it up: the main loop calls save(), and each call does one short step.
+// - Flash wears out by erasing. Rows are added to a ring of sectors, each erased once per round. A log never overwrites itself.
+//
+// A sector is a LogHead and SLOTS slots of 16 bytes, read by web/src/log.ts. Slots are written in order, once each.
+#pragma once
+#include "control.h"
+
+struct LogHead {
+  uint32_t magic, sum;  // sum: crc16 of the rest
+  uint32_t seq;         // rises with every sector ever used. That of a log's first sector, seq - nth, is the log's id
+  uint32_t start;       // seconds since 1970, from the browser
+  uint32_t rows;        // rows of this log in the sectors before
+  uint16_t every, nth;  // seconds per row; sectors of this log before this one
+  uint32_t spare[2];
+};
+struct alignas(4) LogSlot {
+  uint8_t kind = 0;  // 0xFF = not written. Bit 7 clear: a row with LogFlags. Set: an event
+  uint8_t sum = 0;   // low byte of the crc16 with this byte 0
+  union {
+    struct { uint16_t v[3], i[3], p; } row;                     // min, avg, max: V x100, A x1000; average W x100
+    struct __attribute__((packed)) { uint16_t value; uint32_t at; uint16_t v, i, spare[2]; } event;  // at: seconds since the start; v, i: the settings
+  };
+  LogSlot() : row() {}
+};
+static_assert(sizeof(LogHead) == 32 && sizeof(LogSlot) == 16, "the page reads this layout");
+
+enum LogFlags : uint8_t { L_ON = 1, L_CC = 2, L_CV = 4, L_NONE = 8, L_KEYPAD = 16 };  // seen during the row; NONE = no reading
+enum LogEvent : uint8_t { E_ON = 1, E_OFF, E_TRIP, E_SET, E_STEP, E_SILENT, E_KEYPAD, E_BACK, E_MARK, E_DROPPED, E_END };
+enum LogEnd : uint8_t { END_NONE, END_USER, END_OUTPUT, END_FULL, END_UPDATE, END_FLASH };
+
+class Log {
+ public:
+  static const uint32_t SECTOR = 4096, SLOTS = (SECTOR - sizeof(LogHead)) / 16;
+  Log(const Supply &supply, const Control &control) : s(supply), c(control) {}
+
+  void begin();  // finds the newest log
+  const char *start(uint32_t every, uint32_t time, bool withOutput);  // "" or why not
+  void stop(LogEnd why);
+  bool mark();
+  void watch();          // takes new readings and closes rows; call it all the time
+  void save(bool busy);  // at most one erase or write. busy: something more important waits
+  void finish();         // saves everything now, before a restart
+  // Flash with what is not saved yet laid over it.
+  void read(uint32_t n, uint32_t from, uint8_t *out, uint32_t size) const;  // n: the sector
+
+  bool running() const { return active; }
+  uint32_t id = 0, startTime = 0, rows = 0;  // of the running or the last log since the start
+  uint16_t every = 0, marks = 0;
+  LogEnd ended = END_NONE;
+  uint32_t erases = 0;
+  uint32_t room() const;  // slots left
+
+ private:
+  static const uint8_t PAGE = 256 / 16, WAITING = 24;
+  const Supply &s;
+  const Control &c;
+  bool active = false, ending = false, withOutput = false, ready = false;  // ready: the present sector has its head
+  uint32_t newest = LOG_SECTORS - 1, lastSeq = 0;
+  uint32_t sector = 0, used = 0, tried = 0, nth = 0, saved = 0;  // saved: rows in flash
+  uint8_t bad = 0;                                                // sectors in a row that failed
+  LogSlot wait[WAITING];
+  uint8_t waiting = 0;
+  uint32_t rowAt = 0, waitSince = 0;
+  // the row being collected
+  uint32_t seen = 0, sum[3] = {}, count = 0;
+  LogSlot now;
+  // for events
+  uint8_t was = 0;
+  uint16_t wasV = 0, wasI = 0, wasTrip = 0, dropped = 0, budget = 0;
+  int8_t wasStep = -1;
+
+  void closeRow();
+  void push(LogSlot &slot);
+  void event(LogEvent type, uint16_t value = 0);
+  void compare(uint8_t is);
+  bool write(uint32_t from, const void *data, uint32_t n);
+  bool open();
+  void next(bool failed);
+};
