@@ -3,7 +3,7 @@ import { computed, effect, signal } from '@preact/signals';
 import { FIELD, fmt, KEYS, type Key } from '../format';
 import { dev, send } from './supply';
 
-export type Draft = Partial<Record<Key, number>>;
+type Draft = Partial<Record<Key, number>>;
 export const draft = signal<Draft>({});
 /** Waiting for the Apply button. */
 export const held = signal(false);
@@ -24,7 +24,7 @@ export function setAsk(on: boolean) {
 export const want = (k: Key) => draft.value[k] ?? dev.value[k];
 export const staged = computed(() => KEYS.filter(k => k in draft.value));
 /** It would switch a live output off, so it waits for Apply. */
-export const trips = () => !!dev.value.on && want('vset') >= want('ovp');
+const trips = () => !!dev.value.on && want('vset') >= want('ovp');
 /** More than the supply can deliver. A value already set stays valid when the input sags. */
 export const blocked = () => (draft.value.vset ?? 0) > dev.value.vmax;
 export const waiting = computed(() => staged.value.length > 0 && (held.value || blocked() || trips()));

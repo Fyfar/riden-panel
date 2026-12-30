@@ -117,7 +117,10 @@ static Reply handleScpi(const Args &a) {
   static Scpi scpi(*s, *c, storeSaved);
   std::string out = scpi.run(a.get("cmd").c_str());
   std::string errors = scpi.errors();
+  // The reply holds copies of both.
+  // cppcheck-suppress returnDanglingLifetime
   if (scpi.refused || scpi.failed) return {scpi.refused ? 400 : 502, errors.c_str()};
+  // cppcheck-suppress returnDanglingLifetime
   return {200, out.c_str()};
 }
 

@@ -15,8 +15,8 @@ class Panel:
     def state(self):
         return self.get("/api/state")
 
-    def post(self, path, headers={"X-Panel": "1"}, **form):
-        r = urllib.request.Request(self.base + path, urllib.parse.urlencode(form).encode(), headers)
+    def post(self, path, headers=None, **form):
+        r = urllib.request.Request(self.base + path, urllib.parse.urlencode(form).encode(), {"X-Panel": "1"} if headers is None else headers)
         try:
             return 200, urllib.request.urlopen(r, timeout=8).read().decode()
         except urllib.error.HTTPError as e:

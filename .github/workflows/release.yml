@@ -1,54 +1,58 @@
-# A tag like v0.1.0 tests, builds and publishes that version, and puts it on the installer page.
+# Publishing a release on GitHub (tag v1.2.3) builds that version, adds the firmware to the release and updates the
+# installer page. Nothing else changes them, not even a push to main.
 name: release
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 permissions:
   contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
-  build:  # runs downloaded tools, so it may not write to the repository
+  checks:
+    uses: ./.github/workflows/checks.yml
+  build: # runs downloaded tools, so it may not write to the repository
+    needs: checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ github.event.release.tag_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - uses: actions/setup-node@v4
-        with: { node-version: "24", cache: npm, cache-dependency-path: web/package-lock.json }
       - name: The tag must match the version in main.cpp
-        run: grep -qxF "#define PANEL_VERSION \"${GITHUB_REF_NAME#v}\"" firmware/src/main.cpp
-      - run: pip install platformio==6.1.19
-      - run: pio test -e native
-      - run: npm ci && npm test
-        working-directory: web
-      - run: python3 web/test/run.py
+        run: grep -qxF "#define PANEL_VERSION \"${TAG#v}\"" firmware/src/main.cpp
+      - uses: ./.github/actions/setup
       - run: pio run
       - run: tools/build_installer.sh site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with: { path: site }
-      - name: Collect the release files
+      - name: Collect the files for the release
         run: |
-          mkdir release
-          cp "docs/releases/${GITHUB_REF_NAME#v}.md" release/notes.md
-          cp .pio/build/esp8266/firmware.bin "release/riden-panel-${GITHUB_REF_NAME#v}-esp8266.bin"
-          cd release && sha256sum ./*.bin > "riden-panel-${GITHUB_REF_NAME#v}-esp8266.bin.sha256"
-      - uses: actions/upload-artifact@v4
-        with: { name: release, path: release, if-no-files-found: error }
-  publish:
+          mkdir release && cd release
+          cp ../.pio/build/esp8266/firmware.bin "riden-panel-${TAG#v}-esp8266.bin"
+          sha256sum ./*.bin > "riden-panel-${TAG#v}-esp8266.bin.sha256"
+      - uses: actions/upload-artifact@v7
+        with: { name: release, path: release, if-no-files-found: error, retention-days: 1 }
+  upload:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: release }
-      - run: gh release create "$GITHUB_REF_NAME" ./*.bin ./*.sha256 --verify-tag --prerelease --title "Riden Panel ${GITHUB_REF_NAME#v}" --notes-file notes.md
+      - run: gh release upload "$TAG" ./*.bin ./*.sha256 --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
   installer:
-    needs: publish
+    needs: upload
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
@@ -57,4 +61,4 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - id: pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

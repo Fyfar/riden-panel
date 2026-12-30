@@ -17,6 +17,7 @@ class Supply {
   bool online() const { return lastOk && millis() - lastOk < 3000; }
   bool on() const { return regs[R_ON]; }
   // The value of a polled register: 0..41, 67..72, 82 or 83.
+  // cppcheck-suppress [arrayIndexOutOfBoundsCond, negativeIndex]
   uint16_t held(uint16_t r) const { return r < 42 ? regs[r] : r < R_OVP ? opts[r - 67] : prot[r - R_OVP]; }
   uint32_t reg32(int i) const { return uint32_t(regs[i]) << 16 | regs[i + 1]; }
   double maxVolts() const { return maxVoltsFor(regs[R_VIN] / 100.0); }

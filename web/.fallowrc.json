@@ -1,0 +1,17 @@
+{
+  // The tests are started by vitest and run.py, the simulated supply by "npm run dev" and "npm run demo".
+  "entry": ["test/*.{js,ts}", "fake/main.tsx"],
+  "duplication": { "threshold": 0.01 },
+  "health": {
+    "maxCyclomatic": 15,
+    "maxCognitive": 15,
+    "maxUnitSize": 60,
+    // Dead code and duplication still count there; complexity would only describe the tests.
+    "ignore": ["test/**", "fake/**"],
+    "thresholdOverrides": [
+      { "files": ["src/**/*.tsx"], "maxCyclomatic": 20, "maxCognitive": 25, "maxUnitSize": 110, "reason": "JSX && and ?: score as branches, and a view reads as one unit" }
+    ]
+  },
+  // Needs coverage data. The page is tested as a whole in Chrome, which gives none.
+  "rules": { "high-crap-score": "off" }
+}

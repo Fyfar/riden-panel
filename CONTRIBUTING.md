@@ -51,11 +51,15 @@ Run these in `web/`, after `npm ci`:
 
 ## Checks
 
-GitHub runs the first three on every push. No hardware is needed for them.
+GitHub runs these for every pull request, and all of them have to pass before it can be merged. No hardware is needed.
 
 - `pio test -e native`: output rules and commands
+- `pio check -e esp8266 --skip-packages`: code quality of the firmware (cppcheck)
+- `pio run`: has to build without warnings
 - `npm test` in `web/`: types and logic of the page
+- `npx fallow` in `web/`: unused code, duplicates and functions that have grown too complex
 - `python3 web/test/run.py`: the whole page in headless Chrome
+- `ruff check` and `actionlint`: the Python scripts and the workflows
 
 These need a real board. Run them from the project folder:
 
@@ -82,6 +86,7 @@ Then run `pio run -e ota -t upload`. An update switches the output off.
 ## Making a release
 
 1. Run the checks for a real board, the one with the output included.
-2. Change `PANEL_VERSION` in `firmware/src/main.cpp` and describe the release in `docs/releases/<version>.md`.
-3. Push a tag such as `v0.1.0`. GitHub tests and builds it, publishes the release and updates the
-   [installer](https://fyfar.github.io/riden-panel/). The page is in `installer/`.
+2. Change `PANEL_VERSION` in `firmware/src/main.cpp` and merge that.
+3. Publish a release on GitHub with a new tag, such as `v0.1.0`. GitHub then tests and builds that version, adds the
+   firmware to the release and updates the [installer](https://fyfar.github.io/riden-panel/). Pushes to `main` change
+   neither. The page is in `installer/`.

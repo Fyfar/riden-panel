@@ -1,0 +1,5 @@
+line-length = 160
+builtins = ["Import", "env"]  # PlatformIO gives these to tools/build_page.py
+[lint]
+select = ["E", "F", "B", "UP", "PLW"]
+ignore = ["E401", "E701", "E702", "E501", "B905"]  # short scripts: imports and statements may share a line

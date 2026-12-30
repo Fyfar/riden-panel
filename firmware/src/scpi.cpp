@@ -416,6 +416,8 @@ static size_t collect(scpi_t *x, const char *data, size_t n) {
 }
 static scpi_interface_t INTERFACE = {nullptr, collect, nullptr, nullptr, nullptr};
 
+// run() fills want before it is used.
+// cppcheck-suppress uninitMemberVar
 Scpi::Scpi(Supply &supply, Control &control, void (*store)(const Saved &)) : s(supply), c(control), store(store) {
   SCPI_Init(&ctx, COMMANDS, &INTERFACE, scpi_units_def, "", "", "", "", buffer, sizeof buffer, queue, 8);
   ctx.user_context = this;

@@ -1,0 +1,18 @@
+name: Set up the firmware tools
+description: PlatformIO with its downloads cached, and Node.js with the page's packages
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with: { python-version: "3.12" }
+    - uses: actions/setup-node@v7
+      with: { node-version: "24", cache: npm, cache-dependency-path: web/package-lock.json }
+    - uses: actions/cache@v6
+      with:
+        path: ~/.platformio
+        key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+    - run: pip install platformio==6.1.19
+      shell: bash
+    - run: npm ci
+      shell: bash
+      working-directory: web
