@@ -3,10 +3,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { clock, fmt, hms } from '../format';
 import { columns, csv, figures, inside, labels, marks, places, stamp, tone, type Figures, type Mark, type Pair, type Row } from '../rows';
 import { follow, loading, logs, open, opened } from '../state/logs';
+import { editing } from '../state/steps';
 import { dev, hist } from '../state/supply';
 import { t } from '../text/en';
 import { DeleteLog, LogStatus, StartLog } from './Logs';
 import { Cursors } from '../ui/Cursors';
+import { download } from '../ui/download';
 import { Plot } from '../ui/Plot';
 import { useSize } from '../ui/useSize';
 import { useTouchZoom } from '../ui/touchZoom';
@@ -16,13 +18,7 @@ import '../styles/trend.css';
 const STRIPS = [{ unit: 'V', colour: '--v', digits: 2, of: 'v' }, { unit: 'A', colour: '--a', digits: 3, of: 'i' }, { unit: 'W', colour: '--w', digits: 2, of: 'p' }] as const;
 const SHORTEST = 5000;
 
-function save(rows: Row[], every: number, all: Mark[]) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv(rows, every, all)], { type: 'text/csv' }));
-  a.download = `riden ${stamp(rows.at(-1)!.t).replaceAll(':', '-')}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-}
+const save = (rows: Row[], every: number, all: Mark[]) => download(`riden ${stamp(rows.at(-1)!.t).replaceAll(':', '-')}.csv`, csv(rows, every, all));
 
 const name = (m: Mark) => t.trend.marks[m.kind] + (m.kind == 'mark' || m.kind == 'step' ? ` ${m.n}` : '');
 function say(m: Mark) {
@@ -147,7 +143,7 @@ export function Trend() {
   }
   const touch = useTouchZoom(() => strips.current!.querySelector('.plot')!.getBoundingClientRect(), from, to, !!view.value, show);
 
-  return <section id="trend" class="scr">
+  return <section id="trend" class="scr" hidden={editing.value}>
     <div class="row"><h2>{t.trend.title}</h2>
       <Source choose={id => { hover.value = null; open(id); }} />
       <StartLog />

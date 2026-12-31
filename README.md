@@ -142,6 +142,16 @@ address the setup page showed you.
 - **Sequence** runs your steps one after another. Press **Run at next turn-on**, then the output button. **Off** in a step
   switches the output off for that time. The next step switches it back on by itself. **Stop at current limit** ends the sequence and
   switches the output off when the supply limits the current (CC). Each step gets 1.5 seconds to settle first.
+  - **Edit** opens the steps in place of the chart. Changes are kept on the board at once and start nothing.
+  - **Export** saves the steps as a CSV file and **Import** reads one, also from a spreadsheet. Your steps stay as they are until you press
+    **Accept**. A file looks like this:
+
+    ```csv
+    type,volts,amps,seconds
+    hold,5,1,10
+    off,,,5
+    hold,12,0.5,60
+    ```
 - **Disconnect** gives you the supply's own buttons back, after about 5 seconds. They are locked while the board talks to the
   supply. **Connect**, or opening the page again, takes over.
 

@@ -2,6 +2,7 @@ import { effect } from '@preact/signals';
 import { render, type ComponentChildren } from 'preact';
 import './styles/base.css';
 import './styles/layout.css';
+import { Editor } from './panels/Editor';
 import { Footer } from './panels/Footer';
 import { Header } from './panels/Header';
 import { OpMap } from './panels/OpMap';
@@ -28,6 +29,7 @@ export function start(extra?: ComponentChildren) {
       <Readings />
       <Controls><Output /><Setpoints /><OpMap /></Controls>
       <Trend />
+      <Editor />
     </main>
     <Footer />
     <Settings />

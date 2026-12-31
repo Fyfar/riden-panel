@@ -1,0 +1,22 @@
+#editor{display:flex;flex-direction:column;gap:10px;outline-offset:-2px}
+#editor:focus{outline:0}
+#editor button{min-height:32px;padding:0 9px;font-size:14px}#editor select,#editor .step input{min-height:32px;font-size:14px}
+#editor .do button:last-child{font-size:18px;line-height:1}
+#editor select{border-color:var(--sline);width:100%}
+.previews{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;font-size:14px}.previews .prev{height:44px}.previews span{align-self:end}
+#steps{list-style:none;margin:0;padding:0;display:grid;gap:6px;align-content:start}
+.step{display:grid;grid-template-columns:18px 84px repeat(3,minmax(64px,1fr)) auto;gap:6px;align-items:center}
+.step b{color:var(--sdim);font-size:14px;font-weight:600}.step .rest{grid-column:span 2;padding:0 9px;font-size:14px}
+.step label{position:relative}.step label span{position:absolute;right:8px;top:0;bottom:0;display:flex;align-items:center;color:var(--sdim);font-size:14px;pointer-events:none}
+.step .do{display:flex;gap:4px}
+.step.wrong input:first-child{border-color:var(--sline)}.step.wrong b{color:var(--bad)}.why{grid-column:2/-1;margin:0;color:var(--bad);font-size:14px}
+#badfile,#fromfile{padding:8px 12px;border:1px solid var(--bad);border-radius:4px;font-size:14px}#fromfile{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-color:var(--sdim)}
+#badfile p,#fromfile p,#locked{margin:0}#fromfile p{flex:1 1 200px}#badfile ul{margin:4px 0 0;padding-left:18px}
+#editor>.row:last-child{font-size:14px}
+@media not all and (pointer:fine){#editor button,#editor select,#editor .step input{min-height:44px}#editor select,#editor .step input{font-size:16px}#editor .do button{min-width:44px}}
+/* beside the controls: only the steps scroll, so the output button stays on the screen */
+@media(min-width:700px){#editor{grid-area:trend;height:0;min-height:100%}#steps{flex:1;overflow-y:auto;min-height:44px}}
+/* narrow: the buttons of a step get a line of their own */
+@container ed (max-width:599px){.step{grid-template-columns:18px 84px repeat(3,minmax(0,1fr));padding-bottom:6px;border-bottom:1px solid var(--sline)}.step .do{grid-column:2/-1;justify-content:end}}
+#editor{container:ed/inline-size}
+@media(min-width:1100px){#editor{padding:16px 24px}}
