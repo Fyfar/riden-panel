@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 extern const char VERSION[];
 
@@ -59,7 +60,7 @@ static scpi_result_t say(scpi_t *x, const char *format, double value) {
 static bool ready(scpi_t *x) {
   Scpi &q = self(x);
   if (q.c.updating) q.error(SCPI_ERROR_SETTINGS_CONFLICT, "an update is being installed");
-  else if (q.c.released && !q.remote) q.error(SCPI_ERROR_SETTINGS_CONFLICT, "the keypad is unlocked, send SYST:REM first");
+  else if (q.c.released && !q.remote) q.error(SCPI_ERROR_SETTINGS_CONFLICT, "the supply was disconnected, send SYST:REM first");
   else if (!q.c.released && !q.s.online()) q.error(SCPI_ERROR_HARDWARE_MISSING, "the supply is not answering");
   else return true;
   return false;
@@ -331,10 +332,10 @@ static scpi_result_t local(scpi_t *x) {
   bool pending = false;  // earlier parts of the line may still change the answer
   for (int32_t w : p.want) pending |= w >= 0;
   if (p.dry && !pending && !p.c.canRelease())
-    return p.error(SCPI_ERROR_SETTINGS_CONFLICT, "auto-off or a sequence is active and can't work while the keypad is unlocked");
+    return p.error(SCPI_ERROR_SETTINGS_CONFLICT, "auto-off or a sequence is active and can't work while disconnected");
   ACT(x);
   if (!q.s.online() && !q.c.released) return q.error(SCPI_ERROR_HARDWARE_MISSING, "the supply is not answering");
-  if (!q.c.release(true)) return q.error(SCPI_ERROR_SETTINGS_CONFLICT, "auto-off or a sequence is active and can't work while the keypad is unlocked");
+  if (!q.c.release(true)) return q.error(SCPI_ERROR_SETTINGS_CONFLICT, "auto-off or a sequence is active and can't work while disconnected");
   return SCPI_RES_OK;
 }
 static scpi_result_t remote(scpi_t *x) {
@@ -457,6 +458,8 @@ std::string Scpi::run(const std::string &line) {
   out.clear();
   for (int32_t &w : want) w = -1;
   std::string text = line;
+  if (strcasecmp(line.c_str(), "OUTP OFF")) c.wake();  // off doesn't wait for the reading that this takes
+  else c.usedAt = stamp();
   dry = true;
   refused = !SCPI_Parse(&ctx, &text[0], text.size());
   if (!refused && !c.fits(want)) refused = error(SCPI_ERROR_SETTINGS_CONFLICT, UNFIT) != SCPI_RES_OK;

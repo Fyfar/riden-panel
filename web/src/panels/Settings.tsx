@@ -2,7 +2,7 @@ import { computed, signal } from '@preact/signals';
 import type { TargetedEvent } from 'preact';
 import { ask, setAsk } from '../state/draft';
 import { loadMqtt } from '../state/mqtt';
-import { allowPort, dev, send } from '../state/supply';
+import { allowPort, dev, send, stayConnected } from '../state/supply';
 import { t } from '../text/en';
 import { Problem } from '../ui/Problem';
 import { Update, WifiSetup } from './Maintenance';
@@ -16,6 +16,7 @@ declare const paint: (theme: string) => void;
 // Only what the dialog shows, so new readings don't redraw it and move a slider that is being dragged.
 const buzz = computed(() => !!dev.value.buzz), boot = computed(() => !!dev.value.boot), light = computed(() => dev.value.light);
 const port = computed(() => dev.value.port), ip = computed(() => dev.value.ip);
+const stay = computed(() => dev.value.stay);
 const showBoot = signal(false); // stays until the dialog is closed
 
 const dialog = () => document.getElementById('dlg') as HTMLDialogElement;
@@ -48,6 +49,8 @@ export function Settings() {
     <label id="bootrow" hidden={!showBoot.value}><input type="checkbox" id="boot" checked={boot.value} onChange={flag(on => send({ boot: +on }))} /> {t.settings.boot}</label>
     <label><input type="checkbox" id="ask" checked={ask.value} onChange={e => setAsk(e.currentTarget.checked)} /> {t.settings.ask}</label>
     <p class="hint dim">{t.settings.askHint}</p>
+    <label><input type="checkbox" id="stay" checked={stay.value} onChange={flag(stayConnected)} /> {t.settings.stay}</label>
+    <p class="hint dim">{t.settings.stayHint}</p>
     <label><input type="checkbox" id="port" checked={port.value} onChange={flag(allowPort)} /> {t.settings.port}</label>
     <p class="hint dim">{t.settings.portHint(ip.value)}</p>
     <label>{t.settings.light} <input type="range" id="light" min="0" max="5" value={light.value}

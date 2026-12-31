@@ -4,6 +4,7 @@
 const Field FIELD[FIELDS] = {{R_VSET, 100}, {R_ISET, 1000}, {R_OVP, 100}, {R_OCP, 1000}, {R_ON, 1}, {R_BOOT, 1}, {R_BUZZ, 1}, {R_LIGHT, 1}};
 const uint32_t LOW_CURRENT_MS = 10000;  // how long the current must stay low
 const uint32_t SETTLE_MS = 1500;        // the supply reports CC for up to 0.8 s while its voltage rises, even without a load
+const uint32_t UNUSED_MS = 30000;       // a page asks twice a second, but not while it is hidden
 const uint32_t LINK_LOST_MS = 5000;     // longer than any run of our own requests
 
 double Control::maxOf(int field) const {
@@ -59,8 +60,26 @@ bool Control::release(bool on) {
     resumedAt = stamp();  // our own silence is not a lost link
     wasOn = false;        // the keypad may have switched it since
   }
-  released = on;
+  released = byUser = on;
   return true;
+}
+
+void Control::attend(bool busy) {
+  if (busy || (!released && !canRelease())) usedAt = stamp();
+  bool wanted = saved.stayConnected || (usedAt && millis() - usedAt < UNUSED_MS);
+  if (released) {
+    if (wanted && !byUser) release(false);
+  } else if (!wanted && s.online() && release(true)) {  // not while the supply is silent: its output may be on
+    byUser = false;
+    usedAt = 0;
+  }
+}
+
+void Control::wake() {
+  usedAt = stamp();
+  if (!released || byUser || updating) return;
+  release(false);
+  tick();
 }
 
 void Control::tick() {

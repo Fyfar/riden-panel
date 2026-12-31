@@ -396,6 +396,132 @@ void keypad_switch_on_does_not_start_a_sequence() {
   TEST_ASSERT_EQUAL(-1, r.c.step);
   TEST_ASSERT_EQUAL(500, reg[R_VSET]);
 }
+// The main loop: attend(), then the rules. page: somebody uses the board all the time.
+struct Used : Rig {
+  bool page = false, busy = false;
+  void go(double seconds) {
+    for (unsigned long end = now + seconds * 1000; now < end; now += 400) {
+      if (page) c.usedAt = stamp();
+      c.attend(busy);
+      c.tick();
+    }
+  }
+};
+#define SILENT(seconds) { int before_ = asked; r.go(seconds); TEST_ASSERT_EQUAL(before_, asked); TEST_ASSERT_TRUE(r.c.released); }
+void silent_after_one_look_when_nobody_is_there() {
+  Used r;
+  r.go(2);
+  TEST_ASSERT_LESS_OR_EQUAL(4, asked);
+  SILENT(3600);
+  reg[R_ON] = 1, reg[R_VSET] = 900;  // by the keypad
+  SILENT(60);
+  r.page = true, r.go(2);
+  TEST_ASSERT_FALSE(r.c.released);
+  TEST_ASSERT_TRUE(r.s.on() && r.s.regs[R_VSET] == 900);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  TEST_ASSERT_EQUAL(0, onWrites);
+}
+void on_after_a_restart_goes_off_before_the_silence() {
+  Used r;
+  reg[R_ON] = 1, ignoreReg = R_ON;
+  r.go(120);
+  TEST_ASSERT_TRUE(!r.c.released && r.c.offPending());  // keeps trying
+  ignoreReg = -1, r.go(2);
+  OFF(RESTARTED);
+  r.go(35);
+  SILENT(60);
+  Used q;
+  dead = true, q.go(120);
+  TEST_ASSERT_FALSE(q.c.released);  // it can't tell yet
+  reg[R_ON] = 1, dead = false, q.go(2);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+}
+void connected_from_the_start_with_a_page_open() {
+  Used r;
+  r.page = true, r.go(300);
+  TEST_ASSERT_FALSE(r.c.released);
+}
+void silent_half_a_minute_after_the_page() {
+  Used r;
+  r.page = true, r.go(5), r.set(ON, 1), r.go(5);
+  r.page = false, r.go(25);
+  TEST_ASSERT_FALSE(r.c.released);
+  r.page = true, r.go(1), r.page = false, r.go(25);  // looked in again
+  TEST_ASSERT_FALSE(r.c.released);
+  r.go(8);
+  SILENT(3600);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);  // stays as it is
+}
+void work_under_way_keeps_the_connection() {
+  Used r;
+  r.page = true, r.go(2);
+  r.c.saved.steps = 3, r.c.saved.step[0] = {5, 1, 60}, r.c.saved.step[1] = {STEP_OFF, 0, 60}, r.c.saved.step[2] = {6, 1, 60};
+  r.c.runSequence(false), r.page = false;
+  r.go(300);
+  TEST_ASSERT_TRUE(!r.c.released && r.c.armed);
+  r.set(ON, 1), r.go(90);
+  TEST_ASSERT_TRUE(!r.c.released && r.c.resting);
+  r.go(60);
+  TEST_ASSERT_EQUAL(2, r.c.step);
+  r.go(40);
+  OFF(FINISHED);
+  TEST_ASSERT_FALSE(r.c.released);
+  r.go(30);
+  SILENT(60);
+
+  Used q;  // auto-off
+  q.page = true, q.go(2), q.c.setRule(BY_TIME, true, 5), q.set(ON, 1), q.page = false, q.go(290);
+  TEST_ASSERT_FALSE(q.c.released);
+  q.go(20);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+  q.go(30);
+  TEST_ASSERT_TRUE(q.c.released);
+
+  Used l;  // a log or an update
+  l.busy = true, l.go(600);
+  TEST_ASSERT_FALSE(l.c.released);
+  l.busy = false, l.go(25);
+  TEST_ASSERT_FALSE(l.c.released);
+  l.go(10);
+  TEST_ASSERT_TRUE(l.c.released);
+  l.busy = true, l.go(1);
+  TEST_ASSERT_FALSE(l.c.released);
+
+  Used e;  // a repeated sequence never ends
+  e.page = true, e.go(2), e.c.saved.steps = 1, e.c.saved.step[0] = {5, 1, 10}, e.c.runSequence(true), e.set(ON, 1), e.page = false, e.go(3600);
+  TEST_ASSERT_TRUE(!e.c.released && e.c.step == 0);
+}
+void disconnected_by_hand_stays_so() {
+  Used r;
+  r.page = true, r.go(2);
+  TEST_ASSERT_TRUE(r.c.release(true));
+  SILENT(600);
+  r.c.wake();
+  SILENT(1);
+  r.c.saved.stayConnected = true;
+  SILENT(60);
+  r.c.release(false), r.go(1);
+  TEST_ASSERT_FALSE(r.c.released);
+}
+void stays_connected_if_chosen() {
+  Used r;
+  r.c.saved.stayConnected = true;
+  r.go(3600);
+  TEST_ASSERT_FALSE(r.c.released);
+  r.c.saved.stayConnected = false, r.go(2);
+  SILENT(10);
+  r.c.saved.stayConnected = true, r.go(1);
+  TEST_ASSERT_FALSE(r.c.released);
+}
+void a_silent_supply_is_not_left_alone() {
+  Used r;
+  r.page = true, r.go(2), r.set(ON, 1), r.go(2), r.page = false;
+  dead = true, r.go(120);
+  TEST_ASSERT_FALSE(r.c.released);
+  dead = false, r.go(2);
+  OFF(LINK_LOST);
+}
+
 static Saved inFlash;
 static int saves;
 static bool save(const Saved &s) {
@@ -479,6 +605,14 @@ int main() {
   RUN_TEST(voltage_limits);
   RUN_TEST(released_keypad);
   RUN_TEST(release_refused_while_guarding);
+  RUN_TEST(silent_after_one_look_when_nobody_is_there);
+  RUN_TEST(on_after_a_restart_goes_off_before_the_silence);
+  RUN_TEST(connected_from_the_start_with_a_page_open);
+  RUN_TEST(silent_half_a_minute_after_the_page);
+  RUN_TEST(work_under_way_keeps_the_connection);
+  RUN_TEST(disconnected_by_hand_stays_so);
+  RUN_TEST(stays_connected_if_chosen);
+  RUN_TEST(a_silent_supply_is_not_left_alone);
   RUN_TEST(settings_are_saved_once_a_minute);
   RUN_TEST(chart_readings);
   return UNITY_END();

@@ -13,7 +13,7 @@ static bool active;
 
 String updateStart(Supply &supply, Control &control, size_t bytes, uint32_t sum) {
   if (active || restartAt) return F("an update is already running");
-  if (control.released) return F("the keypad is unlocked, lock it first");
+  if (control.released) return F("the supply was disconnected, connect first");
   control.updating = true;  // nothing can switch it on from here
   control.off(UPDATING);
   for (int t = 0; t < 5 && supply.online() && supply.on(); t++) control.tick();

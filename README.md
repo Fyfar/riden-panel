@@ -140,8 +140,22 @@ address the setup page showed you.
 - **Sequence** runs your steps one after another. Press **Run at next turn-on**, then the output button. **Off** in a step
   switches the output off for that time. The next step switches it back on by itself. **Stop on CC** ends the sequence and
   switches the output off when the supply limits the current (CC). Each step gets 1.5 seconds to settle first.
-- **Unlock keypad** gives you the supply's own buttons back, after about 5 seconds. They are locked while the panel talks
-  to the supply.
+- **Disconnect** gives you the supply's own buttons back, after about 5 seconds. They are locked while the board talks to the
+  supply. **Connect**, or opening the page again, takes over.
+
+### When the supply's own buttons work
+
+With no page open, the supply works like one without the panel:
+
+- **After power-up** the board takes one look at the supply and then leaves it alone.
+- **Opening the page** connects, and so does a script. Nothing changes on the supply, and an output that is on stays on.
+- **About half a minute after you close the page**, or lock your phone, the buttons work again. The output stays as it is, and
+  the board no longer watches it.
+- **A log, a sequence or auto-off with the output on** carries on without the page. The buttons are free half a minute after it
+  has ended.
+
+Auto-off can't act on an output that you turn on at the supply while the board is disconnected. If you want the board to watch all the
+time, tick **Stay connected when the page is closed** in Settings. The supply's buttons then stay locked.
 
 ### Without Wi-Fi
 
@@ -165,7 +179,7 @@ from your script. A sequence waits for that button too, but once it runs, it swi
 programmed it. Pressing the button stops it. If the board restarts, loses contact with the supply, or the
 supply doesn't take a setting, the panel switches the output off and tells you why.
 
-It can't do that while the board itself is down, so always set the supply's own voltage and current cutoffs.
+It can't do that while the board itself is down or disconnected from the supply, so always set the supply's own voltage and current cutoffs.
 
 The panel has no login. Use it on a home network you trust, and don't open it to the internet.
 

@@ -1,5 +1,5 @@
 """Check a live panel: python3 tools/check_board.py <ip>. Never turns the output on; restores the setpoints."""
-import gzip, sys, time, urllib.error, urllib.request
+import json, gzip, sys, time, urllib.error, urllib.request
 from panel import Panel
 
 p = Panel(sys.argv[1])
@@ -60,4 +60,22 @@ a = len(urllib.request.urlopen(p.base + "/api/history", timeout=8).read())
 time.sleep(5)
 b = len(urllib.request.urlopen(p.base + "/api/history", timeout=8).read())
 assert a % 4 == 0 and (b == 7200 or 16 <= b - a <= 28), (a, b)
+
+def connected():  # asks as somebody who only reads along, which doesn't count as use
+    return not json.load(urllib.request.urlopen(p.base + "/api/state", timeout=8))["released"]
+
+if not s["stay"]:
+    p.state()
+    time.sleep(20)
+    assert connected(), "disconnected too early"
+    time.sleep(14)
+    assert not connected(), "still connected without a page"
+    assert p.do("VOLT?") == f"{s['vset']:.2f}" and connected(), "a command connects"
+    p.do("SYST:LOC")
+    p.state()
+    time.sleep(2)
+    assert not connected() and p.scpi("VOLT?")[0] == 400, "disconnected by hand, an open page must not change that"
+    p.do("SYST:REM")
+    assert connected()
+    print("keypad free 30 s after the last use, a command connects, SYST:LOC stays: ok")
 print("all checks passed")

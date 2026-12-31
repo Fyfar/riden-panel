@@ -54,6 +54,7 @@ void loop() {
   storeLoop();
   if (millis() - lastPoll >= 400) {
     lastPoll = millis();
+    control.attend(logger.running() || control.updating);
     control.tick();
     logger.watch();
     logger.save(httpWaiting() || control.offPending());  // here, because the next reading is furthest away

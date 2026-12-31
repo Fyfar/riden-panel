@@ -14,6 +14,10 @@ MEAS:ALL?
 
 A Python example is in [examples/sweep.py](../examples/sweep.py).
 
+A connected client or any command connects the board to the supply and locks the supply's keypad. Half a minute after the last use
+the keypad is free again, unless a log, sequence or auto-off is at work. After `SYST:LOC`, or **Disconnect** on the page, only
+`SYST:REM`, `OUTP OFF` or opening the page connects again.
+
 ## How a line is handled
 
 - **All or nothing.** A line is checked completely first. If anything in it is wrong (an unknown command, a bad value, a value
@@ -82,8 +86,8 @@ Changes work at once. To spare the board's flash they are saved at most once a m
 | `*SAV <1..9>` | store voltage, current and cutoffs in the supply's memory |
 | `*RCL <1..9>` | load voltage and current; the cutoffs stay as they are |
 | `*RST` | output off, sequence and auto-off off; the settings stay |
-| `SYSTem:LOCal` | go silent so that the supply unlocks its keypad (after about 5 s) |
-| `SYSTem:REMote` | take over again |
+| `SYSTem:LOCal` | disconnect: go silent so that the supply unlocks its keypad (after about 5 s) |
+| `SYSTem:REMote` | connect again |
 | `SYSTem:KLOCk?` | 1 if the keypad is locked |
 | `SYSTem:BEEPer:STATe`, `DISPlay:BRIGhtness <0..5>` | |
 | `*IDN?` `*CLS` `*OPC` `*OPC?` `*WAI` `*TST?` `*ESE` `*ESR?` `*SRE` `*STB?` `SYST:ERR?` `SYST:ERR:COUNt?` `SYST:VERS?` | standard |

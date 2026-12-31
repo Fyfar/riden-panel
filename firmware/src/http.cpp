@@ -70,7 +70,7 @@ static bool ownHost(AsyncWebServerRequest *r) {
 }
 
 static const char *state() {
-  static char b[1200];  // 1040 at most
+  static char b[1200];  // 1053 at most
   const uint16_t *r = s->regs;
   auto yes = [](bool x) { return x ? "true" : "false"; };
   snprintf_P(b, sizeof b,
@@ -78,7 +78,7 @@ static const char *state() {
                   "\"ovp\":" F100 ",\"ocp\":" F1000 ",\"vin\":" F100 ",\"vmax\":%.2f,\"temp\":%d,\"ah\":" F1000 ",\"wh\":" F1000 ","
                   "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
                   "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
-                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"port\":%s,"
+                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
                   "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
                   "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d},\"mqtt\":%d}"),
              yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
@@ -89,7 +89,7 @@ static const char *state() {
              millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetReason().c_str(),
              c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
              c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc,
-             yes(c->armed), yes(c->released), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
+             yes(c->armed), yes(c->released), yes(c->saved.stayConnected), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
              yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
              (unsigned long)logger->room(), logger->marks, logger->ended, mqttStatus());
   return b;
@@ -111,7 +111,8 @@ static Reply sendSequence(const Args &) {
 
 // The supply's memories M1..M9.
 static Reply sendPresets(const Args &) {
-  if (c->released) return {409, F("the keypad is unlocked, lock it first")};
+  c->wake();
+  if (c->released) return {409, F("the supply was disconnected, connect first")};
   uint16_t m[36];
   bool ok = false;
   for (int i = 0; i < 3 && !ok; i++) ok = s->read(R_MEMORY + 4, 36, m);
@@ -144,6 +145,13 @@ static Reply handlePort(const Args &a) {
   return stateReply();
 }
 
+// POST /api/stay with on=0|1: stay connected to the supply while nobody uses the board.
+static Reply handleStay(const Args &a) {
+  c->saved.stayConnected = a.get("on") == "1";
+  storeSaved(c->saved);
+  return stateReply();
+}
+
 // POST /api/setup: open the network for choosing another Wi-Fi.
 static Reply handleSetup(const Args &) {
   openSetup();
@@ -164,6 +172,7 @@ static Reply handleSetupPass(const Args &a) {
 
 // POST /api/update/start with size and crc of the file that follows to /api/update.
 static Reply handleUpdate(const Args &a) {
+  c->wake();
   String problem = updateStart(*s, *c, a.get("size").toInt(), strtoul(a.get("crc").c_str(), nullptr, 10));
   if (problem.length()) return {400, problem};
   logger->watch();  // the output has just gone off
@@ -178,6 +187,7 @@ static Reply startLog(const Args &a) {
   uint32_t time = strtoul(a.get("time").c_str(), nullptr, 10);
   if (a.get("every") != String(every)) every = 0;
   if (!time) return {400, F("time is missing")};
+  c->wake();  // or the first rows would have no reading
   const char *problem = logger->start(every < 0 ? 0 : every, time, a.get("output") == "1");
   if (*problem) return {400, problem};
   return stateReply();
@@ -304,7 +314,11 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
     if (r->host().startsWith("riden")) return r->redirect("http://" + r->client()->localIP().toString() + "/");
     sendPage(r);
   });
-  web.on("/api/state", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) answer(r, 200, "application/json", state()); });
+  web.on("/api/state", HTTP_GET, [](AsyncWebServerRequest *r) {
+    if (!ownHost(r)) return;
+    if (r->header("X-Panel") == "1") c->usedAt = stamp();  // an open page. Something that only reads along must not lock the keypad
+    answer(r, 200, "application/json", state());
+  });
   web.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendHistory(r); });
   web.on("/api/presets", HTTP_GET, get<sendPresets>);
   web.on("/api/sequence", HTTP_GET, get<sendSequence>);
@@ -316,6 +330,7 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
   web.on("/api/mqtt", HTTP_GET, get<sendMqtt>);
   web.on("/api/mqtt", HTTP_POST, post<handleMqtt>);
   web.on("/api/port", HTTP_POST, post<handlePort>);
+  web.on("/api/stay", HTTP_POST, post<handleStay>);
   web.on("/scpi", HTTP_POST, post<handleScpi>);
   web.on("/api/tx", HTTP_POST, post<handleTx>);
   web.on("/api/setup-password", HTTP_POST, post<handleSetupPass>);

@@ -7,7 +7,7 @@ times, errors, heaps = [], [], []
 def get(path):
     t = time.time()
     try:
-        r = urllib.request.Request(base + path, headers={"Connection": "close"})
+        r = urllib.request.Request(base + path, headers={"Connection": "close", "X-Panel": "1"})
         body = urllib.request.urlopen(r, timeout=8).read()
         times.append(time.time() - t)
         return body

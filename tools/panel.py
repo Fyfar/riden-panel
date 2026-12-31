@@ -8,9 +8,11 @@ RULES = ["TIME", "CHAR", "CURR"]
 class Panel:
     def __init__(self, ip):
         self.ip, self.base = ip, f"http://{ip}"
+        self.scpi("SYST:REM")  # or the first state would be an old one
 
     def get(self, path):
-        return json.load(urllib.request.urlopen(self.base + path, timeout=8))
+        r = urllib.request.Request(self.base + path, headers={"X-Panel": "1"})  # counts as an open page, which keeps the board connected
+        return json.load(urllib.request.urlopen(r, timeout=8))
 
     def state(self):
         return self.get("/api/state")

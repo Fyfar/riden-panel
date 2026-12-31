@@ -7,12 +7,12 @@ import { t } from '../text/en';
 export const dev = signal<Dev>({
   on: 0, vset: 0, iset: 0, ovp: 0, ocp: 0, v: 0, i: 0, p: 0, cc: 0, protect: 0, why: 0, vin: 0, vmax: 60, temp: 0,
   ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0],
-  armed: false, released: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
+  armed: false, released: false, stay: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
   log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0 }, mqtt: 0,
 });
 /** There has been a first reading. */
 export const seen = signal(false);
-/** The supply's own keypad is in use: the board is silent, so no readings and no control. */
+/** Disconnected: the board is silent, so the supply's own keypad works, and there are no readings and no control. */
 export const released = signal(false);
 export const link = signal({ ok: false, text: t.link.connecting });
 export const error = signal('');
@@ -24,6 +24,7 @@ export const slots = signal<Slot[]>([]);
 export const steps = signal<Step[]>([]);
 
 let busy = 0, runs = 0; // commands under way, and all so far: readings from before them must not be shown after them
+let opened = false;     // whether the board has answered this page
 let behind = true;      // the board may have readings that this page has missed
 const times: number[] = [];
 
@@ -87,6 +88,8 @@ export const send = (set: Partial<Record<Key | 'buzz' | 'boot' | 'light', number
 
 export const allowPort = (on: boolean) => act(async () => (await api('port', { on: on ? '1' : '0' })).json());
 
+export const stayConnected = (on: boolean) => act(async () => (await api('stay', { on: on ? '1' : '0' })).json());
+
 export const openSetup = () => act(async () => (await api('setup', {})).json());
 
 export const setTx = (dbm: string) => act(async () => (await api('tx', { dbm })).json());
@@ -126,6 +129,9 @@ async function poll() {
     try {
       const s = await refresh();
       if (n == runs) accept(s);
+      // Opening the page connects, even if someone had disconnected. After that the board connects by itself while a page asks, but not after Disconnect.
+      if (!opened && s.released) tell('SYST:REM');
+      opened = true;
       if (behind) loadHistory();
     } catch {
       behind = true;
