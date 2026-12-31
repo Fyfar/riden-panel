@@ -70,7 +70,7 @@ static bool ownHost(AsyncWebServerRequest *r) {
 }
 
 static const char *state() {
-  static char b[1200];  // 1165 at most
+  static char b[1200];  // 1167 at most
   const uint16_t *r = s->regs;
   auto yes = [](bool x) { return x ? "true" : "false"; };
   snprintf_P(b, sizeof b,
@@ -78,7 +78,7 @@ static const char *state() {
                   "\"ovp\":" F100 ",\"ocp\":" F1000 ",\"vin\":" F100 ",\"vmax\":%.2f,\"temp\":%d,\"ah\":" F1000 ",\"wh\":" F1000 ","
                   "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
                   "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
-                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
+                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d,%d],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
                   "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
                   "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d},\"mqtt\":%d,\"addr\":%u}"),
              yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
@@ -88,7 +88,7 @@ static const char *state() {
              r[R_ID], X100(r[R_FIRMWARE]), s->reg32(R_SERIAL), VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0,
              millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetInfo().c_str(),
              c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
-             c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc,
+             c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc, c->loop,
              yes(c->armed), yes(c->released), yes(c->saved.stayConnected), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
              yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
              (unsigned long)logger->room(), logger->marks, logger->ended, mqttStatus(), s->address);

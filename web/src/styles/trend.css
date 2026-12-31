@@ -9,11 +9,16 @@
 #at,#marks{grid-area:1/1}
 #at{font-size:14px;line-height:20px;font-weight:600}
 #marks{position:relative;margin-left:122px;font-size:14px;line-height:20px;white-space:nowrap}
-#marks span{position:absolute;padding:0 4px;background:var(--sbg);color:var(--sink);cursor:default}
+#marks button{position:absolute;padding:0 4px;min-height:0;border:0;background:var(--sbg);color:var(--sink);font-weight:400;line-height:20px;text-decoration:underline dotted;text-underline-offset:3px}
+/* easier to hit than it is high */
+#marks button::after{content:"";position:absolute;inset:-6px 0}
+#markbox{position:absolute;inset:auto;margin:0;max-height:min(320px,50vh);overflow-y:auto;max-width:calc(100vw - 16px);padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--pane);color:var(--ink);font-size:14px;white-space:pre-line;box-shadow:0 8px 24px #0006}
+#zoomhint{margin:0;font-size:14px}#zoomhint span:last-child{display:none}
+@media not all and (pointer:fine){#zoomhint span:first-child{display:none}#zoomhint span:last-child{display:inline}}
 .strip{display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px}
 .strip>div:first-child{font-size:14px;line-height:1.3;white-space:nowrap}
 .strip dl{margin:0;line-height:1.2}.strip dl div{display:flex;gap:6px}.strip dt{width:2.2em;color:var(--sdim)}.strip dd{margin:0}
-#marks .bad{color:var(--bad);font-weight:600}
+#marks button.bad{color:var(--bad);font-weight:600}
 .strip b{display:block;font-size:19px;font-weight:600}
 .plot{position:relative;border-bottom:1px solid var(--sline);border-left:1px solid var(--sline)}
 .plot .uplot{position:absolute;inset:0;font:inherit}

@@ -5,7 +5,8 @@ main{display:grid;gap:1px;background:var(--line);border-bottom:1px solid var(--l
 .scr button{border-color:var(--sline)}
 .err{position:fixed;inset:0 0 auto;z-index:5;display:flex;align-items:center;gap:16px;padding:5px 16px;background:var(--bad);color:var(--sbg);font-weight:600}
 .err p{flex:1;margin:0}.err button{border-color:currentColor}
-body.off main{opacity:.45}body.off #link::before{background:var(--bad)}
+/* not #power itself: on phones the page scrolls under it */
+body.off #read,body.off #set,body.off #map,body.off #out{opacity:.45}body.off #link::before{background:var(--bad)}
 /* phones: the panel's parts join the page flow, so the output switch can stay at the bottom */
 @media(max-width:699px){#ctl{display:contents}}
 @media(min-width:700px){

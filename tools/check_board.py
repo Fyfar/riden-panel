@@ -5,6 +5,7 @@ from panel import Panel
 p = Panel(sys.argv[1])
 s = p.state()
 assert s["online"] and s["on"] == 0, "module must be online with its output off"
+assert len(s["seq"]) == 5 and s["seq"][4] in (0, 1), s["seq"]
 SET = ("vset", "iset", "ovp", "ocp")
 # A voltage above what the input allows now could not be put back, so it stays untouched.
 BACK = SET if s["vset"] <= s["vmax"] else SET[1:]

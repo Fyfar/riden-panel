@@ -16,18 +16,19 @@ import { Problem } from './ui/Problem';
 declare const themeOf: () => string; // from index.html
 declare const paint: (theme: string) => void;
 
-const Main = ({ children }: { children: ComponentChildren }) => <main inert={!link.value.ok}>{children}</main>;
+/** What needs the supply. The chart and the logs don't. */
+const Controls = ({ children }: { children: ComponentChildren }) => <div id="ctl" inert={!link.value.ok}>{children}</div>;
 
 /** extra: something to add to the header, for the demo. */
 export function start(extra?: ComponentChildren) {
   render(<>
     <Header extra={extra} />
     <Problem id="err" />
-    <Main>
+    <main>
       <Readings />
-      <div id="ctl"><Output /><Setpoints /><OpMap /></div>
+      <Controls><Output /><Setpoints /><OpMap /></Controls>
       <Trend />
-    </Main>
+    </main>
     <Footer />
     <Settings />
   </>, document.body);

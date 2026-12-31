@@ -3,7 +3,7 @@ import { useEffect } from 'preact/hooks';
 import { hms, num } from '../format';
 import { free, SECTORS, SLOTS } from '../log';
 import { loadLogs, logs, markLog, startLog, stopLog } from '../state/logs';
-import { dev } from '../state/supply';
+import { dev, link } from '../state/supply';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
 import '../styles/logs.css';
@@ -28,7 +28,7 @@ function Form() {
     </div>
     <label><input type="checkbox" id="logoff" checked={output.value} onChange={e => { output.value = e.currentTarget.checked; }} /> {t.log.output}</label>
     <p id="logsay" class="dim">{t.log.ended[end]} {good ? room(every) : t.log.wrong}</p>
-    <Act id="logstart" class="pri" disabled={!good} act={() => startLog(every, output.value)}>{t.log.go}</Act>
+    <Act id="logstart" class="pri" disabled={!good || !link.value.ok} act={() => startLog(every, output.value)}>{t.log.go}</Act>
   </div>;
 }
 
@@ -36,7 +36,7 @@ function Form() {
 export function StartLog() {
   const { on } = dev.value.log;
   useEffect(() => { loadLogs().catch(() => {}); }, [on]);
-  return on ? null : <><button type="button" id="logopen" popovertarget="lognew">{t.log.start}</button><Form /></>;
+  return on ? null : <><button type="button" id="logopen" disabled={!link.value.ok} popovertarget="lognew">{t.log.start}</button><Form /></>;
 }
 
 /** The running log, or why the last one ended by itself: nobody may have been looking. */

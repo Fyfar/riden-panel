@@ -26,7 +26,7 @@ export function OpMap() {
   function drop() {
     if (!drag.value) return;
     drag.value = false;
-    release();
+    release(true); // easily further than meant
   }
   const px = X(d.v), py = Y(d.i), flip = px > W * 0.55, staged = 'vset' in draft.value || 'iset' in draft.value;
   return <section id="map">

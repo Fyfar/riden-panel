@@ -1,6 +1,6 @@
 import type { Dev } from '../api';
 import { fmt, hms } from '../format';
-import { dev, released, seen } from '../state/supply';
+import { dev, link, released, seen } from '../state/supply';
 import { t } from '../text/en';
 import '../styles/readings.css';
 
@@ -24,7 +24,7 @@ function Reading({ id, unit, colour, value, below }: { id: string; unit: string;
 
 export function Readings() {
   const d = dev.value, [mode, look, say] = state(d);
-  return <section id="read" class="scr" aria-label={t.read.title}>
+  return <section id="read" class="scr" inert={!link.value.ok} aria-label={t.read.title}>
     <div id="nums">
       <Reading id="v" unit="V" colour="--v" value={d.v.toFixed(2)} below={t.read.setTo(fmt('vset', d.vset))} />
       <Reading id="i" unit="A" colour="--a" value={d.i.toFixed(3)} below={t.read.limit(fmt('iset', d.iset))} />

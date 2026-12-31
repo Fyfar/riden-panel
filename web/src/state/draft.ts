@@ -31,7 +31,7 @@ export const waiting = computed(() => staged.value.length > 0 && (held.value || 
 
 const same = (k: Key, x: number) => x === +fmt(k, dev.value[k]);
 
-/** how: 'preset' always asks on a live output, 'drag' waits for release(). */
+/** how: 'preset' always asks on a live output, 'drag' waits for release(), which then asks as well. */
 export function stage(set: Draft, how?: 'preset' | 'drag') {
   const next = { ...draft.value };
   for (const k of Object.keys(set) as Key[]) {
@@ -53,7 +53,7 @@ export function release(preset = false) {
     hold ||= asks;
     return;
   }
-  if (asks) held.value = true;
+  if (asks) held.value = staged.value.length > 0;
   if (staged.value.length && !held.value && !blocked() && !trips()) commit();
 }
 
