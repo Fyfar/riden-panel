@@ -42,8 +42,8 @@ function setTheme(theme: string) {
 
 function Address() {
   const typed = useSignal<string | null>(null), now = String(address.value), text = (typed.value ?? now).trim();
-  return <><div class="row"><label class="sp" for="addr">{t.settings.address}</label>
-    <input id="addr" inputMode="numeric" maxLength={3} autocomplete="off" value={text} onInput={e => { typed.value = e.currentTarget.value; }} />
+  return <><div class="row"><label for="addr">{t.settings.address}</label>
+    <input id="addr" class="sp" inputMode="numeric" maxLength={3} autocomplete="off" value={text} onInput={e => { typed.value = e.currentTarget.value; }} />
     <Act id="addrsave" disabled={text == now || !/^\d+$/.test(text) || +text < 1 || +text > 247} act={async () => { if (await setAddress(String(+text))) typed.value = null; }}>{t.settings.addressSave}</Act></div>
     <p class="note dim">{t.settings.addressHint}</p></>;
 }
