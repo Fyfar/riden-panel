@@ -1,6 +1,6 @@
 """Checks sending a log to an MQTT broker on a real board: python3 tools/check_mqtt.py <ip> [--long]. Never switches the output on.
 This script is the broker, so this computer has to be reachable from the board. Records one log, which may take the place of the
-oldest one, and takes two minutes; with --long another 25 with nothing but failures. MQTT has to be off on the board: a saved
+oldest one, and takes three minutes; with --long another 25 with nothing but failures. MQTT has to be off on the board: a saved
 password can't be read back, so it couldn't be restored."""
 import json, re, socket, struct, sys, threading, time
 from panel import Panel, raw, rows_of
@@ -84,7 +84,7 @@ class Broker:
 
 def off_times():
     out = []
-    for _ in range(10):
+    for _ in range(20):  # with 10 the median is off by chance now and then
         t = time.time()
         p.do("OUTP OFF")
         out.append(time.time() - t)
@@ -146,7 +146,8 @@ try:
 
     def fast(case):
         t = off_times()
-        ok(f"OUTP OFF as fast, {case}", t[5] < plain[5] + .05 and t[-1] < plain[-1] + .3, f"median {plain[5]:.2f} -> {t[5]:.2f} s, longest {plain[-1]:.2f} -> {t[-1]:.2f} s")
+        ok(f"OUTP OFF as fast, {case}", t[10] < plain[10] + .05 and t[-1] < max(plain[-1], 1.1) + .3,  # 1.1: see check_log.py
+           f"median {plain[10]:.2f} -> {t[10]:.2f} s, longest {plain[-1]:.2f} -> {t[-1]:.2f} s")
 
     now = int(time.time())
     ok("log started", p.post("/api/log/start", every=1, time=now)[0] == 200)

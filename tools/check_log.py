@@ -1,9 +1,10 @@
 """Checks logging on a real board: python3 tools/check_log.py <ip>. Takes a minute, never switches the output on.
 It records two short logs, which may take the place of the oldest ones, and deletes them again. Refuses to run while the output is on or a log is running."""
-import sys, time
+import atexit, sys, time
 from panel import SECTOR, Panel, heads, raw, rows_of
 
 p = Panel(sys.argv[1])
+USUAL = 1.1  # seconds: one call in ten takes this long over Wi-Fi, with a log or without (180 calls measured)
 
 def ok(name, good, note=""):
     print(f"{name}: {'ok' if good else 'FAILED'} {note}")
@@ -31,12 +32,13 @@ ok("wrong sectors refused", all(raw(p, "/api/log/data" + q)[0] == 400 for q in (
 plain = off_times()
 ok("nothing written so far", p.state()["erases"] == before["erases"] and not p.state()["log"]["on"])
 
+atexit.register(p.post, "/api/log/stop")  # also after a failed check
 began = time.time()
 ok("start", p.post("/api/log/start", every=1, time=now)[0] == 200)
 ok("a second one refused", p.post("/api/log/start", every=1, time=now)[0] == 400)
 ok("mark", p.post("/api/log/mark")[0] == 200)
 logging = off_times()
-ok("OUTP OFF as fast as without a log", logging[10] < plain[10] + .05 and logging[-1] < plain[-1] + .3,
+ok("OUTP OFF as fast as without a log", logging[10] < plain[10] + .05 and logging[-1] < max(plain[-1], USUAL) + .3,
    f"median {plain[10]:.2f} -> {logging[10]:.2f} s, longest {plain[-1]:.2f} -> {logging[-1]:.2f} s")
 t = time.time()
 size = sum(len(raw(p, f"/api/log/data?sector={n}&count=25")[1]) for n in range(0, 100, 25))
