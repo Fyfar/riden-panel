@@ -6,7 +6,7 @@ import * as L from './log';
 const D:Record<string,number>={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
 const auto=[[0,60],[0,2],[0,.1]];
 /** For the checks: fail = the supply takes no change, offline = it is silent, delay = ms until it answers a command, commands = what it was told, address = the supply's own, mqtt = how the broker does, set() changes it behind the page's back. */
-const T={fail:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,address:1,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
+const T={fail:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,busy:null as RegExp|null,address:1,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
 Object.assign(window,{fakeSupply:T});
 let wasOn=1,wasCc=0,took:number[][]=[],rowAt=0;
 /** Four readings a second go into the running log. */
@@ -78,6 +78,7 @@ function run(line:string){
 }
 window.fetch=async(url,o={})=>{
   const json=(x:unknown)=>new Response(JSON.stringify(x)),f=Object.fromEntries((o.body as URLSearchParams)||[]);
+  if(T.busy?.test(url+' '+f.cmd))return new Response('the board is busy, try again',{status:429});
   if(url=='/scpi'){T.commands.push(f.cmd);await new Promise(r=>setTimeout(r,T.delay));return run(f.cmd)}
   if(String(url).startsWith('https:')){
     if(T.offline)throw TypeError('offline');

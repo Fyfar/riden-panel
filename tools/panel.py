@@ -1,9 +1,19 @@
 """Talks to a panel over HTTP, for the check scripts."""
-import json, struct, urllib.error, urllib.parse, urllib.request
+import json, struct, time, urllib.error, urllib.parse, urllib.request
 
 SETTINGS = {"vset": "VOLT", "iset": "CURR", "ovp": "VOLT:PROT", "ocp": "CURR:PROT", "buzz": "SYST:BEEP:STAT",
             "boot": "OUTP:PON", "light": "DISP:BRIG"}
 RULES = ["TIME", "CHAR", "CURR"]
+
+def fetch(request, timeout=8):
+    """Waits for its turn while the board is busy (429, nothing was done)."""
+    for left in range(20, -1, -1):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout).read()
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or not left:
+                raise
+        time.sleep(0.2)
 
 class Panel:
     def __init__(self, ip):
@@ -12,7 +22,7 @@ class Panel:
 
     def get(self, path):
         r = urllib.request.Request(self.base + path, headers={"X-Panel": "1"})  # counts as an open page, which keeps the board connected
-        return json.load(urllib.request.urlopen(r, timeout=8))
+        return json.loads(fetch(r))
 
     def state(self):
         return self.get("/api/state")
@@ -20,7 +30,7 @@ class Panel:
     def post(self, path, headers=None, **form):
         r = urllib.request.Request(self.base + path, urllib.parse.urlencode(form).encode(), {"X-Panel": "1"} if headers is None else headers)
         try:
-            return 200, urllib.request.urlopen(r, timeout=8).read().decode()
+            return 200, fetch(r).decode()
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode()
 
@@ -46,7 +56,7 @@ SECTORS, SECTOR, HEAD, INDEX = 250, 4096, 32, 64  # INDEX: bytes per sector in t
 
 def raw(p, path):
     try:
-        return 200, urllib.request.urlopen(p.base + path, timeout=30).read()
+        return 200, fetch(p.base + path, 30)
     except urllib.error.HTTPError as e:
         return e.code, e.read()
 

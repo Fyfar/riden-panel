@@ -129,6 +129,18 @@ test('errors from the board', async () => {
   expect([e.message, e instanceof Refused]).toEqual(['did not take it', false]);
   await expect(api('state')).resolves.toBeTruthy();
 });
+test('a busy board: reads and connecting wait, other commands do not', async () => {
+  let asked = 0;
+  vi.stubGlobal('fetch', async () => (++asked < 3 ? new Response('the board is busy, try again', { status: 429 }) : new Response('{}')));
+  await api('state');
+  expect(asked).toBe(3);
+  asked = 0;
+  await scpi('SYST:REM');
+  expect(asked).toBe(3);
+  asked = 0;
+  const e = await scpi('OUTP ON').catch(e => e);
+  expect([asked, e.message, e instanceof Refused]).toEqual([1, 'the board is busy, try again', true]);
+});
 
 const kinds = (rows: Parameters<typeof marks>[0]) => marks(rows).map(m => `${m.t / 1000} ${m.kind}`);
 test('readings from the board', () => {
