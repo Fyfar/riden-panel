@@ -6,7 +6,7 @@ Allow it first: Settings, "Allow SCPI control over the network". The choice is k
 ```
 $ nc riden.local 5025
 *IDN?
-Riden,RK6006,1234,0.2.0
+Riden,RK6006,1234,0.3.0
 APPL 5,0.5;OUTP ON
 MEAS:ALL?
 5.00,0.123,0.61
