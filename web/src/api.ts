@@ -10,7 +10,8 @@ export interface Dev {
   auto: [number, number, number][];
   /** Running step or -1, number of steps, seconds left, whether it stops on CC. */
   seq: [number, number, number, number];
-  armed: boolean; released: boolean; online: boolean; port: boolean;
+  /** released: the board is disconnected from the supply. stay: it stays connected while nobody uses it. */
+  armed: boolean; released: boolean; stay: boolean; online: boolean; port: boolean;
   /** Name of the setup network while it is open. */
   setup: string;
   /** The password of that network. */
@@ -24,18 +25,24 @@ export interface Dev {
   erases: number;
   /** The running or last log since the board's start: seconds per row, rows so far, rows it can still take, why it ended. */
   log: { on: boolean; id: number; every: number; start: number; rows: number; room: number; marks: number; end: number };
+  /** Whether the running log reaches the MQTT broker: 0 no log or no broker, 1 connecting, 2 connected, 3 not reachable, 4 refused. */
+  mqtt: number;
+  /** The supply's Modbus address that the board uses. */
+  addr: number;
 }
+/** GET /api/mqtt. No host: off. The password itself never leaves the board. */
+export interface Mqtt { host: string; port: number; user: string; pass: boolean; prefix: string }
 /** Volts, amps, seconds. With OFF the output is off for that time and the amps mean nothing. */
 export type Step = [number | 'OFF', number, number];
 /** Volts, amps and the two cutoffs. */
 export type Slot = [number, number, number, number];
 
 const request = (url: string, form?: Record<string, string>) =>
-  fetch(url, { signal: AbortSignal.timeout(9000), ...(form && { method: 'POST', headers: { 'X-Panel': '1' }, body: new URLSearchParams(form) }) });
+  fetch(url, { signal: AbortSignal.timeout(9000), headers: { 'X-Panel': '1' }, ...(form && { method: 'POST', body: new URLSearchParams(form) }) });
 
 export async function api(path: string, form?: Record<string, string>) {
   const r = await request('/api/' + path, form);
-  if (!r.ok) throw Error(await r.text());
+  if (!r.ok) throw new (r.status == 400 ? Refused : Error)(await r.text());
   return r;
 }
 

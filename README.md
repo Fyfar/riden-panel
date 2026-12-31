@@ -66,6 +66,29 @@ all the while, so the chart also shows the lowest and highest in between, and ch
 - The board writes readings to its flash memory only while a log is running. Flash wears out, but slowly: logging every second
   around the clock should take many years to reach its limit.
 
+### Sending logs to MQTT
+
+If you have an MQTT broker, such as the one Home Assistant uses, the board can send it every log while it runs. Enter the
+broker's IP address or name (`.local` names work too) under **Settings**; leave it empty and nothing is sent. The board only sends. Nothing on MQTT can change a
+setting or switch the output.
+
+- Each row goes to `riden/log`, at the interval of the log. `mode` is `CV`, `CC`, `off`, `none` (the supply didn't answer) or `keypad`:
+
+  ```json
+  {"log":12,"row":340,"time":1798658580,"mode":"CC","v":12.01,"vmin":11.98,"vmax":12.02,"i":1.503,"imin":1.490,"imax":1.510,"iavg":1.501,"pavg":18.03}
+  ```
+
+- Each event goes to `riden/event`: output on or off and why, trips, changed settings, marks and the end of the log:
+
+  ```json
+  {"log":12,"time":1798658583,"event":"off","why":"charge","vset":12.00,"iset":2.000,"v":12.01,"i":1.503}
+  ```
+
+- `riden` is the topic from Settings. Choose another one for each board if you have several.
+- Rows are sent once. What the broker misses, such as the first rows while the board connects, is still in the log on the board, and
+  `row` shows the gap.
+- Readings and the password cross your network unencrypted. Give the board its own broker account that may only publish to its topic.
+
 ## What you need
 
 - A **Riden RK6006**. It is the only model I have, so it is the only one supported today. I'd like to support the rest
@@ -117,8 +140,25 @@ address the setup page showed you.
 - **Sequence** runs your steps one after another. Press **Run at next turn-on**, then the output button. **Off** in a step
   switches the output off for that time. The next step switches it back on by itself. **Stop on CC** ends the sequence and
   switches the output off when the supply limits the current (CC). Each step gets 1.5 seconds to settle first.
-- **Unlock keypad** gives you the supply's own buttons back, after about 5 seconds. They are locked while the panel talks
-  to the supply.
+- **Disconnect** gives you the supply's own buttons back, after about 5 seconds. They are locked while the board talks to the
+  supply. **Connect**, or opening the page again, takes over.
+
+If the page says that the supply is not answering, compare the address in the supply's menu with **Address of the supply** in Settings.
+Turn the output off before you change it in the supply's menu: until both match, the board can't switch the output off.
+
+### When the supply's own buttons work
+
+With no page open, the supply works like one without the panel:
+
+- **After power-up** the board takes one look at the supply and then leaves it alone.
+- **Opening the page** connects, and so does a script. Nothing changes on the supply, and an output that is on stays on.
+- **About half a minute after you close the page**, or lock your phone, the buttons work again. The output stays as it is, and
+  the board no longer watches it.
+- **A log, a sequence or auto-off with the output on** carries on without the page. The buttons are free half a minute after it
+  has ended.
+
+Auto-off can't act on an output that you turn on at the supply while the board is disconnected. If you want the board to watch all the
+time, tick **Stay connected when the page is closed** in Settings. The supply's buttons then stay locked.
 
 ### Without Wi-Fi
 
@@ -142,7 +182,7 @@ from your script. A sequence waits for that button too, but once it runs, it swi
 programmed it. Pressing the button stops it. If the board restarts, loses contact with the supply, or the
 supply doesn't take a setting, the panel switches the output off and tells you why.
 
-It can't do that while the board itself is down, so always set the supply's own voltage and current cutoffs.
+It can't do that while the board itself is down or disconnected from the supply, so always set the supply's own voltage and current cutoffs.
 
 The panel has no login. Use it on a home network you trust, and don't open it to the internet.
 

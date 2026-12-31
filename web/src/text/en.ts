@@ -1,8 +1,8 @@
 // Every text on the page. Another language is another file with the same shape.
 export const t = {
   link: {
-    connecting: 'Connecting', connected: 'Connected', silent: 'Supply not answering', unreachable: 'Panel unreachable',
-    released: 'Keypad unlocked on the supply. Readings and control are paused',
+    connecting: 'Connecting', connected: 'Connected', silent: (address: number) => `Supply not answering at address ${address}. Its menu shows the right one, Settings changes it here`, unreachable: 'Panel unreachable',
+    released: "Disconnected. The supply's own buttons work after about 5 seconds",
   },
   error: {
     refused: (why: string) => `Not changed: ${why}.`,
@@ -11,14 +11,14 @@ export const t = {
     rule: 'Auto-off needs a number above zero.',
     step: (n: number) => `Not started: step ${n} is above the over-voltage cutoff or what the supply can deliver.`,
   },
-  header: { input: 'Input', temperature: 'Temperature', off: 'Switch output off', lock: 'Lock keypad', unlock: 'Unlock keypad', settings: 'Settings' },
+  header: { input: 'Input', temperature: 'Temperature', off: 'Switch output off', connect: 'Connect', disconnect: 'Disconnect', settings: 'Settings' },
   read: {
     title: 'Readings', on: 'On for', charge: 'Charge', energy: 'Energy',
     setTo: (x: string) => `set to ${x}`, limit: (x: string) => `limit ${x}`, upTo: (x: string) => `up to ${x}`,
   },
   mode: { off: 'Off', cc: 'CC', cv: 'CV', tripped: 'Tripped', paused: 'Paused' },
   say: {
-    paused: 'Someone may be changing the supply by hand. The last known values are not shown.',
+    paused: 'The panel is not connected to the supply, so readings and auto-off are paused.',
     ovp: (x: string) => `Voltage went over the ${x} V cutoff`,
     ocp: (x: string) => `Current went over the ${x} A cutoff`,
     trip: (code: number) => `Protection tripped, code ${code}`,
@@ -62,7 +62,7 @@ export const t = {
   },
   auto: {
     rules: [['After', 'min'], ['After charge of', 'Ah'], ['Current below, for 10 s', 'A']], progress: 'Progress',
-    hint: 'Whichever comes first. Works with the page closed.',
+    hint: 'Whichever comes first. Works with the page closed, but not if you turn the output on at the supply while disconnected.',
   },
   seq: {
     run: 'Run at next turn-on', runLive: 'Run on live output', stop: 'Stop', cancel: 'Cancel', add: 'Add step', repeat: 'Repeat', cc: 'Stop on CC',
@@ -93,7 +93,7 @@ export const t = {
     cursorsHint: 'Shows time, charge and energy between two points. On live readings, press Pause first.',
     charge: 'Charge', energy: 'Energy', time: 'Time', missing: 'No readings for',
     hint: 'The last 30 minutes, or a log. Drag across it to zoom in. With a finger: pinch. To measure a part, pause and turn on Cursors.',
-    marks: { on: 'On', off: 'Off', cc: 'CC', cv: 'CV', ovp: 'Over-voltage', ocp: 'Over-current', trip: 'Tripped', keypad: 'Keypad unlocked', silent: 'No readings',
+    marks: { on: 'On', off: 'Off', cc: 'CC', cv: 'CV', ovp: 'Over-voltage', ocp: 'Over-current', trip: 'Tripped', keypad: 'Disconnected', silent: 'No readings',
       back: 'Readings back', power: 'Constant power?', set: 'Set', step: 'Step', mark: 'Mark', dropped: 'More' },
     dropped: (n: number) => `${n} more events came too fast to record`, set: (v: string, i: string) => `Set to ${v} V, ${i} A`,
     guess: 'It looks like constant power. The supply does not report it.',
@@ -102,6 +102,13 @@ export const t = {
     wifi: 'Wi-Fi', own: 'own network', address: 'Address', updates: 'Updates', up: 'Board up', fw: 'Supply firmware', serial: 'Serial', panel: 'Panel',
     rate: (x: string) => `${x} per second`,
     uptime: (min: number) => (min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.floor(min / 1440)} d ${Math.floor(min / 60) % 24} h`),
+  },
+  mqtt: {
+    title: 'Send logs to an MQTT broker', host: 'Broker', hostHint: 'IP or name, empty = off', port: 'Port', user: 'User', pass: 'Password', saved: 'saved', prefix: 'Topic', save: 'Save',
+    hint: (prefix: string) => `While a log runs, its rows go to ${prefix}/log and its events to ${prefix}/event. Readings and password are sent unencrypted.`,
+    failed: 'The MQTT settings could not be read. Close and open Settings to try again.',
+    /** By the board's number. */
+    status: ['', 'MQTT: connecting', 'MQTT: sending', 'MQTT: broker not reachable', 'MQTT: the broker refused the login'],
   },
   wifi: {
     open: 'Set up another Wi-Fi', choose: 'Choose a Wi-Fi network', hint: 'The panel stays on this network until it has joined the new one.',
@@ -124,8 +131,11 @@ export const t = {
     title: 'Settings', theme: 'Theme', themes: { auto: 'Same as this device', graphite: 'Graphite', screen: 'RK screen', paper: 'Paper' },
     beep: 'Beep on key press', boot: 'The supply switches its output on at power-up', ask: 'Ask before every change to a live output',
     askHint: 'When off, only presets ask. Changes always apply at once while the output is off.',
+    stay: 'Stay connected when the page is closed',
+    stayHint: "When off, the supply's own buttons work again half a minute after the page was closed. A log, sequence or auto-off still finishes first.",
     port: 'Allow SCPI control over the network',
     portHint: (ip: string) => `For scripts and lab software: ${ip}, port 5025. Anyone on your network can then switch the output on.`,
+    address: 'Address of the supply', addressSave: 'Save', addressHint: "The number in the supply's own menu, usually 1. It is saved only if the supply answers there.",
     light: 'Screen brightness', done: 'Done',
   },
 };

@@ -1,6 +1,6 @@
 """Tests the output rules on a real board: python3 tools/check_output.py <ip> --nothing-connected
 SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about two minutes. Disconnect everything from the output first."""
-import socket, sys, threading, time
+import json, socket, sys, threading, time, urllib.request
 from panel import Panel
 
 if len(sys.argv) != 3 or sys.argv[2] != "--nothing-connected":
@@ -122,6 +122,14 @@ try:
     time.sleep(2)
     s = state()
     assert s["lock"] == 1 and s["on"] and near(s["v"], 3.5), s
+    time.sleep(36)  # nobody uses the board
+    with urllib.request.urlopen(p.base + "/api/state", timeout=8) as r:
+        assert json.load(r)["released"], "still connected without a page"
+    s = state()
+    time.sleep(1)
+    s = state()
+    assert not s["released"] and s["on"] and near(s["v"], 3.5), s
+    print("page closed and opened again with the output on: it stays on: ok")
     p.do("SYST:LOC")
     time.sleep(4)
     p.do("OUTP OFF")

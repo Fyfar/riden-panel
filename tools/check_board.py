@@ -1,11 +1,32 @@
 """Check a live panel: python3 tools/check_board.py <ip>. Never turns the output on; restores the setpoints."""
-import gzip, sys, time, urllib.error, urllib.request
+import json, gzip, sys, time, urllib.error, urllib.request
 from panel import Panel
 
 p = Panel(sys.argv[1])
 s = p.state()
 assert s["online"] and s["on"] == 0, "module must be online with its output off"
 SET = ("vset", "iset", "ovp", "ocp")
+# A voltage above what the input allows now could not be put back, so it stays untouched.
+BACK = SET if s["vset"] <= s["vmax"] else SET[1:]
+
+many = "&".join(f"{k}={'x' * 300}" for k in "abcd")
+try:
+    urllib.request.urlopen(f"{p.base}/api/sequence?{many}", timeout=8)
+    raise AssertionError("a request with 1200 characters must be refused")
+except urllib.error.HTTPError as e:
+    assert e.code == 413, e.code
+
+p.post("/api/address", address=s["addr"])  # the first time it is stored
+s = p.state()
+for bad in ("0", "248", "x", "", "1.5", 247 if s["addr"] != 247 else 246):
+    code, text = p.post("/api/address", address=bad)
+    assert code == 400, (bad, code, text)
+assert p.post("/api/address", headers={}, address=1)[0] == 403
+time.sleep(1)
+e = p.state()
+assert e["online"] and e["addr"] == s["addr"] and e["erases"] == s["erases"], e
+assert p.post("/api/address", address=s["addr"])[0] == 200 and p.state()["erases"] == s["erases"]
+print("wrong addresses refused, the panel works on: ok")
 
 for bad in ("VOLT -1", "VOLT abc", "VOLT", "VOLT NAN", "VOLT 99", "VOLT 99;OUTP ON", "OUTP ON;FOO", "CURR 6.5", "OUTP 2 V",
             "OUTP:PON ON", "*SAV 10", "FOO?", "VOLT 3.3;CURR 9", "SEQ:LIST 3,1"):
@@ -26,16 +47,20 @@ except urllib.error.HTTPError as e:
     assert e.code == 304
 
 try:
-    for k, v in {"vset": 3.29, "iset": 0.057, "ovp": 15.5, "ocp": 1.234}.items():
+    for k, v in {"vset": 3.29, "iset": 0.057, "ovp": 15.5 if BACK == SET else s["ovp"] - 0.5, "ocp": 1.234}.items():
+        if k not in BACK:
+            continue
         assert p.set(**{k: v})[k] == v, k
         time.sleep(1.5)
         assert p.state()[k] == v, k
-    p.set(**{k: s[k] for k in SET})
+    p.set(**{k: s[k] for k in BACK})
     presets = p.get("/api/presets")
     print("presets", presets)
     assert len(presets) == 9
     old = dict(zip(SET, presets[8]))
-    if old["vset"] <= s["vmax"] and old["iset"] <= 6.1:  # only touch M9 if it can be put back
+    if BACK != SET:
+        print("the set voltage is above the present limit: voltage and memories not tried")
+    elif old["vset"] <= s["vmax"] and old["iset"] <= 6.1:  # only touch M9 if it can be put back
         try:
             p.do("*SAV 9")
             now = p.get("/api/presets")
@@ -53,11 +78,34 @@ try:
         assert p.set(**{k: v})[k] == v, k
         assert p.set(**{k: s[k]})[k] == s[k], k
 finally:
-    p.set(**{k: s[k] for k in SET})
+    p.set(**{k: s[k] for k in BACK})
 e = p.state()
 assert all(e[k] == s[k] for k in SET)
 a = len(urllib.request.urlopen(p.base + "/api/history", timeout=8).read())
 time.sleep(5)
 b = len(urllib.request.urlopen(p.base + "/api/history", timeout=8).read())
 assert a % 4 == 0 and (b == 7200 or 16 <= b - a <= 28), (a, b)
+
+def connected():  # asks as somebody who only reads along, which doesn't count as use
+    return not json.load(urllib.request.urlopen(p.base + "/api/state", timeout=8))["released"]
+
+if not s["stay"]:
+    p.state()
+    time.sleep(20)
+    assert connected(), "disconnected too early"
+    time.sleep(14)
+    assert not connected(), "still connected without a page"
+    try:
+        urllib.request.urlopen(p.base + "/api/presets", timeout=8)
+        raise AssertionError("another website must not connect the board")
+    except urllib.error.HTTPError as e:
+        assert e.code == 409 and not connected(), e.code
+    assert p.do("VOLT?") == f"{s['vset']:.2f}" and connected(), "a command connects"
+    p.do("SYST:LOC")
+    p.state()
+    time.sleep(2)
+    assert not connected() and p.scpi("MEAS:VOLT?")[0] == 400, "disconnected by hand, an open page must not change that"
+    p.do("SYST:REM")
+    assert connected()
+    print("keypad free 30 s after the last use, a command connects, SYST:LOC stays: ok")
 print("all checks passed")

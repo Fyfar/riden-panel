@@ -330,6 +330,32 @@ void power_cut_at_every_change() {
   TEST_ASSERT_GREATER_THAN(40, last);
 }
 
+// Whoever listens gets what the log holds, once and in order.
+static std::vector<std::pair<uint32_t, LogSlot>> heard;
+void a_listener_hears_every_slot() {
+  Rig r;
+  heard.clear();
+  r.log.onSlot = [](const LogSlot &slot, uint32_t row) { heard.push_back({row, slot}); };
+  r.run(10);
+  TEST_ASSERT_EQUAL(0, heard.size());
+  r.log.start(1, 9, false);
+  r.run(100), r.s.regs[R_ON] = 1, r.run(300), r.log.mark(), r.silent = true, r.run(20), r.silent = false, r.run(100);
+  r.log.stop(END_USER), r.run(5);
+  Read x(r.log, r.log.id);
+  size_t rows = 0, events = 0;
+  for (auto &h : heard) {
+    bool isEvent = h.second.kind & 0x80;
+    LogSlot &want = isEvent ? x.events[events++] : x.rows[rows];
+    if (!isEvent) TEST_ASSERT_EQUAL(rows++, h.first);
+    TEST_ASSERT_EQUAL_MEMORY(&want, &h.second, sizeof want);
+  }
+  TEST_ASSERT_EQUAL(x.rows.size(), rows);
+  TEST_ASSERT_EQUAL(x.events.size() - 1, events);  // all but the end, which the listener finds out itself
+  LogSlot end = r.log.slotNow(E_END, r.log.ended);
+  TEST_ASSERT_EQUAL(0x80 | E_END, end.kind);
+  TEST_ASSERT_EQUAL(END_USER, end.event.value);
+}
+
 // When the output and the voltage change while the real rules run, with a log every so many seconds or without one.
 static std::string timeline(int what, uint32_t every) {
   setUp();
@@ -409,6 +435,7 @@ int main() {
   RUN_TEST(an_update_saves_everything_first);
   RUN_TEST(damaged_slots_are_noticed);
   RUN_TEST(power_cut_at_every_change);
+  RUN_TEST(a_listener_hears_every_slot);
   RUN_TEST(the_page_reads_this_layout);
   RUN_TEST(rules_act_at_the_same_time_with_a_log);
   return UNITY_END();

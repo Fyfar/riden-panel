@@ -20,13 +20,14 @@ struct Step {
   bool off() const { return v < 0; }
 };
 struct Saved {  // kept in flash
-  uint32_t magic = 0x524B3033;
+  uint32_t magic = 0x524B3034;
   bool ruleOn[RULES] = {false, false, false};
   float ruleVal[RULES] = {60, 2, 0.1};
   uint8_t steps = 3;
   Step step[MAX_STEPS] = {{5, 1, 10}, {9, 1, 10}, {12, 1, 10}};
   bool scpiPort = false;  // SCPI over TCP has to be allowed first
   bool stopOnCc = false;  // a running sequence ends, output off, when the supply limits the current
+  bool stayConnected = false;  // also while nobody uses the board; the supply's keypad stays locked then
 };
 
 class Control {
@@ -58,7 +59,13 @@ class Control {
   // The supply locks its keypad while anything talks to it (writing R_LOCK is confirmed but ignored) and unlocks it after
   // 4 to 5 s of silence. Nothing here can act meanwhile, so it is refused while a sequence or auto-off is at work.
   bool canRelease() const;
-  bool release(bool on);
+  bool release(bool on);  // because somebody asked for it: then only somebody can undo it
+  // Connects while the board is in use and goes silent 30 s after, so that the keypad is free when nobody needs us. Work under
+  // way counts as use. Starts connected, for one look at the supply: an output that is on after a restart has to go off.
+  void attend(bool busy);
+  void wake();  // connects now, unless somebody has disconnected
+  volatile uint32_t usedAt = 0;  // stamp() of the last page, script or work, 0 = none. Also set by the HTTP handlers
+  bool byUser = false;           // released because somebody asked for it
   double secondsLeft() const { return step < 0 ? 0 : saved.step[step].secs - (millis() - stepAt) / 1000.0; }
   uint32_t secondsOn() const { return s.on() ? (millis() - onSince) / 1000 : 0; }
 

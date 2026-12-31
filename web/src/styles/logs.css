@@ -1,7 +1,7 @@
-/* Under its button; browsers without anchors show it in the middle of the screen. */
+/* Under its button; browsers without anchors show it in the middle of the screen. align-content: or Safari stretches it over the whole page. */
 #logopen{anchor-name:--logopen}
 #lognew{width:300px;max-width:calc(100vw - 32px);padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--pane);color:var(--ink);font-size:14px;box-shadow:0 8px 24px #0006}
-#lognew:popover-open{display:grid;gap:10px}
+#lognew:popover-open{display:grid;align-content:start;gap:10px}
 @supports(position-area:bottom){#lognew{position-anchor:--logopen;position-area:bottom span-right;position-try-fallbacks:flip-inline,flip-block;margin:6px 0}}
 /* phones: upwards, away from the output button at the bottom */
 @media(max-width:699px){@supports(position-area:bottom){#lognew{position-area:top span-left}}}
@@ -11,4 +11,5 @@
 #logsay,#logend{margin:0;font-size:14px}
 #logs #logsay{flex:1 1 220px}
 #logs b::before{content:"";display:inline-block;width:.6em;height:.6em;margin-right:.4em;border-radius:50%;background:var(--bad)}
+#mqttsay.bad{color:var(--bad)}
 #show{max-width:100%}

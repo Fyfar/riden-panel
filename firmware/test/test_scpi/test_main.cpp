@@ -189,6 +189,26 @@ void keypad() {
   TEST_ASSERT_EQUAL(0, reg[R_ON]);
   TEST_ASSERT_FALSE(r.c.released);
 }
+static void unused(Control &c) {  // nobody was there for a while
+  for (int k = 0; k < 100; k++) now += 400, c.tick();
+  c.attend(false);
+  TEST_ASSERT_TRUE(c.released && !c.byUser);
+}
+void a_command_connects() {
+  Rig r;
+  unused(r.c), reg[R_VSET] = 700;
+  ASK("VOLT?", "7.00\n");
+  unused(r.c);
+  DO("VOLT 6;:OUTP ON");
+  TEST_ASSERT_TRUE(reg[R_VSET] == 600 && reg[R_ON] == 1);
+  unused(r.c), asked = offAt = 0;
+  DO("OUTP OFF");
+  TEST_ASSERT_EQUAL(1, offAt);  // still before any reading
+  unused(r.c);
+  DO("SYST:LOC");
+  TEST_ASSERT_TRUE(r.c.released && r.c.byUser);
+  REFUSED("VOLT 6", "-221,");
+}
 void keypad_refused_while_guarding() {
   Rig r;
   DO("OUTP:AUTO:TIME 5;TIME:STAT ON;:OUTP ON");
@@ -268,6 +288,7 @@ int main() {
   RUN_TEST(waiting_sequence_beyond_new_limits);
   RUN_TEST(memories);
   RUN_TEST(keypad);
+  RUN_TEST(a_command_connects);
   RUN_TEST(keypad_refused_while_guarding);
   RUN_TEST(nothing_goes_on_during_an_update);
   RUN_TEST(off_goes_first_while_the_keypad_is_unlocked);

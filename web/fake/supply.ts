@@ -5,8 +5,8 @@ import * as L from './log';
 
 const D:Record<string,number>={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
 const auto=[[0,60],[0,2],[0,.1]];
-/** For the checks: fail = the supply takes no change, offline = it is silent, delay = ms until it answers a command, commands = what it was told, set() changes it behind the page's back. */
-const T={fail:false,offline:false,txFull:false,newest:'0.1.0',delay:300,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
+/** For the checks: fail = the supply takes no change, offline = it is silent, delay = ms until it answers a command, commands = what it was told, address = the supply's own, mqtt = how the broker does, set() changes it behind the page's back. */
+const T={fail:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,address:1,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
 Object.assign(window,{fakeSupply:T});
 let wasOn=1,wasCc=0,took:number[][]=[],rowAt=0;
 /** Four readings a second go into the running log. */
@@ -44,11 +44,13 @@ function step(dt:number){
   v=nv?Math.max(0,nv+rnd(-.012,.012)):0;i=ni>.001?Math.max(0,ni+rnd(-.004,.004)):0;ah+=i*dt/3600;wh+=v*i*dt/3600;
 }
 const past:number[]=[],keep=()=>past.push(...(T.offline||released?[0xffff,+released]:[Math.round(v*100)|D.on<<13|cc<<14,Math.round(i*1000)|protect<<13]));for(let s=0;s<1800;s++){step(1);keep()}
+released=true; // as after a start, until the page connects
 let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);logTick(n);while(n-at>=1000){at+=1000;keep();past.splice(0,2)}},250);
-const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log}};
+const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&T.address==addr&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log,mqtt:L.log.on&&mqtt.host?T.mqtt:0,addr}};
+let addr=1,mqtt={host:'',port:1883,user:'',pass:'',prefix:'riden'};
 // The few SCPI commands the page uses. Like the board: check the whole line, then do it.
 const KEY:Record<string,string>={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
-let port=false,setup='',setupPass='ridenpanel',tx=20,size=0,booted=Date.now()-8040e3;
+let port=false,stay=false,setup='',setupPass='ridenpanel',tx=20,size=0,booted=Date.now()-8040e3;
 function run(line:string){
   const todo:(()=>void)[]=[];let path='',on=false;
   const no=(code:number,text:string)=>new Response(`${code},"Error;${text}"\n`,{status:code==-240?502:400});
@@ -56,7 +58,7 @@ function run(line:string){
     part=part[0]==':'?part.slice(1):part[0]=='*'?part:path+part;
     const [,name,arg]=part.match(/^(\S+) ?(.*)$/)!;path=name.includes(':')?name.replace(/[^:]*$/,''):'';
     const auto_=name.match(/^OUTP:AUTO:(\w+)(:STAT)?$/),k=KEY[name];
-    if(released&&!['OUTP','SYST:REM'].includes(name))return no(-221,'the keypad is unlocked, send SYST:REM first');
+    if(released&&!['OUTP','SYST:REM'].includes(name))return no(-221,'the supply was disconnected, send SYST:REM first');
     if(k){const x=+arg;if(k=='vset'&&x>19.03)return no(-222,'voltage must be 0 to 19.03');todo.push(()=>{if(k=='vset'||k=='iset'){seq=-1;armed=false}D[k]=x})}
     else if(name=='OUTP')arg=='ON'?on=true:todo.push(()=>{D.on=0;released=false;seq=-1;armed=false;why=0});
     else if(auto_){const r=RULE.indexOf(auto_[1]);todo.push(()=>{auto[r][auto_[2]?0:1]=+arg;low=0})}
@@ -64,7 +66,7 @@ function run(line:string){
     else if(name=='SEQ:RUN')todo.push(()=>{loop=arg=='LOOP';if(D.on)go(0);else{seq=-1;armed=true}});
     else if(name=='SEQ:CCST')todo.push(()=>{ccStop=+arg});
     else if(name=='SEQ:STOP')todo.push(()=>{seq=-1;armed=false});
-    else if(name=='SYST:LOC'){if(armed||seq>=0||D.on&&auto.some(a=>a[0]))return no(-221,"auto-off or a sequence is active and can't work while the keypad is unlocked");todo.push(()=>released=true)}
+    else if(name=='SYST:LOC'){if(armed||seq>=0||D.on&&auto.some(a=>a[0]))return no(-221,"auto-off or a sequence is active and can't work while disconnected");todo.push(()=>released=true)}
     else if(name=='SYST:REM')todo.push(()=>released=false);
     else if(name=='*SAV')todo.push(()=>P[+arg-1]=[D.vset,D.iset,D.ovp,D.ocp]);
     else return no(-113,part);
@@ -90,12 +92,22 @@ window.fetch=async(url,o={})=>{
   if(url=='/api/log/mark')L.mark();
   if(url=='/api/sequence')return json(steps);
   if(url=='/api/presets')return json(P);
+  if(url=='/api/mqtt'){
+    if(o.method=='POST'){
+      if(/[+#$]/.test(f.prefix))return new Response('the topic must be 1 to 35 letters, digits, _, - or /, without / at its ends',{status:400});
+      if(f.host&&!('pass' in f)&&mqtt.pass&&(f.host!=mqtt.host||+f.port!=mqtt.port))return new Response('another broker needs the password again',{status:400});
+      mqtt=f.host?{host:f.host,port:+f.port,user:f.user,pass:f.pass??mqtt.pass,prefix:f.prefix}:{host:'',port:1883,user:'',pass:'',prefix:'riden'};
+    }
+    return json({...mqtt,pass:!!mqtt.pass});
+  }
   if(url=='/api/port')port=!!+f.on;
+  if(url=='/api/address'){if(+f.address!=T.address)return new Response('no supply answers at address '+f.address,{status:400});addr=T.address}
+  if(url=='/api/stay')stay=!!+f.on;
   if(url=='/api/tx'){if(T.fail)return new Response('no',{status:400});tx=+f.dbm}
   if(url=='/api/setup-password')setupPass=f.pass;
   if(url=='/api/setup')setup='Riden-Panel-1234';
   if(url=='/api/update/start'){if(D.on)off(8);size=+f.size;return new Response('ok')}
-  return json({...state(),port,setup,setupPass,tx,txFull:T.txFull});
+  return json({...state(),port,stay,setup,setupPass,tx,txFull:T.txFull});
 };
 export function setLoad(kind:string){load=kind;if(load=='vary')R=goal}
 

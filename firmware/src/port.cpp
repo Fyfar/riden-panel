@@ -63,6 +63,7 @@ void portLoop(Supply &supply, Control &control) {
   for (PortClient &k : clients) {
     if (k.scpi) serve(k);
     if (k.scpi && !k.tcp.connected()) k = PortClient();  // gone: gives its memory back
+    if (k.scpi) control.usedAt = stamp();
   }
 }
 #endif

@@ -53,7 +53,7 @@ k.close()
 assert p.scpi("VOLT 1")[0] == 400, "still waiting for the rest"
 time.sleep(16)
 e = p.state()
-assert e["uptime"] > s["uptime"] and e["online"] and p.scpi(f"VOLT {s['vset']}")[0] == 200, "must work on as before"
+assert e["uptime"] > s["uptime"] and e["online"] and p.scpi(f"CURR {s['iset']}")[0] == 200, "must work on as before"
 print("interrupted file dropped, the panel works on: ok")
 
 start()

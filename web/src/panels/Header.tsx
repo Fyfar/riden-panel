@@ -14,7 +14,7 @@ export function Header({ extra }: { extra?: ComponentChildren }) {
     {extra}
     <span class={extra ? 'row' : 'sp row'} style="gap:8px">
       <Act id="kpoff" hidden={!free} act={() => tell('OUTP OFF')}>{t.header.off}</Act>
-      <Act id="kp" act={() => tell(released.value ? 'SYST:REM' : 'SYST:LOC')}>{free ? t.header.lock : t.header.unlock}</Act>
+      <Act id="kp" act={() => tell(released.value ? 'SYST:REM' : 'SYST:LOC')}>{free ? t.header.connect : t.header.disconnect}</Act>
       <button id="cfg" hidden={free} onClick={openSettings}>{t.header.settings}</button>
     </span>
   </header>;

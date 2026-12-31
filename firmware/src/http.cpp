@@ -3,7 +3,9 @@
 #include <ESP8266WiFi.h>
 #include <ESPAsyncWebServer.h>
 #include <vector>
+#include "decimals.h"
 #include "history.h"
+#include "mqtt.h"
 #include "network.h"
 #include "page.h"  // generated from web/ by tools/build_page.py
 #include "scpi.h"
@@ -41,7 +43,7 @@ struct Job {
   AsyncWebServerRequestPtr request;  // empties itself when the client has gone
 };
 static std::vector<Job> jobs;
-static const size_t MAX_JOBS = 8, MAX_FIELD = 1000;  // the second in characters, or copies of a huge one would use up the memory
+static const size_t MAX_JOBS = 8, MAX_FIELDS = 1000;  // the second in characters for a whole request, or a few huge ones would use up the memory
 
 static const uint16_t HISTORY = 1800;  // seconds
 static Reading ring[HISTORY];
@@ -67,14 +69,8 @@ static bool ownHost(AsyncWebServerRequest *r) {
   return false;
 }
 
-// Register values as decimals. Without floating point, which this chip does in software and the page asks twice a second.
-#define X100(x) (unsigned long)(x) / 100, (unsigned long)(x) % 100
-#define X1000(x) (unsigned long)(x) / 1000, (unsigned long)(x) % 1000
-#define F100 "%lu.%02lu"
-#define F1000 "%lu.%03lu"
-
 static const char *state() {
-  static char b[1200];  // 1031 at most
+  static char b[1200];  // 1165 at most
   const uint16_t *r = s->regs;
   auto yes = [](bool x) { return x ? "true" : "false"; };
   snprintf_P(b, sizeof b,
@@ -82,20 +78,20 @@ static const char *state() {
                   "\"ovp\":" F100 ",\"ocp\":" F1000 ",\"vin\":" F100 ",\"vmax\":%.2f,\"temp\":%d,\"ah\":" F1000 ",\"wh\":" F1000 ","
                   "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
                   "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
-                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"port\":%s,"
+                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
                   "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
-                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d}}"),
+                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d},\"mqtt\":%d,\"addr\":%u}"),
              yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
              X100(s->prot[0]), X1000(s->prot[1]), X100(r[R_VIN]), s->maxVolts(), r[R_TEMP_NEG] ? -r[R_TEMP] : r[R_TEMP],
              X1000(s->reg32(R_MAH)), X1000(s->reg32(R_MWH)),
              r[R_CC], r[R_PROTECT], r[R_LOCK], (unsigned long)c->secondsOn(), s->held(R_BOOT), s->held(R_BUZZ), s->held(R_LIGHT),
              r[R_ID], X100(r[R_FIRMWARE]), s->reg32(R_SERIAL), VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0,
-             millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetReason().c_str(),
+             millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetInfo().c_str(),
              c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
              c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc,
-             yes(c->armed), yes(c->released), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
+             yes(c->armed), yes(c->released), yes(c->saved.stayConnected), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
              yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
-             (unsigned long)logger->room(), logger->marks, logger->ended);
+             (unsigned long)logger->room(), logger->marks, logger->ended, mqttStatus(), s->address);
   return b;
 }
 static Reply stateReply() { return {200, state(), "application/json"}; }
@@ -115,7 +111,7 @@ static Reply sendSequence(const Args &) {
 
 // The supply's memories M1..M9.
 static Reply sendPresets(const Args &) {
-  if (c->released) return {409, F("the keypad is unlocked, lock it first")};
+  if (c->released) return {409, F("the supply was disconnected, connect first")};
   uint16_t m[36];
   bool ok = false;
   for (int i = 0; i < 3 && !ok; i++) ok = s->read(R_MEMORY + 4, 36, m);
@@ -127,6 +123,12 @@ static Reply sendPresets(const Args &) {
     out += b;
   }
   return {200, out + "]", "application/json"};
+}
+
+// For the page itself. Another website can load the address too, but must not lock the supply's keypad by that.
+static Reply wakePresets(const Args &a) {
+  c->wake();
+  return sendPresets(a);
 }
 
 // POST /scpi with cmd = one line of SCPI. 400: wrong, nothing was done. 502: the supply didn't do it.
@@ -145,6 +147,25 @@ static Reply handleScpi(const Args &a) {
 static Reply handlePort(const Args &a) {
   c->saved.scpiPort = a.get("on") == "1";
   storeSaved(c->saved);
+  return stateReply();
+}
+
+// POST /api/stay with on=0|1: stay connected to the supply while nobody uses the board.
+static Reply handleStay(const Args &a) {
+  c->saved.stayConnected = a.get("on") == "1";
+  storeSaved(c->saved);
+  return stateReply();
+}
+
+// POST /api/address with address: where the supply is. Taken only if it answers there, so nobody can lose it by a wrong number.
+static Reply handleAddress(const Args &a) {
+  String text = a.get("address");
+  long at = text.toInt();
+  if (text != String(at) || at < 1 || at > MAX_ADDRESS) return {400, F("the address must be 1 to 247")};
+  if (!s->answers(at)) return {400, "no supply answers at address " + text};
+  s->address = at;
+  storeAddress(at);
+  c->tick();
   return stateReply();
 }
 
@@ -168,6 +189,7 @@ static Reply handleSetupPass(const Args &a) {
 
 // POST /api/update/start with size and crc of the file that follows to /api/update.
 static Reply handleUpdate(const Args &a) {
+  c->wake();
   String problem = updateStart(*s, *c, a.get("size").toInt(), strtoul(a.get("crc").c_str(), nullptr, 10));
   if (problem.length()) return {400, problem};
   logger->watch();  // the output has just gone off
@@ -182,6 +204,7 @@ static Reply startLog(const Args &a) {
   uint32_t time = strtoul(a.get("time").c_str(), nullptr, 10);
   if (a.get("every") != String(every)) every = 0;
   if (!time) return {400, F("time is missing")};
+  c->wake();  // or the first rows would have no reading
   const char *problem = logger->start(every < 0 ? 0 : every, time, a.get("output") == "1");
   if (*problem) return {400, problem};
   return stateReply();
@@ -197,6 +220,21 @@ static Reply stopLog(const Args &) {
 static Reply markLog(const Args &) {
   if (!logger->mark()) return {409, F("no log is running")};
   return stateReply();
+}
+
+// Without the password, only whether there is one. Nothing in the texts needs escaping, see mqttSet().
+static Reply sendMqtt(const Args &) {
+  const Mqtt &m = mqttSettings();
+  char b[220];  // 189 at most
+  snprintf_P(b, sizeof b, PSTR("{\"host\":\"%s\",\"port\":%u,\"user\":\"%s\",\"pass\":%s,\"prefix\":\"%s\"}"), m.host, m.port, m.user, *m.pass ? "true" : "false", m.prefix);
+  return {200, b, "application/json"};
+}
+
+// POST /api/mqtt with host, port, user, prefix and pass. No host: off. Without pass the saved password stays.
+static Reply handleMqtt(const Args &a) {
+  const char *problem = mqttChange(a.get("host").c_str(), a.get("port").c_str(), a.get("user").c_str(), a.has("pass") ? a.get("pass").c_str() : nullptr, a.get("prefix").c_str());
+  if (problem) return {400, FPSTR(problem)};
+  return sendMqtt(a);
 }
 
 // The first bytes of each sector, one after the other. See log.h for what is in them.
@@ -256,9 +294,11 @@ static bool isOff(Reply (*run)(const Args &), const Args &a) { return run == han
 
 static void queue(AsyncWebServerRequest *r, Reply (*run)(const Args &)) {
   Args a;
+  size_t size = 0;
   for (size_t k = 0; k < r->params(); k++) {
     auto *p = r->getParam(k);
-    if (k >= 8 || p->name().length() + p->value().length() > MAX_FIELD) return r->send(413, "text/plain", "the request is too long");
+    size += p->name().length() + p->value().length();
+    if (k >= 8 || size > MAX_FIELDS) return r->send(413, "text/plain", "the request is too long");
     a.all.push_back({p->name(), p->value()});
   }
   if (isOff(run, a)) {  // off goes first, and nothing asked before it may still happen after it
@@ -293,16 +333,24 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
     if (r->host().startsWith("riden")) return r->redirect("http://" + r->client()->localIP().toString() + "/");
     sendPage(r);
   });
-  web.on("/api/state", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) answer(r, 200, "application/json", state()); });
+  web.on("/api/state", HTTP_GET, [](AsyncWebServerRequest *r) {
+    if (!ownHost(r)) return;
+    if (r->header("X-Panel") == "1") c->usedAt = stamp();  // an open page. Something that only reads along must not lock the keypad
+    answer(r, 200, "application/json", state());
+  });
   web.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendHistory(r); });
-  web.on("/api/presets", HTTP_GET, get<sendPresets>);
+  web.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) queue(r, r->header("X-Panel") == "1" ? wakePresets : sendPresets); });
   web.on("/api/sequence", HTTP_GET, get<sendSequence>);
   web.on("/api/log/index", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendSectors(r, 0, LOG_SECTORS, sizeof(LogHead)); });
   web.on("/api/log/data", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendLog(r); });
   web.on("/api/log/start", HTTP_POST, post<startLog>);
   web.on("/api/log/stop", HTTP_POST, post<stopLog>);
   web.on("/api/log/mark", HTTP_POST, post<markLog>);
+  web.on("/api/mqtt", HTTP_GET, get<sendMqtt>);
+  web.on("/api/mqtt", HTTP_POST, post<handleMqtt>);
   web.on("/api/port", HTTP_POST, post<handlePort>);
+  web.on("/api/address", HTTP_POST, post<handleAddress>);
+  web.on("/api/stay", HTTP_POST, post<handleStay>);
   web.on("/scpi", HTTP_POST, post<handleScpi>);
   web.on("/api/tx", HTTP_POST, post<handleTx>);
   web.on("/api/setup-password", HTTP_POST, post<handleSetupPass>);
