@@ -1,5 +1,5 @@
 """Websites must not get at the supply, and scripts must not use up the memory: python3 tools/check_port.py <ip>. Never turns the output on."""
-import socket, sys, threading, time
+import socket, struct, sys, threading, time
 from panel import Panel, fetch
 
 p = Panel(sys.argv[1])
@@ -42,6 +42,26 @@ try:
             time.sleep(1)
             assert not answer and p.state()["vset"] == s["vset"], ("a browser request got through", len(path), answer)
     assert send(b"*IDN?\n").startswith(b"Riden,"), "a script must still get through afterwards"
+    def leave(data, reset=False):
+        """Sends and goes at once, without reading. With reset the connection may be gone before the board has seen it."""
+        with socket.create_connection((p.ip, 5025), 5) as k:
+            k.sendall(data)
+            if reset:
+                k.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    for n in range(12):
+        value = (other, s["vset"])[n % 2]
+        leave((b"", b"*IDN?\n", b"MEAS:ALL?\n" + b"*IDN?\n" * 3)[n % 3] + f"VOLT {value}\n".encode())
+        end = time.time() + 8
+        while p.state()["vset"] != value:
+            assert time.time() < end, f"the last command of a script that left was lost, round {n}"
+    print("scripts that leave without reading: their last command is carried out")
+    up = p.state()["uptime"]
+    for n in range(30):
+        leave(b"*IDN?\n" * (n % 3), reset=True)
+    time.sleep(1)
+    assert p.state()["uptime"] >= up, "a broken connection restarted the board"
+    assert send(b"*IDN?\n").startswith(b"Riden,"), "their places must be free again"
+    print("30 broken connections: no restart, places free again")
     free = p.state()["heap"]
     for _ in range(15):  # scripts that leave without reading their errors
         with socket.create_connection((p.ip, 5025), 5) as k:
@@ -54,5 +74,6 @@ try:
     print(f"memory lost after 15 careless scripts: {lost} bytes")
     assert not cancelled and lost < 2000
 finally:
+    p.set(vset=s["vset"])
     p.post("/api/port", on=int(s["port"]))
 print("browser requests are dropped, scripts work: ok")

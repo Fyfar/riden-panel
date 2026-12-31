@@ -30,7 +30,8 @@ the keypad is free again, unless a log, sequence or auto-off is at work. After `
 - Capital letters are the short form: `VOLTage` accepts `VOLT` and `VOLTAGE`. Case doesn't matter. `[...]` can be left out.
 - Values may have a unit (`500 mA`, `5 V`) or be `MIN` or `MAX`.
 - The supply answers about 7 requests a second. A setting takes about half a second, a `MEAS` about 0.3 s.
-- Closing the connection leaves the output as it is.
+- Closing the connection leaves the output as it is. Lines sent before are still carried out, so a script can send `OUTP OFF` and
+  leave at once. An answer only arrives while the connection is open: don't close it, or your side of it, before you have read it.
 - A web browser's request is dropped, so a website you visit can't send commands through your browser.
 
 ## Output and settings
