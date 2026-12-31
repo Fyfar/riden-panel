@@ -198,14 +198,14 @@ static Reply handleUpdate(const Args &a) {
   return {200, IMAGE};
 }
 
-// POST /api/log/start with every = seconds per row, time = seconds since 1970, output = 1: end when the output turns off.
+// POST /api/log/start with every = seconds per row, time = seconds since 1970, output = 1: end when the output turns off, name.
 static Reply startLog(const Args &a) {
   long every = a.get("every").toInt();
   uint32_t time = strtoul(a.get("time").c_str(), nullptr, 10);
   if (a.get("every") != String(every)) every = 0;
   if (!time) return {400, F("time is missing")};
   c->wake();  // or the first rows would have no reading
-  const char *problem = logger->start(every < 0 ? 0 : every, time, a.get("output") == "1");
+  const char *problem = logger->start(every < 0 ? 0 : every, time, a.get("output") == "1", a.get("name").c_str());
   if (*problem) return {400, problem};
   return stateReply();
 }
@@ -213,6 +213,14 @@ static Reply startLog(const Args &a) {
 // POST /api/log/stop
 static Reply stopLog(const Args &) {
   logger->stop(END_USER);
+  return stateReply();
+}
+
+// POST /api/log/delete with id, 0 = all. The running log stays.
+static Reply deleteLog(const Args &a) {
+  uint32_t id = strtoul(a.get("id").c_str(), nullptr, 10);
+  if (a.get("id") != String(id)) return {400, F("id is missing")};
+  logger->remove(id);
   return stateReply();
 }
 
@@ -237,7 +245,7 @@ static Reply handleMqtt(const Args &a) {
   return sendMqtt(a);
 }
 
-// The first bytes of each sector, one after the other. See log.h for what is in them.
+// The first bytes of some sectors, one after the other. See log.h for what is in them.
 static void sendSectors(AsyncWebServerRequest *r, uint32_t first, uint32_t count, uint32_t bytes) {
   auto *res = r->beginResponse("application/octet-stream", count * bytes, [=](uint8_t *out, size_t room, size_t at) {
     size_t done = 0;
@@ -341,11 +349,13 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
   web.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendHistory(r); });
   web.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) queue(r, r->header("X-Panel") == "1" ? wakePresets : sendPresets); });
   web.on("/api/sequence", HTTP_GET, get<sendSequence>);
-  web.on("/api/log/index", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendSectors(r, 0, LOG_SECTORS, sizeof(LogHead)); });
+  // With the first two slots, where the name is.
+  web.on("/api/log/index", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendSectors(r, 0, LOG_SECTORS, sizeof(LogHead) + 2 * sizeof(LogSlot)); });
   web.on("/api/log/data", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendLog(r); });
   web.on("/api/log/start", HTTP_POST, post<startLog>);
   web.on("/api/log/stop", HTTP_POST, post<stopLog>);
   web.on("/api/log/mark", HTTP_POST, post<markLog>);
+  web.on("/api/log/delete", HTTP_POST, post<deleteLog>);
   web.on("/api/mqtt", HTTP_GET, get<sendMqtt>);
   web.on("/api/mqtt", HTTP_POST, post<handleMqtt>);
   web.on("/api/port", HTTP_POST, post<handlePort>);

@@ -1,7 +1,10 @@
 #include "log.h"
 #include <string.h>
+#include <algorithm>
 
 const uint32_t MAGIC = 0x32474C52;  // "RLG2"
+const uint32_t DELETED = 0x00474C52;  // MAGIC with some bits cleared, which needs no erasing
+const uint32_t CLEAN = 25;            // sectors at a time: about as long as erasing one
 const uint32_t SAVE_MS = 60000;     // a power cut loses at most this much
 const uint8_t BURST = 20, KEEP = 5; // events at once; the last few are kept for the important ones
 
@@ -15,16 +18,20 @@ void Log::begin() {
   if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return;
   for (uint32_t n = 0; n < LOG_SECTORS; n++) {
     LogHead h;
-    if (!flashRead(LOG_AT + n * SECTOR, &h, sizeof h) || h.magic != MAGIC || h.sum != sumOf(h) || h.seq <= lastSeq) continue;
+    if (!flashRead(LOG_AT + n * SECTOR, &h, sizeof h) || (h.magic != MAGIC && h.magic != DELETED) || h.sum != sumOf(h) || h.seq <= lastSeq) continue;
     lastSeq = h.seq;
     newest = n;
   }
 }
 
-const char *Log::start(uint32_t seconds, uint32_t time, bool with) {
+const char *Log::start(uint32_t seconds, uint32_t time, bool with, const char *name) {
   if (active) return "a log is already running";
   if (c.updating) return "an update is being installed";
   if (seconds < 1 || seconds > 3600) return "the interval must be 1 to 3600 seconds";
+  size_t length = strlen(name);
+  if (length > 2 * sizeof LogSlot().name) return "the name can have 28 bytes";
+  for (const char *x = name; *x; x++)
+    if (uint8_t(*x) < ' ') return "the name must be one line of text";
   // On a smaller chip the addresses start again from 0, where the program is.
   if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return "logging needs a board with 4 MB of flash";
   active = true;
@@ -39,7 +46,34 @@ const char *Log::start(uint32_t seconds, uint32_t time, bool with) {
   seen = s.lastOk;
   was = c.released ? L_NONE | L_KEYPAD : !s.online() ? L_NONE : s.on() ? L_ON : 0;  // without L_CC, so a log that starts in CC says so
   wasV = s.regs[R_VSET], wasI = s.regs[R_ISET], wasTrip = s.regs[R_PROTECT], wasStep = c.step, wasResting = c.resting;
+  for (size_t at = 0; at < length; at += sizeof LogSlot().name) {
+    LogSlot part;
+    part.kind = 0x80 | E_NAME;
+    memcpy(part.name, name + at, std::min(length - at, sizeof part.name));
+    push(part);
+  }
   return "";
+}
+
+void Log::remove(uint32_t log) {
+  if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return;
+  while (removing) clean();
+  removing = true, removeId = log, removeAt = 0;
+}
+
+// Looks at each head anew: a log may have started meanwhile and taken a sector.
+void Log::clean() {
+  uint32_t done = 0;
+  for (; removeAt < LOG_SECTORS; removeAt++) {
+    const uint32_t at = LOG_AT + removeAt * SECTOR;
+    LogHead h;
+    if (!flashRead(at, &h, sizeof h) || h.magic != MAGIC || h.sum != sumOf(h)) continue;
+    const uint32_t log = h.seq - h.nth;
+    if ((removeId && log != removeId) || (active && log == id)) continue;
+    if (done++ == CLEAN) return;
+    flashWrite(at, &DELETED, sizeof DELETED);
+  }
+  removing = false;
 }
 
 uint32_t Log::room() const {
@@ -52,7 +86,7 @@ void Log::push(LogSlot &slot) {
   if (!waiting) waitSince = millis();
   slot.sum = sumOf(slot);
   wait[waiting++] = slot;
-  if (onSlot && slot.kind != (0x80 | E_END)) onSlot(slot, rows);
+  if (onSlot && slot.kind != (0x80 | E_END) && slot.kind != (0x80 | E_NAME)) onSlot(slot, rows);
 }
 
 LogSlot Log::slotNow(LogEvent type, uint16_t value) const {
@@ -200,8 +234,9 @@ void Log::next(bool failed) {
 }
 
 void Log::save(bool busy) {
-  if (!active) return;
   bool full = waiting >= WAITING - 6;
+  if (removing && !busy && !(active && full)) return clean();
+  if (!active) return;
   if (busy && !full) return;
   if (!ready) {
     if (!open()) next(true);
@@ -226,6 +261,7 @@ void Log::save(bool busy) {
 }
 
 void Log::finish() {
+  removing = false;  // what is left stays in the list
   for (int k = 0; k < 20 && active; k++) save(false);
 }
 

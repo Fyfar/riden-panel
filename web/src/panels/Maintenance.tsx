@@ -10,7 +10,7 @@ const setup = computed(() => dev.value.setup), saved = computed(() => dev.value.
 
 export function WifiSetup() {
   const typed = useSignal<string | null>(null), pass = typed.value ?? saved.value;
-  return <div class="part">
+  return <>
     {here.value ? <a id="tosetup" href="/setup">{t.wifi.choose}</a> : <>
       <Act id="wifi" disabled={!!setup.value} act={openSetup}>{t.wifi.open}</Act>
       <p class="note dim" role="status">{setup.value ? t.wifi.join(setup.value, saved.value) : t.wifi.hint}</p>
@@ -23,12 +23,17 @@ export function WifiSetup() {
         act={async () => { if (await setSetupPass(pass)) typed.value = null; }}>{t.wifi.save}</Act>
     </div>
     <p class="note dim">{t.wifi.passHint}</p>
+  </>;
+}
+
+export function Transmit() {
+  return <>
     <label>{t.wifi.tx} <select id="tx" class="sp" value={String(tx.value)}
       onChange={async e => { const s = e.currentTarget; if (!await setTx(s.value)) s.value = String(tx.value); }}>
       {t.wifi.txLevels.map(([dbm, name]) => <option key={dbm} value={dbm}>{name}</option>)}
     </select></label>
     <p class="note dim" id="txnote" role="status">{txFull.value ? t.wifi.txFull : t.wifi.txHint}</p>
-  </div>;
+  </>;
 }
 
 export function Update() {
@@ -77,7 +82,7 @@ export function Update() {
     }
     part.value = null;
   }
-  return <div class="part">
+  return <>
     <div class="row">
       <Act id="check" disabled={part.value != null} act={check}>{t.update.check}</Act>
       <button type="button" id="pick" disabled={part.value != null} onClick={() => input.current!.click()}>{t.update.choose}</button>
@@ -87,5 +92,5 @@ export function Update() {
     {part.value != null && <progress id="sent" max={1} value={part.value} aria-label={t.update.sending} />}
     <p id="updsay" role="status" class={bad.value ? 'note bad' : 'note dim'}>{say.value || (file.value && released.value ? t.update.connectFirst : file.value && on.value ? t.update.offFirst : t.update.hint(version.value))}{' '}
       {!say.value && <a href="https://github.com/Fyfar/riden-panel/releases" target="_blank" rel="noreferrer">{t.update.where}</a>}</p>
-  </div>;
+  </>;
 }

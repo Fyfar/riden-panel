@@ -22,6 +22,12 @@ static volatile uint8_t replied;
 static Log *logger;
 static Mqtt settings;
 static bool changed;
+static bool testing, logged;  // testing: only to see whether it works. logged: this connection was for a log
+static uint32_t testAt;
+static uint8_t tested;
+static AsyncClient *aside;    // an attempt that is no longer wanted, until it is over
+static volatile bool asideOver;
+static uint32_t asideSince;
 static uint8_t problem;  // the last try: 0, 3 or 4, as in mqttStatus()
 
 static void go(State next) { state = next, since = millis(); }
@@ -53,7 +59,8 @@ static void fail(uint8_t why) {
 }
 
 static void open() {
-  up = gone = late = false;
+  up = gone = late = logged = false;
+  testAt = millis();
   replied = 0;
   if (ESP.getMaxFreeBlockSize() < 4096) return go(WAITING);  // running out of memory restarts the board, and that ends the output
   tcp = new AsyncClient;
@@ -67,6 +74,15 @@ static void open() {
   if (!tcp->connect(settings.host, settings.port)) fail(3);
 }
 
+// Makes room for another attempt, after a corrected address for example. One at most: each takes memory.
+static void putAside() {
+  aside = tcp, asideSince = since, asideOver = false;
+  aside->onConnect([](void *, AsyncClient *) { asideOver = true; });
+  aside->onDisconnect([](void *, AsyncClient *) { asideOver = true; });
+  tcp = nullptr;
+  go(IDLE);
+}
+
 static void connecting(bool wanted) {
   if (gone) return fail(3);
   if (up) {
@@ -77,6 +93,7 @@ static void connecting(bool wanted) {
     if (!send(b, connectPacket(b, sizeof b, settings, id))) return fail(3);
     return go(GREETING);
   }
+  if (!wanted && !aside) return putAside();
   if (millis() - since < STUCK_MS) return;
   if (!wanted) return drop(IDLE);  // nothing refers to it any more after so long
   since = millis();
@@ -96,8 +113,9 @@ static void greeting(bool wanted) {
 
 static void ready(bool wanted) {
   if (gone || late) return fail(3);
+  logged |= logger->running();
   if (!wanted) {
-    if (!logger->running() && !changed) {
+    if (logged && !logger->running() && !changed) {
       uint8_t b[MESSAGE];
       send(b, slotPacket(b, sizeof b, settings.prefix, logger->slotNow(E_END, logger->ended), *logger, 0));
     }
@@ -106,19 +124,38 @@ static void ready(bool wanted) {
   if (millis() - lastSent >= KEEP_ALIVE * 500u) send(PING, sizeof PING);
 }
 
+// One try after a change, unless a log shows the same.
+static void test() {
+  if (logger->running()) testing = false;
+  if (!testing || changed || state == IDLE) return;
+  if (state == READY) tested = 2;
+  else if (state == WAITING || millis() - testAt >= ANSWER_MS) tested = problem ? problem : 3;
+  else return;
+  testing = false;
+}
+
 void mqttLoop() {
+  if (aside && (asideOver || millis() - asideSince >= STUCK_MS)) {
+    aside->abort();
+    delete aside;
+    aside = nullptr;
+  }
+  test();
   if (state == IDLE || state == WAITING) {
     if (changed) state = IDLE, problem = 0;
     changed = false;
   }
-  bool wanted = *settings.host && logger->running() && !changed;
+  bool wanted = *settings.host && (logger->running() || testing) && !changed;
   if (state == CONNECTING) return connecting(wanted);
   if (state == GREETING) return greeting(wanted);
   if (state == READY) return ready(wanted);
   if (!wanted) state = IDLE, problem = 0;
   else if (state == WAITING && millis() - since < PAUSE_MS) return;
   else if (WiFi.isConnected()) open();
-  else problem = 3;
+  else {
+    problem = 3;
+    if (testing) tested = 3, testing = false;
+  }
 }
 
 void mqttBegin(Log &log) {
@@ -134,8 +171,14 @@ const char *mqttChange(const char *host, const char *port, const char *user, con
   if (why) return why;
   storeMqtt(settings);
   changed = true;
+  tested = 0;
+  testing = *settings.host && !logger->running();
   return nullptr;
 }
 
-int mqttStatus() { return !*settings.host || !logger->running() ? 0 : state == READY ? 2 : problem ? problem : 1; }
+int mqttStatus() {
+  if (!*settings.host) return 0;
+  if (!logger->running()) return testing ? 1 : tested;
+  return state == READY ? 2 : problem ? problem : 1;
+}
 #endif

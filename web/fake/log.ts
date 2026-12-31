@@ -40,11 +40,24 @@ function addEvent(type: number, value = 0, v = 12, i = 2) {
   const at = log.rows * log.every + 1;
   put(slot(0x80 | type, value, at & 0xffff, at >> 16, Math.round(v * 100), Math.round(i * 1000), Math.round(v * 100), 500));
 }
-export function start(every: number, time: number, output: boolean) {
+export function start(every: number, time: number, output: boolean, name = '') {
   Object.assign(log, { on: true, id: seq + 1, every, start: time, rows: 0, room: SECTORS * SLOTS, marks: 0, end: 0 });
   used = SLOTS;
   nth = 0;
   stopWithOutput = output;
+  const text = new TextEncoder().encode(name);
+  for (let at = 0; at < text.length; at += SLOT - 2) {
+    const b = slot(0x8e);
+    b.set(text.subarray(at, at + SLOT - 2), 2);
+    put(b);
+  }
+}
+/** id 0: all but the running one. */
+export function remove(id: number) {
+  for (let k = 0; k < SECTORS; k++) {
+    const d = new DataView(area.buffer, k * SECTOR, HEAD), of = d.getUint32(8, true) - d.getUint16(22, true);
+    if (d.getUint32(0, true) == 0x32474c52 && (!id || of == id) && !(log.on && of == log.id)) d.setUint32(0, 0x00474c52, true);
+  }
 }
 export function stop(why = 1) {
   if (!log.on) return;

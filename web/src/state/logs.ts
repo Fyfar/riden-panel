@@ -1,12 +1,14 @@
 import { signal } from '@preact/signals';
 import { api } from '../api';
-import { decode, full, list, same, SECTOR, type Content, type Log } from '../log';
+import { decode, full, list, newest, same, SECTOR, type Content, type Log } from '../log';
 import { t } from '../text/en';
 import { act, dev, error } from './supply';
 
 const AT_ONCE = 8; // sectors per request
 
 export const logs = signal<Log[]>([]);
+/** The sector used last. */
+export const last = signal(-1);
 /** The log on the chart, null = the live readings. */
 export const opened = signal<{ log: Log; content: Content } | null>(null);
 /** The log being loaded and how much of it is here, 0 to 1. */
@@ -19,7 +21,9 @@ const bytes = async (path: string) => new Uint8Array(await (await api(path)).arr
 const progress = () => { const { rows, marks, on } = dev.value.log; return `${rows} ${marks} ${on}`; };
 
 export async function loadLogs() {
-  logs.value = list(await bytes('log/index'));
+  const index = await bytes('log/index');
+  logs.value = list(index);
+  last.value = newest(index);
 }
 
 /** Loads what is not here yet, a few sectors at a time. Stops when another log is wanted. */
@@ -79,8 +83,15 @@ export async function follow() {
 }
 
 const command = (path: string, form = {}) => act(async () => (await api(`log/${path}`, form)).json());
-export async function startLog(every: number, output: boolean) {
-  if (await command('start', { every: String(every), time: String(Math.floor(Date.now() / 1000)), output: output ? '1' : '0' })) setTimeout(() => loadLogs().catch(() => {}), 1500); // its first sector is there by then
+export async function startLog(every: number, output: boolean, name: string) {
+  if (await command('start', { every: String(every), time: String(Math.floor(Date.now() / 1000)), output: output ? '1' : '0', name })) setTimeout(() => loadLogs().catch(() => {}), 1500); // its first sector is there by then
 }
 export const stopLog = () => command('stop');
 export const markLog = () => command('mark');
+/** 0 = all, but never the running one. The board needs a few seconds for a long one, so the list doesn't wait for it. */
+export async function deleteLog(id: number) {
+  if (!await command('delete', { id: String(id) })) return;
+  const { on, id: running } = dev.value.log, stays = (l: Log) => (on && l.id == running) || (id > 0 && l.id != id);
+  if (opened.value && !stays(opened.value.log)) open(0);
+  logs.value = logs.value.filter(stays);
+}

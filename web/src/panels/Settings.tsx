@@ -1,12 +1,16 @@
 import { computed, signal, useSignal } from '@preact/signals';
 import type { TargetedEvent } from 'preact';
 import { ask, setAsk } from '../state/draft';
-import { loadMqtt } from '../state/mqtt';
+import { deleteLog, logs } from '../state/logs';
+import { loadMqtt, tried } from '../state/mqtt';
 import { address, allowPort, dev, link, released, send, setAddress, stayConnected } from '../state/supply';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
+import { Group } from '../ui/Group';
 import { Problem } from '../ui/Problem';
-import { Update, WifiSetup } from './Maintenance';
+import { Sure } from '../ui/Sure';
+import { About } from './Footer';
+import { Transmit, Update, WifiSetup } from './Maintenance';
 import { MqttSetup } from './Mqtt';
 import '../styles/settings.css';
 
@@ -17,13 +21,17 @@ declare const paint: (theme: string) => void;
 // Only what the dialog shows, so new readings don't redraw it and move a slider that is being dragged.
 const buzz = computed(() => !!dev.value.buzz), boot = computed(() => !!dev.value.boot), light = computed(() => dev.value.light);
 const port = computed(() => dev.value.port), ip = computed(() => dev.value.ip);
+const running = computed(() => (dev.value.log.on ? dev.value.log.id : 0));
 const stay = computed(() => dev.value.stay);
 const showBoot = signal(false); // stays until the dialog is closed
 
 const dialog = () => document.getElementById('dlg') as HTMLDialogElement;
 export function openSettings() {
   loadMqtt();
+  tried.value = false;
   showBoot.value = boot.value;
+  const cure = !link.value.ok && !released.value || dev.value.txFull; // the address, or the power
+  for (const group of dialog().querySelectorAll('details')) group.open = group.id == 'advanced' && cure;
   dialog().showModal();
 }
 
@@ -49,6 +57,7 @@ function Address() {
 }
 
 export function Settings() {
+  const others = logs.value.filter(l => l.id != running.value).length;
   const away = !link.value.ok; // these are kept by the supply
   return <dialog id="dlg"><Problem /><form method="dialog">
     <h2 style="font-size:20px;margin-bottom:8px">{t.settings.title}</h2>
@@ -62,14 +71,19 @@ export function Settings() {
     <p class="hint dim">{t.settings.askHint}</p>
     <label><input type="checkbox" id="stay" checked={stay.value} onChange={flag(stayConnected)} /> {t.settings.stay}</label>
     <p class="hint dim">{t.settings.stayHint}</p>
-    <label><input type="checkbox" id="port" checked={port.value} onChange={flag(allowPort)} /> {t.settings.port}</label>
-    <p class="hint dim">{t.settings.portHint(ip.value)}</p>
     <label>{t.settings.light} <input type="range" id="light" min="0" max="5" disabled={away} value={light.value}
       onChange={async e => { const slider = e.currentTarget; if (!await send({ light: +slider.value })) slider.value = String(dev.value.light); }} /></label>
-    <div class="part"><Address /></div>
-    <MqttSetup />
-    <WifiSetup />
-    <Update />
+    <Group id="wifigroup" title={t.settings.wifi}><WifiSetup /></Group>
+    <Group id="mqttgroup" title={t.mqtt.title}><MqttSetup /></Group>
+    <Group id="updates" title={t.settings.updates}><Update /></Group>
+    <Group id="advanced" title={t.settings.advanced}>
+      <label><input type="checkbox" id="port" checked={port.value} onChange={flag(allowPort)} /> {t.settings.port}</label>
+      <p class="hint dim">{t.settings.portHint(ip.value)}</p>
+      <Address />
+      <Transmit />
+      <div class="row own"><Sure id="logsdelete" label={t.log.deleteAll} ask={t.log.sureAll(others)} disabled={!others} act={() => deleteLog(0)} /></div>
+    </Group>
+    <Group id="about" title={t.settings.about}><About /></Group>
     <div class="row" style="margin-top:14px"><button class="pri sp">{t.settings.done}</button></div>
   </form></dialog>;
 }

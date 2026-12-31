@@ -128,11 +128,21 @@ try:
     ok("other websites refused", p.post("/api/mqtt", headers={}, host="x")[0] == 403)
     ok("nothing saved so far", p.state()["erases"] == before["erases"] and not p.get("/api/mqtt")["host"])
     ok("saved", save()[0] == 200 and p.state()["erases"] == before["erases"] + 1)
+    ok("saving tries the broker", status(2, 12), "if not: does this computer's firewall let the board in?")
     ok("the same again writes nothing", save()[0] == 200 and p.state()["erases"] == before["erases"] + 1)
     ok("the password stays on the board", p.get("/api/mqtt")["pass"] is True and b"secret-1" not in raw(p, "/api/mqtt")[1] + raw(p, "/api/state")[1])
     ok("another port needs the password", p.post("/api/mqtt", host=me, port=1, user="bench", prefix="bench/a")[0] == 400)
+    broker.mode = "refuse"
+    ok("a refused login is told after saving", save()[0] == 200 and status(4, 12))
+    broker.mode = "silent"
+    ok("so is a silent broker", save()[0] == 200 and status(3, 14))
+    broker.mode = "work"
+    ok("so is an address without an answer", save(host="192.0.2.1")[0] == 200 and status(3, 14))
+    ok("the right address works at once after it", save()[0] == 200 and status(2, 5))
+    ok("trying publishes nothing and ends", until(lambda: broker.open == 0, 5) and not broker.got)
+    n = len(broker.logins)
     plain = off_times()
-    ok("no connection without a log", not broker.logins and p.state()["mqtt"] == 0)
+    ok("no connection without a log", len(broker.logins) == n and broker.open == 0)
 
     def fast(case):
         t = off_times()
@@ -140,7 +150,7 @@ try:
 
     now = int(time.time())
     ok("log started", p.post("/api/log/start", every=1, time=now)[0] == 200)
-    ok("connected", status(2, 10), "if not: does this computer's firewall let the board in?")
+    ok("connected", status(2, 10))
     ok("login", broker.logins[0][0].startswith("riden-") and broker.logins[0][1:] == ["bench", "secret-1"])
     p.post("/api/log/mark")
     fast("sending")

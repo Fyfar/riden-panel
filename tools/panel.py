@@ -42,7 +42,7 @@ class Panel:
     def steps(self, steps):
         self.do(":SEQ:LIST " + ",".join(str(x) for q in steps for x in q))
 
-SECTORS, SECTOR, HEAD = 250, 4096, 32  # of the log in flash, see firmware/src/log.h
+SECTORS, SECTOR, HEAD, INDEX = 250, 4096, 32, 64  # INDEX: bytes per sector in the index; of the log in flash, see firmware/src/log.h
 
 def raw(p, path):
     try:
@@ -61,9 +61,9 @@ def crc16(data):
 def heads(p):
     """Sector number and head of every sector in use, by log."""
     logs, data = {}, raw(p, "/api/log/index")[1]
-    assert len(data) == SECTORS * HEAD
+    assert len(data) == SECTORS * INDEX
     for n in range(SECTORS):
-        h = data[n * HEAD:][:HEAD]
+        h = data[n * INDEX:][:HEAD]
         magic, sum_, seq, start, rows, every, nth = struct.unpack("<5I2H", h[:24])
         if magic == 0x32474C52 and sum_ == crc16(h[8:]):
             logs.setdefault(seq - nth, []).append((nth, n, rows, every, start))

@@ -3,11 +3,11 @@
 @font-face{font-family:"Barlow Semi Condensed";src:url(../../fonts/digits-500.woff2) format("woff2")}
 /* Three colour schemes. --s* = the "screen" areas (readings, map, trend); the rest = control areas. */
 :root,[data-skin=graphite]{color-scheme:dark;--bg:#101214;--pane:#171a1d;--field:#0e1012;--ink:#eceeef;--dim:#a0a9ae;--line:#2d3338;
---sbg:#0b0d0e;--sink:#eceeef;--sdim:#97a0a5;--sline:#262b2f;--v:#ffd24a;--a:#4cc9f0;--w:#c9a2ff;--on:#3ddc84;--onink:#06210f;--bad:#ff7a6e;--act:#eceeef;--actink:#101214}
+--sbg:#0b0d0e;--sink:#eceeef;--sdim:#97a0a5;--sline:#262b2f;--v:#ffd24a;--a:#4cc9f0;--w:#c9a2ff;--on:#3ddc84;--onink:#06210f;--bad:#ff7a6e;--cc:#ff8c33;--act:#eceeef;--actink:#101214}
 [data-skin=screen]{color-scheme:dark;--bg:#000;--pane:#0b0c10;--field:#000;--ink:#f4f6ff;--dim:#a3a9bd;--line:#2a2e3d;
---sbg:#000;--sink:#f4f6ff;--sdim:#a3a9bd;--sline:#232738;--v:#39f07a;--a:#35e0ff;--w:#ff6af2;--on:#ffb02e;--onink:#251500;--bad:#ff6b6b;--act:#3a5cff;--actink:#fff}
+--sbg:#000;--sink:#f4f6ff;--sdim:#a3a9bd;--sline:#232738;--v:#39f07a;--a:#35e0ff;--w:#ff6af2;--on:#ffb02e;--onink:#251500;--bad:#ff6b6b;--cc:#ff8c33;--act:#3a5cff;--actink:#fff}
 [data-skin=paper]{color-scheme:light;--bg:#fff;--pane:#fff;--field:#f3f5f9;--ink:#10131a;--dim:#535c6b;--line:#cfd5df;
---sbg:#f6f8fb;--sink:#10131a;--sdim:#535c6b;--sline:#d9dfe8;--v:#8a5700;--a:#006a8e;--w:#7a3fb0;--on:#0c7a3d;--onink:#fff;--bad:#c02020;--act:#1240e0;--actink:#fff}
+--sbg:#f6f8fb;--sink:#10131a;--sdim:#535c6b;--sline:#d9dfe8;--v:#8a5700;--a:#006a8e;--w:#7a3fb0;--on:#0c7a3d;--onink:#fff;--bad:#c02020;--cc:#c84400;--act:#1240e0;--actink:#fff}
 *{box-sizing:border-box;min-width:0}
 [aria-disabled=true]{cursor:progress}
 /* waiting for the board */
@@ -26,6 +26,7 @@ button:disabled{opacity:.5;cursor:default}
 input:not([type=checkbox]){min-height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--field);font-size:16px}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--act);margin:0;flex:none}
 h2{font-size:16px;font-weight:600;margin:0}
+.sure{background:var(--bad);color:var(--sbg);border-color:var(--bad)!important;font-weight:600}
 .pri{background:var(--act);color:var(--actink);border-color:var(--act);font-weight:600}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sp{margin-left:auto}

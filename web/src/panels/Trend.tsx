@@ -1,11 +1,11 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { clock, fmt, hms } from '../format';
-import { BAD, columns, csv, figures, inside, labels, marks, places, stamp, type Figures, type Mark, type Pair, type Row } from '../rows';
+import { columns, csv, figures, inside, labels, marks, places, stamp, tone, type Figures, type Mark, type Pair, type Row } from '../rows';
 import { follow, loading, logs, open, opened } from '../state/logs';
 import { dev, hist } from '../state/supply';
 import { t } from '../text/en';
-import { LogStatus, StartLog } from './Logs';
+import { DeleteLog, LogStatus, StartLog } from './Logs';
 import { Cursors } from '../ui/Cursors';
 import { Plot } from '../ui/Plot';
 import { useSize } from '../ui/useSize';
@@ -26,7 +26,6 @@ function save(rows: Row[], every: number, all: Mark[]) {
 
 const name = (m: Mark) => t.trend.marks[m.kind] + (m.kind == 'mark' || m.kind == 'step' ? ` ${m.n}` : '');
 function say(m: Mark) {
-  if (m.kind == 'power') return t.trend.guess;
   if (m.kind == 'dropped') return t.trend.dropped(m.n!);
   if (m.kind == 'set') return t.trend.set(fmt('vset', m.set![0]), fmt('iset', m.set![1]));
   return m.kind == 'off' && t.say.why[m.n ?? 0] || name(m);
@@ -46,7 +45,7 @@ const Marks = ({ all, from, to, at }: { all: Mark[]; from: number; to: number; a
   }
   return <><div id="marks" ref={ref}>{shown.map(l => {
     const text = few(l.all.map(m => `${at(m.t)} ${say(m)}`)).join('\n');
-    return <button type="button" key={l.all[0].t + l.all[0].kind} class={l.all.some(m => BAD.includes(m.kind)) ? 'bad' : undefined}
+    return <button type="button" key={l.all[0].t + l.all[0].kind} class={l.all.some(m => tone(m.kind) == 'bad') ? 'bad' : l.all.some(m => tone(m.kind)) ? 'cc' : undefined}
       style={{ left: `${l.x}px` }} title={text} onClick={e => open(e, text)}>{l.text}</button>;
   })}</div><div id="markbox" ref={box} popover="auto" /></>;
 };
@@ -57,7 +56,7 @@ function Source({ choose }: { choose: (id: number) => void }) {
   return <>
     <select id="show" aria-label={t.log.show} value={busy?.id ?? opened.value?.log.id ?? 0} onChange={e => choose(+e.currentTarget.value)}>
       <option value={0}>{t.log.live}</option>
-      {logs.value.map(l => <option key={l.id} value={l.id}>{t.log.name(t.log.day(l.start), t.log.each(l.every / 1000))}</option>)}
+      {logs.value.map(l => <option key={l.id} value={l.id}>{t.log.name(l.name, t.log.day(l.start), t.log.each(l.every / 1000))}</option>)}
     </select>
     {busy && <><span role="status">{t.log.loading(Math.round(busy.done * 100))}</span><button id="logcancel" onClick={() => choose(0)}>{t.log.cancel}</button></>}
   </>;
@@ -157,6 +156,7 @@ export function Trend() {
       <button id="pause" class={log && 'sp'} disabled={!!log && !view.value} onClick={() => look(view.value ? null : [from, to])}>{log ? t.trend.all : view.value ? t.trend.resume : t.trend.pause}</button>
       <button id="cur" title={t.trend.cursorsHint} aria-pressed={!!cursors.value} disabled={!rows.length} onClick={() => toggle(from, to)}>{t.trend.cursors}</button>
       <button id="csv" title={t.trend.saveHint} disabled={!rows.length} onClick={() => save(rows, every, all)}>{t.trend.save}</button>
+      {log && <DeleteLog id={log.id} />}
     </div>
     <LogStatus />
     {note() && <p id="lognote" class="dim">{note()}</p>}

@@ -162,16 +162,11 @@ test('markers', () => {
   expect(at(cv, 1 << 4, 1 << 4, cv, 2 << 4)).toEqual(['1 ovp', '3 on', '4 ocp']);
   expect(at(cv, NONE, NONE, cc, NONE | KEYPAD, 0)).toEqual(['1 silent', '3 back', '3 cc', '4 keypad', '5 back', '5 off']);
 });
-test('constant power is only guessed where voltage changes and power does not', () => {
-  const load = (n: number, volts: (k: number) => number, amps: (v: number) => number) => kinds(Array.from({ length: n }, (_, k) => row(k * 1000, ON, volts(k), amps(volts(k)))));
-  expect(load(20, k => 10 + k * 0.2, v => 20 / v)).toEqual(['0 power']);
-  expect(load(9, k => 10 + k * 0.5, v => 20 / v)).toEqual([]);
-  expect(load(60, () => 12, () => 1)).toEqual([]);
-  expect(load(60, k => 10 + k * 0.2, v => v / 10)).toEqual([]);
-});
 test('markers that would overlap share a label', () => {
   const m = [0, 5, 200].map(t => ({ t, kind: 'cc' as Kind }));
   expect(labels(m, t => t, x => x.kind, s => s.length * 8, 210).map(l => [l.x, l.text])).toEqual([[0, 'cc +1'], [162, 'cc']]);
+  const mixed = (['on', 'cc', 'ovp'] as Kind[]).map(kind => ({ t: 0, kind }));
+  expect(labels(mixed, t => t, x => x.kind, s => s.length * 8, 210)[0].text).toBe('ovp +2'); // the trip, not the limit
 });
 test('CSV', () => {
   const rows = [row(1000, 0), row(2000, ON | CC, 5, 1.5), row(3000, NONE)], lines = csv(rows).split('\r\n'), f = figures(rows, 0, 3000);

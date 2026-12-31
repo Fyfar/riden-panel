@@ -1,5 +1,5 @@
 """Checks logging on a real board: python3 tools/check_log.py <ip>. Takes a minute, never switches the output on.
-It records two short logs, which may take the place of the oldest ones. Refuses to run while the output is on or a log is running."""
+It records two short logs, which may take the place of the oldest ones, and deletes them again. Refuses to run while the output is on or a log is running."""
 import sys, time
 from panel import SECTOR, Panel, heads, raw, rows_of
 
@@ -22,8 +22,10 @@ assert before["online"] and not before["on"] and not before["log"]["on"], "the o
 now = int(time.time())
 for every in ("0", "3601", "-5", "1.5", "abc", ""):
     ok(f"interval {every!r} refused", p.post("/api/log/start", every=every, time=now)[0] == 400)
+ok("name of 29 bytes refused", p.post("/api/log/start", every=1, time=now, name="x" * 29)[0] == 400)
+ok("deleting without an id refused", p.post("/api/log/delete")[0] == 400 and p.post("/api/log/delete", id="x")[0] == 400)
 ok("start without the time refused", p.post("/api/log/start", every=1)[0] == 400)
-ok("other websites refused", all(p.post("/api/log/" + x, headers={}, every=1, time=now)[0] == 403 for x in ("start", "stop", "mark")))
+ok("other websites refused", all(p.post("/api/log/" + x, headers={}, every=1, time=now)[0] == 403 for x in ("start", "stop", "mark", "delete")))
 ok("mark without a log refused", p.post("/api/log/mark")[0] == 409)
 ok("wrong sectors refused", all(raw(p, "/api/log/data" + q)[0] == 400 for q in ("", "?sector=250&count=1", "?sector=249&count=2", "?sector=-1&count=1", "?sector=0&count=0", "?sector=0&count=2147483647")))
 plain = off_times()
@@ -50,15 +52,22 @@ ok("complete", len(rows) == s["log"]["rows"] and [e[0] & 0x7F for e in events] =
 holes = "".join("x" if r[0] & 8 else " " for r in rows).split()
 ok("no holes longer than a command takes", max(map(len, holes), default=0) <= 2, f"{sum(map(len, holes))} rows during commands")
 
-ok("a log every 5 s", p.post("/api/log/start", every=5, time=now)[0] == 200)
+ok("a log every 5 s", p.post("/api/log/start", every=5, time=now, name="check é")[0] == 200)
 time.sleep(11)
 p.post("/api/log/stop")
 time.sleep(2)
 s = p.state()
 ok("two logs", len(rows_of(p, s["log"]["id"])[0]) == 2 and s["log"]["id"] - 1 in heads(p))
+ok("the name is kept", "".join(e[2:].rstrip(b"\0").decode() for e in rows_of(p, s["log"]["id"])[1] if e[0] == 0x8E) == "check é")
 ok("two erases for two logs", s["erases"] == before["erases"] + 2, f"{s['erases'] - before['erases']}; a setting changed in the minute before counts too")
 time.sleep(5)
 after = p.state()
 ok("nothing written afterwards", after["erases"] == s["erases"])
+mine, others = {s["log"]["id"] - 1, s["log"]["id"]}, set(heads(p))
+for log in mine:
+    ok(f"log {log} deleted", p.post("/api/log/delete", id=log)[0] == 200)
+time.sleep(2)
+after = p.state()
+ok("only these are gone, and nothing was erased", set(heads(p)) == others - mine and after["erases"] == s["erases"], f"{len(others - mine)} others")
 ok("settings untouched, output off", all(after[k] == before[k] for k in ("on", "vset", "iset", "ovp", "ocp", "light", "buzz")))
 print("free memory", before["heap"], "->", after["heap"])

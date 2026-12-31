@@ -6,7 +6,8 @@
 /* phones: upwards, away from the output button at the bottom */
 @media(max-width:699px){@supports(position-area:bottom){#lognew{position-area:top span-left}}}
 #lognew label{display:flex;align-items:center;gap:8px;min-height:32px}
-#lognew #logown{width:64px}
+#lognew #logown{width:64px}#lognew #logname{flex:1;min-height:32px;padding:0 9px;font-size:14px}
+@media not all and (pointer:fine){#lognew #logname{min-height:38px;font-size:16px}}
 #lognew .dim{color:var(--dim)}
 #logsay,#logend{margin:0;font-size:14px}
 #logs #logsay{flex:1 1 220px}

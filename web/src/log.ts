@@ -1,13 +1,15 @@
 // Reads the board's logs. firmware/src/log.h describes the layout.
-import { CC, KEYPAD, marks, NONE, ON, type Kind, type Mark, type Row } from './rows';
+import { CC, KEYPAD, NONE, ON, type Kind, type Mark, type Row } from './rows';
 
 export const SECTORS = 250, SECTOR = 4096, HEAD = 32, SLOT = 16, SLOTS = (SECTOR - HEAD) / SLOT;
+/** Bytes per sector in the index: its head and the two slots that can hold a name. */
+export const INDEX = HEAD + 2 * SLOT;
 const BRIDGE = 3; // seconds without a reading that are no gap: the board was busy with a command
 
 /** The head of a sector. nth: sectors of its log before it. rows: rows in them. */
 interface Part { sector: number; seq: number; start: number; rows: number; every: number; nth: number }
 /** A log and the parts of it that still exist, oldest first. */
-export interface Log { id: number; start: number; every: number; parts: Part[] }
+export interface Log { id: number; name: string; start: number; every: number; parts: Part[] }
 
 const TABLE = Uint16Array.from({ length: 256 }, (_, c) => {
   for (let k = 0; k < 8; k++) c = c & 1 ? (c >> 1) ^ 0xa001 : c >> 1;
@@ -22,19 +24,27 @@ export function crc16(b: Uint8Array, zero = -1) {
 
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
-function part(b: Uint8Array, sector: number): Part | undefined {
+const MAGIC = 0x32474c52, DELETED = 0x00474c52, NAME = 0x8e;
+function part(b: Uint8Array, sector: number, magic = MAGIC): Part | undefined {
   const d = view(b), n = (at: number) => d.getUint32(at, true);
-  if (n(0) != 0x32474c52 || n(4) != crc16(b.subarray(8, HEAD))) return;
+  if (n(0) != magic || n(4) != crc16(b.subarray(8, HEAD))) return;
   return { sector, seq: n(8), start: n(12), rows: n(16), every: d.getUint16(20, true), nth: d.getUint16(22, true) };
 }
 
-/** Every log in the heads of all sectors, newest first. */
+/** The name at the start of a log, if it has one. */
+function named(b: Uint8Array) {
+  const parts = [0, 1].map(k => b.subarray(HEAD + k * SLOT, HEAD + (k + 1) * SLOT)).filter(s => s[0] == NAME && (crc16(s, 1) & 0xff) == s[1]);
+  return new TextDecoder().decode(Uint8Array.from(parts.flatMap(s => [...s.subarray(2)]).filter(x => x)));
+}
+
+/** Every log in the index, newest first. */
 export function list(index: Uint8Array): Log[] {
   const logs = new Map<number, Log>();
   for (let k = 0; k < SECTORS; k++) {
-    const p = part(index.subarray(k * HEAD, (k + 1) * HEAD), k);
+    const b = index.subarray(k * INDEX, (k + 1) * INDEX), p = part(b.subarray(0, HEAD), k);
     if (!p) continue;
-    const id = p.seq - p.nth, log = logs.get(id) ?? { id, start: p.start * 1000, every: p.every * 1000, parts: [] };
+    const id = p.seq - p.nth, log = logs.get(id) ?? { id, name: '', start: p.start * 1000, every: p.every * 1000, parts: [] };
+    if (!p.nth) log.name = named(b);
     log.parts.push(p);
     logs.set(id, log);
   }
@@ -42,9 +52,19 @@ export function list(index: Uint8Array): Log[] {
   return [...logs.values()].sort((a, b) => b.id - a.id);
 }
 
-/** How many sectors a new log can use before it takes one from an older log, and from which. */
-export function free(logs: Log[]): { sectors: number; next?: Log } {
-  const owner = new Map(logs.flatMap(l => l.parts.map(p => [p.sector, l] as const))), last = logs[0]?.parts.at(-1)?.sector ?? -1;
+/** The sector used last, also if its log is deleted: the next log goes on behind it. -1 = none. */
+export function newest(index: Uint8Array) {
+  let sector = -1, seq = 0;
+  for (let k = 0; k < SECTORS; k++) {
+    const b = index.subarray(k * INDEX, k * INDEX + HEAD), p = part(b, k) ?? part(b, k, DELETED);
+    if (p && p.seq > seq) [sector, seq] = [k, p.seq];
+  }
+  return sector;
+}
+
+/** How many sectors a new log can use before it takes one from an older log, and from which. last: the sector used last. */
+export function free(logs: Log[], last: number): { sectors: number; next?: Log } {
+  const owner = new Map(logs.flatMap(l => l.parts.map(p => [p.sector, l] as const)));
   for (let k = 0; k < SECTORS; k++) {
     const next = owner.get((last + 1 + k) % SECTORS);
     if (next) return { sectors: k, next };
@@ -92,7 +112,7 @@ export function decode(log: Log, sectors: Map<number, Uint8Array>): Content {
     if ((crc16(b, 1) & 0xff) != b[1]) return isRow;
     if (isRow) add(reading(d, t));
     else if ((b[0] & 0x7f) == END) end = d.getUint16(2, true);
-    else events.push(event(d, log.start));
+    else if (b[0] != NAME) events.push(event(d, log.start));
     return isRow;
   };
   for (const p of log.parts) {
@@ -101,7 +121,5 @@ export function decode(log: Log, sectors: Map<number, Uint8Array>): Content {
     let n = p.rows;
     for (let at = HEAD; at < SECTOR && b[at] != 0xff; at += SLOT) if (slot(b.subarray(at, at + SLOT), log.start + (n + 1) * log.every)) n++;
   }
-  // The board noted the rest itself, to the second.
-  const seen = marks(rows).filter(m => m.kind == 'power');
-  return { rows, marks: [...seen, ...events].sort((a, b) => a.t - b.t), end };
+  return { rows, marks: events, end };
 }

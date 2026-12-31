@@ -1,10 +1,17 @@
 import { useSignal } from '@preact/signals';
 import type { Mqtt } from '../api';
-import { mqtt, saveMqtt } from '../state/mqtt';
+import { mqtt, saveMqtt, tried } from '../state/mqtt';
+import { dev } from '../state/supply';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
 
 type Typed = Partial<Record<'host' | 'port' | 'user' | 'pass' | 'prefix', string>>;
+
+/** Whether the broker works that was just saved. */
+function Tried() {
+  const { mqtt: how } = dev.value;
+  return <p id="mqtttried" role="status" class={how > 2 ? 'note bad' : 'note'}>{tried.value && t.mqtt.tried[how]}</p>;
+}
 
 function Form({ saved }: { saved: Mqtt }) {
   const typed = useSignal<Typed>({}), now = { host: saved.host, port: String(saved.port), user: saved.user, prefix: saved.prefix, ...typed.value };
@@ -28,6 +35,7 @@ function Form({ saved }: { saved: Mqtt }) {
       {field('prefix', { maxLength: 35 })}
     </div>
     <Act id="mqttsave" disabled={!Object.keys(typed.value).length} act={save}>{t.mqtt.save}</Act>
+    <Tried />
     <p class="note dim">{t.mqtt.hint(saved.prefix)}</p>
   </>;
 }
@@ -35,7 +43,7 @@ function Form({ saved }: { saved: Mqtt }) {
 /** Where logs are sent. Only the user saves here, so the form keeps what is typed until then. */
 export function MqttSetup() {
   const saved = mqtt.value;
-  return <div class="part"><b>{t.mqtt.title}</b>
+  return <>
     {saved ? <Form saved={saved} /> : saved === null && <p class="note bad" id="mqttfail">{t.mqtt.failed}</p>}
-  </div>;
+  </>;
 }
