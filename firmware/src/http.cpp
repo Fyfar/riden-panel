@@ -111,7 +111,6 @@ static Reply sendSequence(const Args &) {
 
 // The supply's memories M1..M9.
 static Reply sendPresets(const Args &) {
-  c->wake();
   if (c->released) return {409, F("the supply was disconnected, connect first")};
   uint16_t m[36];
   bool ok = false;
@@ -124,6 +123,12 @@ static Reply sendPresets(const Args &) {
     out += b;
   }
   return {200, out + "]", "application/json"};
+}
+
+// For the page itself. Another website can load the address too, but must not lock the supply's keypad by that.
+static Reply wakePresets(const Args &a) {
+  c->wake();
+  return sendPresets(a);
 }
 
 // POST /scpi with cmd = one line of SCPI. 400: wrong, nothing was done. 502: the supply didn't do it.
@@ -332,7 +337,7 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
     answer(r, 200, "application/json", state());
   });
   web.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendHistory(r); });
-  web.on("/api/presets", HTTP_GET, get<sendPresets>);
+  web.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) queue(r, r->header("X-Panel") == "1" ? wakePresets : sendPresets); });
   web.on("/api/sequence", HTTP_GET, get<sendSequence>);
   web.on("/api/log/index", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendSectors(r, 0, LOG_SECTORS, sizeof(LogHead)); });
   web.on("/api/log/data", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendLog(r); });

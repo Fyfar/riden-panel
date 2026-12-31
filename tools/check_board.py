@@ -80,6 +80,11 @@ if not s["stay"]:
     assert connected(), "disconnected too early"
     time.sleep(14)
     assert not connected(), "still connected without a page"
+    try:
+        urllib.request.urlopen(p.base + "/api/presets", timeout=8)
+        raise AssertionError("another website must not connect the board")
+    except urllib.error.HTTPError as e:
+        assert e.code == 409 and not connected(), e.code
     assert p.do("VOLT?") == f"{s['vset']:.2f}" and connected(), "a command connects"
     p.do("SYST:LOC")
     p.state()
