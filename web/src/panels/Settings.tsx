@@ -2,7 +2,7 @@ import { computed, signal, useSignal } from '@preact/signals';
 import type { TargetedEvent } from 'preact';
 import { ask, setAsk } from '../state/draft';
 import { loadMqtt } from '../state/mqtt';
-import { address, allowPort, dev, send, setAddress, stayConnected } from '../state/supply';
+import { address, allowPort, dev, link, released, send, setAddress, stayConnected } from '../state/supply';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
 import { Problem } from '../ui/Problem';
@@ -43,26 +43,28 @@ function setTheme(theme: string) {
 function Address() {
   const typed = useSignal<string | null>(null), now = String(address.value), text = (typed.value ?? now).trim();
   return <><div class="row"><label for="addr">{t.settings.address}</label>
-    <input id="addr" class="sp" inputMode="numeric" maxLength={3} autocomplete="off" value={text} onInput={e => { typed.value = e.currentTarget.value; }} />
-    <Act id="addrsave" disabled={text == now || !/^\d+$/.test(text) || +text < 1 || +text > 247} act={async () => { if (await setAddress(String(+text))) typed.value = null; }}>{t.settings.addressSave}</Act></div>
+    <input id="addr" class="sp" disabled={released.value} inputMode="numeric" maxLength={3} autocomplete="off" value={text} onInput={e => { typed.value = e.currentTarget.value; }} />
+    <Act id="addrsave" disabled={released.value || text == now || !/^\d+$/.test(text) || +text < 1 || +text > 247} act={async () => { if (await setAddress(String(+text))) typed.value = null; }}>{t.settings.addressSave}</Act></div>
     <p class="note dim">{t.settings.addressHint}</p></>;
 }
 
 export function Settings() {
+  const away = !link.value.ok; // these are kept by the supply
   return <dialog id="dlg"><Problem /><form method="dialog">
     <h2 style="font-size:20px;margin-bottom:8px">{t.settings.title}</h2>
     <label>{t.settings.theme} <select id="theme" class="sp" onChange={e => setTheme(e.currentTarget.value)}>
       {Object.entries(t.settings.themes).map(([k, name]) => <option key={k} value={k} selected={k == themeOf()}>{name}</option>)}
     </select></label>
-    <label><input type="checkbox" id="buzz" checked={buzz.value} onChange={flag(on => send({ buzz: +on }))} /> {t.settings.beep}</label>
-    <label id="bootrow" hidden={!showBoot.value}><input type="checkbox" id="boot" checked={boot.value} onChange={flag(on => send({ boot: +on }))} /> {t.settings.boot}</label>
+    {away && <p id="away" class="note dim">{t.settings.away}</p>}
+    <label><input type="checkbox" id="buzz" disabled={away} checked={buzz.value} onChange={flag(on => send({ buzz: +on }))} /> {t.settings.beep}</label>
+    <label id="bootrow" hidden={!showBoot.value}><input type="checkbox" id="boot" disabled={away} checked={boot.value} onChange={flag(on => send({ boot: +on }))} /> {t.settings.boot}</label>
     <label><input type="checkbox" id="ask" checked={ask.value} onChange={e => setAsk(e.currentTarget.checked)} /> {t.settings.ask}</label>
     <p class="hint dim">{t.settings.askHint}</p>
     <label><input type="checkbox" id="stay" checked={stay.value} onChange={flag(stayConnected)} /> {t.settings.stay}</label>
     <p class="hint dim">{t.settings.stayHint}</p>
     <label><input type="checkbox" id="port" checked={port.value} onChange={flag(allowPort)} /> {t.settings.port}</label>
     <p class="hint dim">{t.settings.portHint(ip.value)}</p>
-    <label>{t.settings.light} <input type="range" id="light" min="0" max="5" value={light.value}
+    <label>{t.settings.light} <input type="range" id="light" min="0" max="5" disabled={away} value={light.value}
       onChange={async e => { const slider = e.currentTarget; if (!await send({ light: +slider.value })) slider.value = String(dev.value.light); }} /></label>
     <div class="part"><Address /></div>
     <MqttSetup />

@@ -8,8 +8,8 @@ export interface Dev {
   boot: number; buzz: number; light: number;
   /** Auto-off by time, charge and current: on, value, progress 0 to 1. */
   auto: [number, number, number][];
-  /** Running step or -1, number of steps, seconds left, whether it stops on CC. */
-  seq: [number, number, number, number];
+  /** Running step or -1, number of steps, seconds left, whether it stops on CC, whether it repeats. */
+  seq: [number, number, number, number, number];
   /** released: the board is disconnected from the supply. stay: it stays connected while nobody uses it. */
   armed: boolean; released: boolean; stay: boolean; online: boolean; port: boolean;
   /** Name of the setup network while it is open. */

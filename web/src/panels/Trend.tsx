@@ -35,9 +35,20 @@ const few = (lines: string[]) => (lines.length > 20 ? [...lines.slice(0, 10), 'â
 const Marks = ({ all, from, to, at }: { all: Mark[]; from: number; to: number; at: (t: number) => string }) => {
   const { ref, size } = useSize<HTMLDivElement>(), { W } = size.value;
   const shown = labels(all.filter(m => m.t >= from && m.t <= to), x => ((x - from) / (to - from)) * W, name, text => text.length * 8 + 8, W);
-  return <div id="marks" ref={ref}>{shown.map(l => <span key={l.all[0].t + l.all[0].kind} class={l.all.some(m => BAD.includes(m.kind)) ? 'bad' : undefined}
-    style={{ left: `${l.x}px` }}
-    title={few(l.all.map(m => `${at(m.t)} ${say(m)}`)).join('\n')}>{l.text}</span>)}</div>;
+  const box = useRef<HTMLDivElement>(null);
+  function open(e: MouseEvent, text: string) {
+    const b = box.current!, r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (b.matches(':popover-open')) return b.hidePopover();
+    b.textContent = text; // now, because its width decides the place
+    b.showPopover();
+    b.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - b.offsetWidth - 8)) + scrollX}px`;
+    b.style.top = `${r.bottom + 4 + scrollY}px`;
+  }
+  return <><div id="marks" ref={ref}>{shown.map(l => {
+    const text = few(l.all.map(m => `${at(m.t)} ${say(m)}`)).join('\n');
+    return <button type="button" key={l.all[0].t + l.all[0].kind} class={l.all.some(m => BAD.includes(m.kind)) ? 'bad' : undefined}
+      style={{ left: `${l.x}px` }} title={text} onClick={e => open(e, text)}>{l.text}</button>;
+  })}</div><div id="markbox" ref={box} popover="auto" /></>;
 };
 
 /** Chooses between the live readings and the logs. */
@@ -110,13 +121,17 @@ function useParts() {
     look(null);
     cursors.value = null;
   }, [log?.id]);
-  const toggle = (from: number, to: number) => { cursors.value = cursors.value ? null : inside(stops, from, to).map(k => stops[k]) as Pair; };
-  return { ...source, log, view, cursors, look, toggle, still: rows.length > 0 && !!(log || view.value) };
+  /** Live readings stop for the cursors: they would run away from them. */
+  const toggle = (from: number, to: number) => {
+    if (!log && !view.value) look([from, to]);
+    cursors.value = cursors.value ? null : inside(stops, from, to).map(k => stops[k]) as Pair;
+  };
+  return { ...source, log, view, cursors, look, toggle };
 }
 
 export function Trend() {
   const win = useSignal(300), hover = useSignal<number | null>(null), strips = useRef<HTMLDivElement>(null);
-  const { rows, every, all, data, stops, log, view, cursors, look, toggle, still } = useParts(), end = rows.at(-1)?.t ?? Date.now();
+  const { rows, every, all, data, stops, log, view, cursors, look, toggle } = useParts(), end = rows.at(-1)?.t ?? Date.now();
   const [from, to] = view.value ?? [log ? (rows[0]?.t ?? end) - every : end - win.value * 1000, end];
   const [a, b] = cursors.value ?? [from, to], f = useMemo(() => figures(rows, a, b, every), [rows, a, b]), when = log ? (x: number) => stamp(x).slice(5) : clock;
   const at = hover.value, time = at == null ? undefined : data.times[at];
@@ -134,13 +149,13 @@ export function Trend() {
   const touch = useTouchZoom(() => strips.current!.querySelector('.plot')!.getBoundingClientRect(), from, to, !!view.value, show);
 
   return <section id="trend" class="scr">
-    <div class="row"><h2 title={t.trend.hint}>{t.trend.title}</h2>
+    <div class="row"><h2>{t.trend.title}</h2>
       <Source choose={id => { hover.value = null; open(id); }} />
       <StartLog />
       <div class="seg sp" id="win" hidden={!!log}>{[60, 300, 1800].map(s => <button key={s} data-s={s} aria-pressed={!view.value && win.value == s}
         onClick={() => { win.value = s; if (view.value) look([to - s * 1000, to]); }}>{t.trend.minutes(s / 60)}</button>)}</div>
       <button id="pause" class={log && 'sp'} disabled={!!log && !view.value} onClick={() => look(view.value ? null : [from, to])}>{log ? t.trend.all : view.value ? t.trend.resume : t.trend.pause}</button>
-      <button id="cur" title={t.trend.cursorsHint} aria-pressed={!!cursors.value} disabled={!still} onClick={() => toggle(from, to)}>{t.trend.cursors}</button>
+      <button id="cur" title={t.trend.cursorsHint} aria-pressed={!!cursors.value} disabled={!rows.length} onClick={() => toggle(from, to)}>{t.trend.cursors}</button>
       <button id="csv" title={t.trend.saveHint} disabled={!rows.length} onClick={() => save(rows, every, all)}>{t.trend.save}</button>
     </div>
     <LogStatus />
@@ -158,6 +173,7 @@ export function Trend() {
       })}
       {cursors.value && <Cursors places={stops} at={cursors.value} from={from} to={to} name={t.trend.cursor} say={when} set={x => { cursors.value = x; }} />}
     </div>
+    <p id="zoomhint" class="dim"><span>{t.trend.drag}</span><span>{t.trend.pinch}</span></p>
     {cursors.value && <Between at={cursors.value} f={f} when={when} />}
   </section>;
 }

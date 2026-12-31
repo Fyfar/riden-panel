@@ -6,7 +6,7 @@ import { t } from '../text/en';
 
 export const dev = signal<Dev>({
   on: 0, vset: 0, iset: 0, ovp: 0, ocp: 0, v: 0, i: 0, p: 0, cc: 0, protect: 0, why: 0, vin: 0, vmax: 60, temp: 0,
-  ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0],
+  ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0, 0],
   armed: false, released: false, stay: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
   log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0 }, mqtt: 0, addr: 1,
 });
@@ -39,10 +39,15 @@ function record(flags: number, s?: Dev) {
   if (!last || now - last.t >= 950) hist.value = [...hist.value.filter(r => r.t >= now - 1.82e6), row(now, flags, s?.v, s?.i, s?.p)];
 }
 
+/** What the board knows by itself, also while it has no connection to the supply. */
+const own = ({ stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr }: Dev) =>
+  ({ stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr });
+
 function accept(s: Dev) {
   released.value = s.released;
   address.value = s.addr;
   if (s.released || !s.online) {
+    dev.value = { ...dev.value, ...own(s) };
     record(NONE | (s.released ? KEYPAD : 0));
     return setLink(false, s.released ? t.link.released : t.link.silent(s.addr));
   }
@@ -103,7 +108,9 @@ export const setSetupPass = (pass: string) => act(async () => (await api('setup-
 async function loadSteps() {
   try {
     if (!steps.value.length) steps.value = await (await api('sequence')).json();
-  } catch {} // the Sequence tab then starts with one step of its own
+  } catch {
+    setTimeout(loadSteps, 3000); // the tab stays empty until then, or an edit would replace what the board has
+  }
 }
 
 /** Whether M1 to M9 could be read; undefined until tried. */

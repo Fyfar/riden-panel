@@ -25,7 +25,7 @@ without internet.
 - Shows voltage, current and power in large digits, with charge and energy.
 - Draws the last 30 minutes as a chart you can zoom. It marks when the output went on or off, reached the current limit (CC) or
   tripped, and shows average, lowest and highest values for the part you see.
-- Measures time, charge and energy between two cursors. Pause the chart or open a log, press **Cursors** and drag A and B.
+- Measures time, charge and energy between two cursors. Press **Cursors** and drag A and B. On live readings, this pauses the chart.
 - Logs for hours or days on the board, with the page closed. See [Logging](#logging).
 - Saves the chart or a whole log as a CSV file for a spreadsheet.
 - Sets voltage, current limit and both cutoffs. Type a value, step a digit, or drag the point on the map.
@@ -133,12 +133,12 @@ address the setup page showed you.
 ## Use it
 
 - **Set the voltage and current limit**, or pick a memory from M1 to M9. Changes apply at once, also while the output is on.
-  Only a memory waits for **Apply** then. Settings can make every change wait.
+  Only a memory and a drag of the operating point wait for **Apply** then. Settings can make every change wait.
 - **Press the big button** to switch the output on or off. It shows a spinner until the supply has answered.
 - **Auto-off** switches the output off after a time, a charge or when the current drops. It works with
   the page closed.
 - **Sequence** runs your steps one after another. Press **Run at next turn-on**, then the output button. **Off** in a step
-  switches the output off for that time. The next step switches it back on by itself. **Stop on CC** ends the sequence and
+  switches the output off for that time. The next step switches it back on by itself. **Stop at current limit** ends the sequence and
   switches the output off when the supply limits the current (CC). Each step gets 1.5 seconds to settle first.
 - **Disconnect** gives you the supply's own buttons back, after about 5 seconds. They are locked while the board talks to the
   supply. **Connect**, or opening the page again, takes over.
