@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { nice } from '../format';
-import { BAD, mode, type Mark, type Row } from '../rows';
+import { mode, tone, type Mark, type Row } from '../rows';
 import { useSize } from './useSize';
 
 interface PlotProps {
@@ -42,7 +42,7 @@ function grid(u: uPlot, unit: string) {
 }
 
 function modes(u: uPlot, rows: Row[]) {
-  const { ctx, bbox: b } = u, { min, max } = u.scales.x, colour: Record<string, string> = { cc: css('--bad'), cv: css('--v') };
+  const { ctx, bbox: b } = u, { min, max } = u.scales.x, colour: Record<string, string> = { cc: css('--cc'), cv: css('--v') };
   let start = b.left, was = 'none';
   const until = (x: number) => {
     if (colour[was]) ctx.fillStyle = colour[was], ctx.fillRect(start, 0, x - start, 5 * uPlot.pxRatio);
@@ -64,11 +64,12 @@ function draw(u: uPlot, p: PlotProps, label: () => void) {
   ctx.save();
   label();
   if (p.strip) modes(u, p.strip);
-  const plain = css('--sdim'), bad = css('--bad');
+  const plain = css('--sdim'), colour = { bad: css('--bad'), cc: css('--cc') };
   ctx.globalAlpha = 0.5; // many together must not hide the line
   for (const m of p.marks) {
     if (m.t < p.from || m.t > p.to) continue;
-    ctx.fillStyle = BAD.includes(m.kind) ? bad : plain;
+    const look = tone(m.kind);
+    ctx.fillStyle = look ? colour[look] : plain;
     ctx.fillRect(Math.round(u.valToPos(m.t, 'x', true)), 0, uPlot.pxRatio, b.top + b.height);
   }
   ctx.restore();

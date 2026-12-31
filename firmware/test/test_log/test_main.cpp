@@ -72,9 +72,9 @@ struct Read {
     return h;
   }
   std::string kinds() const {
-    static const char *const NAME[] = {"", "on", "off", "trip", "set", "step", "silent", "keypad", "back", "mark", "dropped", "end", "cc", "cv"};
+    static const char *const NAME[] = {"", "on", "off", "trip", "set", "step", "silent", "keypad", "back", "mark", "dropped", "end", "cc", "cv", "name"};
     std::string out;
-    for (auto &e : events) out += std::string(out.empty() ? "" : " ") + NAME[e.kind & 0x7F] + (e.event.value ? std::to_string(e.event.value) : "");
+    for (auto &e : events) out += std::string(out.empty() ? "" : " ") + NAME[e.kind & 0x7F] + (e.event.value && e.kind != (0x80 | E_NAME) ? std::to_string(e.event.value) : "");
     return out;
   }
 };
@@ -330,6 +330,104 @@ void power_cut_at_every_change() {
   TEST_ASSERT_GREATER_THAN(40, last);
 }
 
+static std::string nameOf(const Log &log, uint32_t id) {
+  std::string out;
+  for (auto &e : Read(log, id).events)
+    if (e.kind == (0x80 | E_NAME)) out += std::string(e.name, strnlen(e.name, sizeof e.name));
+  return out;
+}
+void a_log_can_have_a_name() {
+  Rig r;
+  const char *longest = "Battery 3, second discharge.";
+  TEST_ASSERT_EQUAL(28, strlen(longest));
+  TEST_ASSERT_TRUE(*r.log.start(1, 9, false, "Battery 3, second discharge.."));
+  TEST_ASSERT_TRUE(*r.log.start(1, 9, false, "two\nlines"));
+  TEST_ASSERT_FALSE(r.log.running());
+  r.log.onSlot = [](const LogSlot &slot, uint32_t) { TEST_ASSERT_NOT_EQUAL(0x80 | E_NAME, slot.kind); };  // not for MQTT
+  flashBad = [](uint32_t n) { return n == 0; };  // the first sector fails, so the name goes to the next
+  for (const char *name : {longest, "LED \xC3\xA9", "", "exactly 14 lon"}) {
+    TEST_ASSERT_EQUAL_STRING("", r.log.start(1, 9, false, name));
+    r.run(20);
+    TEST_ASSERT_EQUAL_STRING(name, nameOf(r.log, r.log.id).c_str());  // before it is in flash
+    r.log.stop(END_USER), r.run(5);
+    Rig again;
+    TEST_ASSERT_EQUAL_STRING(name, nameOf(again.log, r.log.id).c_str());
+    Read x(again.log, r.log.id);
+    TEST_ASSERT_EQUAL(20, x.rows.size());
+    TEST_ASSERT_EQUAL(0, x.damaged);
+  }
+}
+
+static int erased() {
+  int all = 0;
+  for (int n : flashErased) all += n;
+  return all;
+}
+static bool exists(const Log &log, uint32_t id) { return Read(log, id).first.seq; }
+static uint32_t shortLog(Rig &r, double seconds = 3) {
+  r.log.start(1, 9, false), r.run(seconds), r.log.stop(END_USER), r.run(3);
+  return r.log.id;
+}
+void deleting_erases_nothing() {
+  Rig r;
+  uint32_t a = shortLog(r, 3000), b = shortLog(r), c = shortLog(r);
+  int before = erased();
+  r.log.remove(b), r.run(2);
+  TEST_ASSERT_TRUE(exists(r.log, a) && !exists(r.log, b) && exists(r.log, c));
+  r.log.remove(a), r.log.remove(c), r.run(2);  // the second doesn't cancel the first
+  TEST_ASSERT_FALSE(exists(r.log, a) || exists(r.log, c));
+  int ops = flashOps;
+  r.log.remove(a), r.log.remove(12345), r.log.remove(0), r.run(5);
+  TEST_ASSERT_EQUAL(ops, flashOps);  // nothing left to mark
+  TEST_ASSERT_EQUAL(before, erased());
+}
+void starting_and_deleting_wears_all_sectors_alike() {
+  for (int k = 0; k < 1000; k++) {
+    Rig r;  // a restart each time
+    shortLog(r);
+    r.log.remove(k % 7 ? r.log.id : 0), r.run(2);
+    TEST_ASSERT_FALSE(exists(r.log, r.log.id));
+  }
+  for (int n : flashErased) TEST_ASSERT_EQUAL(4, n);
+}
+void the_running_log_is_not_deleted() {
+  Rig r;
+  shortLog(r, 70000);  // the whole ring
+  r.log.start(1, 9, false), r.run(10);
+  int before = erased();
+  r.log.remove(0);
+  r.run(600), r.log.remove(r.log.id), r.run(600), r.log.stop(END_USER), r.run(5);
+  Read x(r.log, r.log.id);
+  TEST_ASSERT_EQUAL(1210, x.rows.size());
+  TEST_ASSERT_EQUAL(0, x.damaged + x.holes);
+  for (uint32_t n = 0; n < LOG_SECTORS; n++) {
+    LogHead h = Read::head(r.log, n);
+    TEST_ASSERT_TRUE(!h.seq || h.seq - h.nth == r.log.id);
+  }
+  TEST_ASSERT_INT_WITHIN(4, before + 3, erased());
+}
+void deleting_waits_and_survives_a_power_cut() {
+  Rig r;
+  uint32_t id = shortLog(r, 63000);
+  int ops = flashOps;
+  r.log.remove(id), r.run(5, true);
+  TEST_ASSERT_EQUAL(ops, flashOps);  // something more important waited
+  r.run(1);
+  TEST_ASSERT_TRUE(flashOps > ops && flashOps - ops <= 50);  // two steps
+  flashCut = flashOps + 30;
+  bool off = false;
+  try { r.run(20); } catch (PowerCut &) { off = true; }
+  flashCut = 0;
+  TEST_ASSERT_TRUE(off);
+  Rig after;
+  TEST_ASSERT_TRUE(exists(after.log, id) || !Read(after.log, id).rows.empty());
+  after.log.remove(id), after.run(10);
+  TEST_ASSERT_TRUE(Read(after.log, id).rows.empty());
+  after.log.start(1, 9, false), after.run(20);
+  TEST_ASSERT_GREATER_THAN(id, after.log.id);
+  TEST_ASSERT_EQUAL(20, Read(after.log, after.log.id).rows.size());
+}
+
 // Whoever listens gets what the log holds, once and in order.
 static std::vector<std::pair<uint32_t, LogSlot>> heard;
 void a_listener_hears_every_slot() {
@@ -435,6 +533,11 @@ int main() {
   RUN_TEST(an_update_saves_everything_first);
   RUN_TEST(damaged_slots_are_noticed);
   RUN_TEST(power_cut_at_every_change);
+  RUN_TEST(a_log_can_have_a_name);
+  RUN_TEST(deleting_erases_nothing);
+  RUN_TEST(starting_and_deleting_wears_all_sectors_alike);
+  RUN_TEST(the_running_log_is_not_deleted);
+  RUN_TEST(deleting_waits_and_survives_a_power_cut);
   RUN_TEST(a_listener_hears_every_slot);
   RUN_TEST(the_page_reads_this_layout);
   RUN_TEST(rules_act_at_the_same_time_with_a_log);

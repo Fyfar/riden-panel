@@ -39,11 +39,11 @@ without internet.
 - Takes [SCPI commands](docs/scpi.md) over the network, for Python scripts and lab software.
 - Works on your Wi-Fi, or on the board's own network when there is none.
 - Updates itself over Wi-Fi, from Settings.
-- Has three themes. The one in the screenshot copies the supply's screen.
+- Has three themes: Dark, Black and Light. Black, in the screenshot, has the colours of the supply's screen.
 
 ## Logging
 
-Under **Chart**, press **Start log**, choose how often to log and press **Start**. You can close the page; the board carries on by itself.
+Under **Chart**, press **Start log**, give the log a name if you like, choose how often to log and press **Start**. You can close the page; the board carries on by itself.
 
 | A row every | Room for about |
 |---|---|
@@ -56,20 +56,22 @@ all the while, so the chart also shows the lowest and highest in between, and ch
 
 - Choose a log in the list next to **Chart** to see it, also while it is running. **Save CSV** then saves the whole log.
 - Press **Cursors** to see the charge and energy of the log, or drag A and B to measure a part of it.
-- The log notes when the output went on or off and why, trips, changed settings and lost readings. **Mark** adds a note of your own.
+- The log notes when the output went on or off and why, trips, changed settings and lost readings. **Add mark** puts a numbered mark of your own.
 - It ends when you stop it, when its space is full, before an update and, if you leave that ticked, when the output turns off.
 - New logs use free space first and then replace the oldest ones.
 - The CSV file has one reading per line: time, voltage, current, power, charge, energy and mode (CV, CC or OFF). When the mode
   changes between two rows, that moment gets a line of its own.
 - After a power cut the log is still there, up to a minute before the cut. Logging stays off until you start it again.
-- "Constant power?" on the chart is a guess. The supply only reports constant voltage (CV) and constant current (CC).
+- **Delete log** removes the log on the chart, and **Delete all logs** is in Settings under **Advanced**. You never have to: new logs find
+  room by themselves. Deleting does not wear out the flash memory.
 - The board writes readings to its flash memory only while a log is running. Flash wears out, but slowly: logging every second
   around the clock should take many years to reach its limit.
 
 ### Sending logs to MQTT
 
 If you have an MQTT broker, such as the one Home Assistant uses, the board can send it every log while it runs. Enter the
-broker's IP address or name (`.local` names work too) under **Settings**; leave it empty and nothing is sent. The board only sends. Nothing on MQTT can change a
+broker's IP address or name (`.local` names work too) under **Settings**; leave it empty and nothing is sent. After **Save** the
+page tells you whether the broker accepts the login. The board only sends. Nothing on MQTT can change a
 setting or switch the output.
 
 - Each row goes to `riden/log`, at the interval of the log. `mode` is `CV`, `CC`, `off`, `none` (the supply didn't answer) or `keypad`:
@@ -143,7 +145,7 @@ address the setup page showed you.
 - **Disconnect** gives you the supply's own buttons back, after about 5 seconds. They are locked while the board talks to the
   supply. **Connect**, or opening the page again, takes over.
 
-If the page says that the supply is not answering, compare the address in the supply's menu with **Address of the supply** in Settings.
+If the page says that the supply is not answering, compare the address in the supply's menu with **Modbus address** in Settings, under **Advanced**.
 Turn the output off before you change it in the supply's menu: until both match, the board can't switch the output off.
 
 ### When the supply's own buttons work
@@ -170,7 +172,7 @@ can use the panel there or choose another Wi-Fi. The old one stays saved until a
 
 ### Updates
 
-Turn the output off and press **Check for updates** in Settings. The panel only asks GitHub when you press it.
+Turn the output off and press **Check for updates** in Settings, under **Updates**. The panel only asks GitHub when you press it.
 
 Without internet, download the `.bin` file from [Releases](https://github.com/Fyfar/riden-panel/releases) on another device
 and choose it with **Update from a file**. This updates the board only, never the supply.
@@ -187,13 +189,13 @@ It can't do that while the board itself is down or disconnected from the supply,
 The panel has no login. Use it on a home network you trust, and don't open it to the internet.
 
 Anyone nearby can read the password `ridenpanel` here and control your supply while the board's own network is open.
-**Choose your own password in Settings.**
+**Choose your own password in Settings, under Wi-Fi.**
 
 ## Good to know
 
 - The panel shows about two readings a second, because the supply's connection is slow.
-- Settings has the board's Wi-Fi transmit power. If too little cuts it off, it goes back to full power after 3 minutes.
-- SCPI over the network is off until you allow it in Settings.
+- Settings has the board's Wi-Fi transmit power, under **Advanced**. If too little cuts it off, it goes back to full power after 3 minutes.
+- SCPI over the network is off until you allow it in Settings, under **Advanced**.
 
 ## Support
 

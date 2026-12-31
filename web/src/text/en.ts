@@ -75,16 +75,17 @@ export const t = {
   },
   map: { title: 'Operating point', hint: 'Drag the corner to set', label: 'Voltage and current map with the operating point and limits', cutoff: 'cutoff' },
   log: {
-    every: 'Log every', own: 'Other…', seconds: 'Seconds per row, 1 to 3600', output: 'Stop when the output turns off', start: 'Start log', go: 'Start', stop: 'Stop log',
-    each: (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`), mark: (n: number) => `Mark ${n}`,
+    every: 'Log every', own: 'Other…', seconds: 'Seconds per row, 1 to 3600', output: 'Stop when the output turns off', start: 'Start log', go: 'Start', called: 'Name', optional: 'optional', stop: 'Stop log',
+    each: (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`), mark: 'Add mark',
+    delete: 'Delete log', sure: 'Delete for good?', deleteAll: 'Delete all logs', sureAll: (n: number) => (n == 1 ? 'Delete 1 log for good?' : `Delete ${n} logs for good?`),
     long: (min: number) => (min < 60 ? `${Math.floor(min)} min` : min < 2880 ? `${Math.floor(min / 60)} h ${Math.floor(min % 60)} min` : `${Math.floor(min / 1440)} days`),
     room: (time: string) => `Works with the page closed. Room for ${time}.`,
     replaces: (after: string, day: string) => `${after ? `After ${after} it` : 'It'} replaces the log from ${day}.`,
-    wrong: 'The interval must be 1 to 3600 whole seconds.',
+    wrong: 'The interval must be 1 to 3600 whole seconds.', long28: 'The name is too long.',
     running: (each: string) => `Logging every ${each}`, left: (time: string) => `room for ${time} more`,
     /** By the board's reason number. */
     ended: ['', '', 'The last log ended when the output turned off.', 'The last log ended because its space was full.', 'The last log ended for the update.', 'The last log ended because the flash could not be written.'],
-    live: 'Live', name: (day: string, each: string) => `${day}, every ${each}`, show: 'What the chart shows', loading: (percent: number) => `Loading ${percent} %`, cancel: 'Cancel',
+    live: 'Live', name: (name: string, day: string, each: string) => (name ? `${name}, ${day}` : `${day}, every ${each}`), show: 'What the chart shows', loading: (percent: number) => `Loading ${percent} %`, cancel: 'Cancel',
     day: (t: number) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
     gone: 'This log is not there any more.', failed: (why: string) => `The log could not be loaded: ${why}.`,
     empty: 'Nothing is saved in this log.', cut: 'The board restarted or lost power during this log. Up to a minute at its end can be missing.', late: 'The beginning was replaced by a newer log.',
@@ -97,9 +98,8 @@ export const t = {
     charge: 'Charge', energy: 'Energy', time: 'Time', missing: 'No readings for',
     drag: 'Drag across the chart to zoom in.', pinch: 'Pinch the chart to zoom in.',
     marks: { on: 'On', off: 'Off', cc: 'CC', cv: 'CV', ovp: 'Over-voltage', ocp: 'Over-current', trip: 'Tripped', keypad: 'Disconnected', silent: 'No readings',
-      back: 'Readings back', power: 'Constant power?', set: 'Set', step: 'Step', mark: 'Mark', dropped: 'More' },
+      back: 'Readings back', set: 'Set', step: 'Step', mark: 'Mark', dropped: 'More' },
     dropped: (n: number) => `${n} more events came too fast to record`, set: (v: string, i: string) => `Set to ${v} V, ${i} A`,
-    guess: 'It looks like constant power. The supply does not report it.',
   },
   footer: {
     wifi: 'Wi-Fi', own: 'own network', address: 'Address', updates: 'Updates', up: 'Board up', fw: 'Supply firmware', serial: 'Serial', panel: 'Panel',
@@ -111,6 +111,7 @@ export const t = {
     hint: (prefix: string) => `While a log runs, its rows go to ${prefix}/log and its events to ${prefix}/event. Readings and password are sent unencrypted.`,
     failed: 'The MQTT settings could not be read. Close and open Settings to try again.',
     /** By the board's number. */
+    tried: ['', 'Trying the broker…', 'It works: the broker accepted the login.', 'Saved, but the broker does not answer. Check address and port.', 'Saved, but the broker refused the login. Check user and password.'],
     status: ['', 'MQTT: connecting', 'MQTT: sending', 'MQTT: broker not reachable', 'MQTT: the broker refused the login'],
   },
   wifi: {
@@ -131,14 +132,15 @@ export const t = {
     failed: (why: string) => `Not updated: ${why}.`, gone: 'the panel did not come back within a minute. Reload this page to check',
   },
   settings: {
-    title: 'Settings', away: 'There is no connection to the supply, so its own settings are locked.', theme: 'Theme', themes: { auto: 'Same as this device', graphite: 'Graphite', screen: 'RK screen', paper: 'Paper' },
+    title: 'Settings', away: 'There is no connection to the supply, so its own settings are locked.', theme: 'Theme', themes: { auto: 'Same as this device', graphite: 'Dark', screen: 'Black', paper: 'Light' },
+    wifi: 'Wi-Fi', updates: 'Updates', advanced: 'Advanced', about: 'About',
     beep: 'Beep on key press', boot: 'The supply switches its output on at power-up', ask: 'Ask before every change to a live output',
     askHint: 'When off, only presets and dragging the operating point ask. Changes always apply at once while the output is off.',
     stay: 'Stay connected when the page is closed',
     stayHint: "When off, the supply's own buttons work again half a minute after the page was closed. A log, sequence or auto-off still finishes first.",
     port: 'Allow SCPI control over the network',
     portHint: (ip: string) => `For scripts and lab software: ${ip}, port 5025. Anyone on your network can then switch the output on.`,
-    address: 'Address of the supply', addressSave: 'Save', addressHint: "The number in the supply's own menu, usually 1. It is saved only if the supply answers there.",
+    address: 'Modbus address', addressSave: 'Save', addressHint: "The number in the supply's own menu, usually 1. It is saved only if the supply answers there.",
     light: 'Screen brightness', done: 'Done',
   },
 };

@@ -1,13 +1,13 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import file from './log.bin?url&inline'; // written by firmware/test/test_log
-import { crc16, decode, free, HEAD, list, SECTOR, SECTORS, SLOT, type Log } from '../src/log';
+import { crc16, decode, free, HEAD, INDEX, list, newest, SECTOR, SECTORS, SLOT, type Log } from '../src/log';
 import { csv, figures, KEYPAD, NONE } from '../src/rows';
-import { follow, loading, logs, open, opened } from '../src/state/logs';
+import { deleteLog, follow, loading, logs, open, opened } from '../src/state/logs';
 import { dev, error } from '../src/state/supply';
 
 const FILE = Uint8Array.from(atob(file.split(',')[1]), c => c.charCodeAt(0));
 let area: Uint8Array;
-const index = () => Uint8Array.from({ length: SECTORS * HEAD }, (_, k) => area[Math.floor(k / HEAD) * SECTOR + (k % HEAD)]);
+const index = () => Uint8Array.from({ length: SECTORS * INDEX }, (_, k) => area[Math.floor(k / INDEX) * SECTOR + (k % INDEX)]);
 const sectors = (l: Log) => new Map(l.parts.map(p => [p.seq, area.slice(p.sector * SECTOR, (p.sector + 1) * SECTOR)]));
 /** The same log as another one, somewhere else. */
 function copy(to: number, seq: number, start: number) {
@@ -68,7 +68,7 @@ test('a second without a reading at 1 s is no gap, five are', () => {
     b[1] = crc16(b);
     return b;
   };
-  const log = { id: 1, start: 0, every: 1000, parts: [{ ...list(index())[0].parts[0], every: 1 }] };
+  const log = { id: 1, name: '', start: 0, every: 1000, parts: [{ ...list(index())[0].parts[0], every: 1 }] };
   const b = area.slice(0, SECTOR).fill(0xff, HEAD);
   [5, 8, 8, 5, 8, 8, 8, 8, 8, 5, 24, 5].forEach((k, n) => b.set(slot(k), HEAD + n * SLOT));
   const { rows } = decode(log, new Map([[1, b]]));
@@ -76,13 +76,55 @@ test('a second without a reading at 1 s is no gap, five are', () => {
 });
 
 test('which log is replaced first', () => {
-  expect(free([])).toEqual({ sectors: 250 });
+  expect(newest(index().fill(0))).toBe(-1);
+  expect(free([], -1)).toEqual({ sectors: 250 });
   copy(100, 3, 7), copy(249, 5, 8);
   const all = list(index());
   expect(all.map(l => l.id)).toEqual([5, 3, 1]);
   expect(all[0].parts.map(p => p.sector)).toEqual([249, 0]); // over the start of the oldest
-  expect(free(all)).toMatchObject({ sectors: 0, next: { id: 1 } });
-  expect(free(all.slice(1))).toMatchObject({ sectors: 148 + 1, next: { id: 1 } });
+  expect(newest(index())).toBe(0);
+  expect(free(all, 0)).toMatchObject({ sectors: 0, next: { id: 1 } });
+  expect(free(all.slice(1), 101)).toMatchObject({ sectors: 148 + 1, next: { id: 1 } });
+});
+
+test('names and deleted logs', () => {
+  const name = (text: string, sector: number) => {
+    const all = new TextEncoder().encode(text);
+    for (let k = 0; k * 14 < all.length; k++) {
+      const b = new Uint8Array(SLOT);
+      b[0] = 0x8e;
+      b.set(all.subarray(k * 14, k * 14 + 14), 2);
+      b[1] = crc16(b) & 0xff;
+      area.set(b, sector * SECTOR + HEAD + k * SLOT);
+    }
+  };
+  copy(100, 3, 7);
+  name('Akku 3, zweite Entladung é', 100); // é lies in the second part
+  let all = list(index());
+  expect(all.map(l => l.name)).toEqual(['Akku 3, zweite Entladung é', '']);
+  expect(decode(all[0], sectors(all[0])).marks.map(m => m.kind)).not.toContain('trip');
+  area[100 * SECTOR + HEAD + 5] ^= 1;
+  expect(list(index())[0].name).toBe(' Entladung é'); // a damaged half is left out
+  area[100 * SECTOR + 3] = area[101 * SECTOR + 3] = 0; // as the board deletes
+  all = list(index());
+  expect(all.map(l => l.id)).toEqual([1]);
+  expect(newest(index())).toBe(101); // the next one goes on behind it all the same
+});
+
+test('deleting leaves the running log', async () => {
+  const log = (id: number): Log => ({ id, name: '', start: 0, every: 1000, parts: [] }), asked: string[] = [];
+  vi.stubGlobal('fetch', async (url: string, o: RequestInit) => {
+    asked.push(`${url} ${o.body}`);
+    return new Response(JSON.stringify({ ...dev.value, released: true }));
+  });
+  logs.value = [log(3), log(2), log(1)];
+  dev.value = { ...dev.value, log: { ...dev.value.log, id: 3, on: true } };
+  opened.value = { log: log(2), content: { rows: [], marks: [], end: 0 } };
+  await deleteLog(1);
+  expect([logs.value.map(l => l.id), opened.value?.log.id]).toEqual([[3, 2], 2]);
+  await deleteLog(0);
+  expect([logs.value.map(l => l.id), opened.value]).toEqual([[3], null]);
+  expect(asked).toEqual(['/api/log/delete id=1', '/api/log/delete id=0']);
 });
 
 test('loading: in parts, only what is new, and it can be left', async () => {

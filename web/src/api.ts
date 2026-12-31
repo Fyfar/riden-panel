@@ -25,7 +25,7 @@ export interface Dev {
   erases: number;
   /** The running or last log since the board's start: seconds per row, rows so far, rows it can still take, why it ended. */
   log: { on: boolean; id: number; every: number; start: number; rows: number; room: number; marks: number; end: number };
-  /** Whether the running log reaches the MQTT broker: 0 no log or no broker, 1 connecting, 2 connected, 3 not reachable, 4 refused. */
+  /** Whether the running log reaches the MQTT broker: 0 no broker, 1 connecting, 2 connected, 3 not reachable, 4 refused. Without a log: how the try after saving went. */
   mqtt: number;
   /** The supply's Modbus address that the board uses. */
   addr: number;

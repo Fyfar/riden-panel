@@ -85,6 +85,9 @@ export async function act(run: () => Promise<Dev>) {
   return true;
 }
 
+/** Reads the state now instead of at the next poll. */
+export const reread = () => act(refresh);
+
 export const tell = (cmd: string) => act(async () => {
   await scpi(cmd);
   return refresh();

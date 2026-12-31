@@ -1,6 +1,6 @@
 // Stands in for the board's API so the real page can run with changing values and no hardware.
 import type { Step } from '../src/api';
-import { HEAD, SECTOR, SECTORS } from '../src/log';
+import { INDEX, SECTOR, SECTORS } from '../src/log';
 import * as L from './log';
 
 const D:Record<string,number>={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
@@ -46,8 +46,8 @@ function step(dt:number){
 const past:number[]=[],keep=()=>past.push(...(T.offline||released?[0xffff,+released]:[Math.round(v*100)|D.on<<13|cc<<14,Math.round(i*1000)|protect<<13]));for(let s=0;s<1800;s++){step(1);keep()}
 released=true; // as after a start, until the page connects
 let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);logTick(n);while(n-at>=1000){at+=1000;keep();past.splice(0,2)}},250);
-const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&T.address==addr&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop,+loop],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log,mqtt:L.log.on&&mqtt.host?T.mqtt:0,addr}};
-let addr=1,mqtt={host:'',port:1883,user:'',pass:'',prefix:'riden'};
+const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&T.address==addr&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop,+loop],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log,mqtt:!mqtt.host?0:L.log.on?T.mqtt:triedAt?Date.now()-triedAt<1000?1:T.mqtt:0,addr}};
+let triedAt=0,addr=1,mqtt={host:'',port:1883,user:'',pass:'',prefix:'riden'};
 // The few SCPI commands the page uses. Like the board: check the whole line, then do it.
 const KEY:Record<string,string>={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
 let port=false,stay=false,setup='',setupPass='ridenpanel',tx=20,size=0,booted=Date.now()-8040e3;
@@ -85,9 +85,10 @@ window.fetch=async(url,o={})=>{
     return {ok:true,arrayBuffer:async()=>new Uint8Array([0xe9,...new TextEncoder().encode(`riden-panel:esp8266:${T.newest}:`)]).buffer} as Response;
   }
   if(url=='/api/history')return new Response(Uint16Array.from(past));
-  if(url=='/api/log/index')return new Response(Uint8Array.from({length:SECTORS*HEAD},(_,k)=>L.area[Math.floor(k/HEAD)*SECTOR+k%HEAD]));
+  if(url=='/api/log/index')return new Response(Uint8Array.from({length:SECTORS*INDEX},(_,k)=>L.area[Math.floor(k/INDEX)*SECTOR+k%INDEX]));
   if(String(url).startsWith('/api/log/data')){const q=new URLSearchParams(String(url).split('?')[1]),a=+q.get('sector')!*SECTOR;T.reads++;return new Response(L.area.slice(a,a+ +q.get('count')!*SECTOR))}
-  if(url=='/api/log/start')L.start(+f.every,+f.time,f.output=='1');
+  if(url=='/api/log/start')L.start(+f.every,+f.time,f.output=='1',f.name);
+  if(url=='/api/log/delete')L.remove(+f.id);
   if(url=='/api/log/stop')L.stop();
   if(url=='/api/log/mark')L.mark();
   if(url=='/api/sequence')return json(steps);
@@ -98,6 +99,7 @@ window.fetch=async(url,o={})=>{
       if(f.host&&!('pass' in f)&&mqtt.pass&&(f.host!=mqtt.host||+f.port!=mqtt.port))return new Response('another broker needs the password again',{status:400});
       mqtt=f.host?{host:f.host,port:+f.port,user:f.user,pass:f.pass??mqtt.pass,prefix:f.prefix}:{host:'',port:1883,user:'',pass:'',prefix:'riden'};
     }
+    if(o.method=='POST')triedAt=L.log.on?0:Date.now();
     return json({...mqtt,pass:!!mqtt.pass});
   }
   if(url=='/api/port')port=!!+f.on;

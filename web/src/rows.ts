@@ -91,9 +91,9 @@ export function move(all: number[], at: Pair, n: 0 | 1, k: number, [first, last]
   return n ? [at[0], all[Math.max(seen, nearest(all, at[0]) + 1)]] : [all[Math.min(seen, nearest(all, at[1]) - 1)], at[1]];
 }
 
-export type Kind = 'on' | 'off' | 'cc' | 'cv' | 'ovp' | 'ocp' | 'trip' | 'keypad' | 'silent' | 'back' | 'power' | 'set' | 'step' | 'mark' | 'dropped';
-/** What usually means trouble. */
-export const BAD: Kind[] = ['cc', 'ovp', 'ocp', 'trip'];
+export type Kind = 'on' | 'off' | 'cc' | 'cv' | 'ovp' | 'ocp' | 'trip' | 'keypad' | 'silent' | 'back' | 'set' | 'step' | 'mark' | 'dropped';
+/** What stands out: a cutoff has tripped, or the supply limits the current, which can be just what is wanted. */
+export const tone = (k: Kind) => (k == 'ovp' || k == 'ocp' || k == 'trip' ? 'bad' : k == 'cc' ? 'cc' : undefined);
 /** n: number of the mark or step, or why the output went off. set: the settings, now: the reading at that time, volts and amps. */
 export interface Mark { t: number; kind: Kind; n?: number; set?: [number, number]; now?: [number, number] }
 
@@ -122,54 +122,11 @@ export function marks(rows: Row[]): Mark[] {
     before = f;
     known = is;
   }
-  return [...out, ...power(rows)].sort((a, b) => a.t - b.t);
-}
-
-/** Lowest and highest of the last few values, in constant time per value. */
-class Extremes {
-  private low: [number, number][] = [];
-  private high: [number, number][] = [];
-  add(k: number, x: number) {
-    while (this.low.length && this.low.at(-1)![1] >= x) this.low.pop();
-    while (this.high.length && this.high.at(-1)![1] <= x) this.high.pop();
-    this.low.push([k, x]);
-    this.high.push([k, x]);
-  }
-  drop(before: number) {
-    if (this.low[0]?.[0] < before) this.low.shift();
-    if (this.high[0]?.[0] < before) this.high.shift();
-  }
-  /** How far apart they are, as a part of the highest. */
-  get spread() { return 1 - this.low[0][1] / this.high[0][1]; }
-}
-
-/** Where the load looks like constant power: a guess, the supply only knows CC and CV. */
-function power(rows: Row[]): Mark[] {
-  const out: Mark[] = [];
-  let first = 0, said = -1, w = new Extremes(), v = new Extremes();
-  rows.forEach((r, k) => {
-    if (!(r.f & ON) || r.f & NONE || r.p < 0.1) {
-      first = k + 1;
-      w = new Extremes();
-      v = new Extremes();
-      return;
-    }
-    w.add(k, r.p);
-    v.add(k, r.v[1]);
-    while (w.spread > 0.03) {
-      first++;
-      w.drop(first);
-      v.drop(first);
-    }
-    if (k - first < 9 || v.spread <= 0.1) return;
-    if (first > said) out.push({ t: rows[first].t, kind: 'power' });
-    said = k;
-  });
   return out;
 }
 
 interface Label { x: number; text: string; all: Mark[] }
-/** Puts marks that would cover each other under one label with a count, named after the first that means trouble. x: where a time is, wide: how wide a text is,
+/** Puts marks that would cover each other under one label with a count, named after the first that stands out, a tripped cutoff before anything else. x: where a time is, wide: how wide a text is,
  * most: where the last one has to end. */
 export function labels(all: Mark[], x: (t: number) => number, text: (m: Mark) => string, wide: (text: string) => number, most: number): Label[] {
   const out: Label[] = [];
@@ -178,7 +135,7 @@ export function labels(all: Mark[], x: (t: number) => number, text: (m: Mark) =>
     const last = out.at(-1), at = Math.min(x(m.t), most - wide(`${text(m)} +99`));
     if (last && at < free) {
       last.all.push(m);
-      last.text = `${text(last.all.find(x => BAD.includes(x.kind)) ?? last.all[0])} +${last.all.length - 1}`;
+      last.text = `${text(last.all.find(x => tone(x.kind) == 'bad') ?? last.all.find(x => tone(x.kind)) ?? last.all[0])} +${last.all.length - 1}`;
     } else out.push({ x: at, text: text(m), all: [m] });
     const l = out.at(-1)!;
     free = l.x + wide(l.text);

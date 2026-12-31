@@ -3,6 +3,8 @@
 // - Nothing here can switch the output or hold it up: the main loop calls save(), and each call does one short step.
 // - Flash wears out by erasing. Rows are added to a ring of sectors, each erased once per round. A log never overwrites itself.
 //
+// - Deleting a log erases nothing, and the ring goes on behind it. Otherwise starting and deleting would wear out one sector.
+//
 // A sector is a LogHead and SLOTS slots of 16 bytes, read by web/src/log.ts. Slots are written in order, once each.
 #pragma once
 #include "control.h"
@@ -22,13 +24,14 @@ struct alignas(4) LogSlot {
     // V x100, A x1000, W x100. v, i: the reading at the end of the row. min, max, avg: of all readings during it.
     struct __attribute__((packed)) { uint32_t vmin : 13, v : 13, vmax : 13, imin : 13, i : 13, imax : 13, iavg : 13, pavg : 16; } row;
     struct __attribute__((packed)) { uint16_t value; uint32_t at; uint16_t vset, iset, v, i; } event;  // at: seconds since the start; v, i: the reading
+    char name[14];  // a part of the log's name, filled up with zeros
   };
   LogSlot() : row() {}
 };
 static_assert(sizeof(LogHead) == 32 && sizeof(LogSlot) == 16, "the page reads this layout");
 
 enum LogFlags : uint8_t { L_ON = 1, L_CC = 2, L_NONE = 8, L_KEYPAD = 16 };  // at the end of the row; NONE = no reading during it
-enum LogEvent : uint8_t { E_ON = 1, E_OFF, E_TRIP, E_SET, E_STEP, E_SILENT, E_KEYPAD, E_BACK, E_MARK, E_DROPPED, E_END, E_CC, E_CV };
+enum LogEvent : uint8_t { E_ON = 1, E_OFF, E_TRIP, E_SET, E_STEP, E_SILENT, E_KEYPAD, E_BACK, E_MARK, E_DROPPED, E_END, E_CC, E_CV, E_NAME };  // E_NAME: up to two, the first slots of a log
 enum LogEnd : uint8_t { END_NONE, END_USER, END_OUTPUT, END_FULL, END_UPDATE, END_FLASH };
 
 class Log {
@@ -37,7 +40,8 @@ class Log {
   Log(const Supply &supply, const Control &control) : s(supply), c(control) {}
 
   void begin();  // finds the newest log
-  const char *start(uint32_t every, uint32_t time, bool withOutput);  // "" or why not
+  const char *start(uint32_t every, uint32_t time, bool withOutput, const char *name = "");  // "" or why not
+  void remove(uint32_t log);  // 0: all. Never the running one. save() does the work
   void stop(LogEnd why);
   bool mark();
   void watch();          // takes new readings and closes rows; call it all the time
@@ -53,7 +57,7 @@ class Log {
   uint32_t erases = 0;
   uint32_t room() const;  // slots left
   LogSlot slotNow(LogEvent type, uint16_t value) const;  // an event of this moment
-  void (*onSlot)(const LogSlot &slot, uint32_t row) = nullptr;  // gets every row and event but E_END, with the number of the row
+  void (*onSlot)(const LogSlot &slot, uint32_t row) = nullptr;  // gets every row and event but E_END and E_NAME, with the number of the row
 
  private:
   static const uint8_t PAGE = 256 / 16, WAITING = 24;
@@ -62,6 +66,8 @@ class Log {
   bool active = false, ending = false, withOutput = false, ready = false;  // ready: the present sector has its head
   uint32_t newest = LOG_SECTORS - 1, lastSeq = 0;
   uint32_t sector = 0, used = 0, tried = 0, nth = 0, saved = 0;  // saved: rows in flash
+  bool removing = false;
+  uint32_t removeId = 0, removeAt = 0;  // removeAt: the next sector to look at
   uint8_t bad = 0;                                                // sectors in a row that failed
   LogSlot wait[WAITING];
   uint8_t waiting = 0;
@@ -75,6 +81,7 @@ class Log {
   int8_t wasStep = -1;
   bool wasResting = false;
 
+  void clean();
   void closeRow();
   void push(LogSlot &slot);
   void event(LogEvent type, uint16_t value = 0);
