@@ -1,4 +1,7 @@
+import type { Mistake } from '../stepsfile';
 // Every text on the page. Another language is another file with the same shape.
+const QUANTITIES = ['volts', 'amps', 'seconds'];
+
 export const t = {
   link: {
     connecting: 'Connecting', connected: 'Connected', silent: (address: number) => `Supply not answering at address ${address}. Its menu shows the right one, Settings changes it here`, unreachable: 'Panel unreachable',
@@ -67,11 +70,24 @@ export const t = {
     hint: 'Whichever comes first. Works with the page closed, but not if you turn the output on at the supply while disconnected.',
   },
   seq: {
-    run: 'Run at next turn-on', runLive: 'Run on live output', stop: 'Stop', cancel: 'Cancel', add: 'Add step', repeat: 'Repeat', cc: 'Stop at current limit',
+    run: 'Run at next turn-on', runLive: 'Run on live output', stop: 'Stop', cancel: 'Cancel', edit: 'Edit', add: 'Add step', repeat: 'Repeat', cc: 'Stop at current limit',
     ccHint: 'Ends the sequence and turns the output off when the supply limits the current',
-    end: 'Then the output turns off.', again: 'Then it starts again at step 1.',
-    off: 'Off', output: 'Output off', rest: (n: number) => `Output off in step ${n}`,
-    field: (n: number, what: number) => `Step ${n} ${['volts', 'amps', 'seconds'][what]}`, remove: (n: number) => `Remove step ${n}`,
+    end: 'Then the output turns off.', again: 'Then it starts again at step 1.', now: (n: number, all: number) => `Step ${n} of ${all}.`,
+    sum: (n: number, time: string, volts: number) => `${n == 1 ? '1 step' : `${n} steps`}, ${time}, up to ${volts} V.`,
+    time: (s: number) => [[Math.floor(s / 3600), 'h'], [Math.floor(s / 60) % 60, 'min'], [s % 60, 's']].filter(x => x[0]).map(x => x.join(' ')).join(' '),
+    waits: 'A file waits in the editor. Accept or discard it before you run.',
+    title: 'Edit sequence', import: 'Import', export: 'Export', done: 'Done', volts: 'Voltage', amps: 'Current limit',
+    hold: 'Hold', off: 'Off', output: 'Output off', copy: 'Copy', full: (n: number) => `${n} steps is the most.`,
+    type: (n: number) => `Step ${n} type`, field: (n: number, what: number) => `Step ${n} ${QUANTITIES[what]}`,
+    copyOf: (n: number) => `Copy step ${n} below it`, remove: (n: number) => `Remove step ${n}`, shift: (n: number, by: number) => `Move step ${n} ${by < 0 ? 'up' : 'down'}`,
+    cannot: { cutoff: (x: number) => `Not below the over-voltage cutoff of ${x} V, so the sequence can't run.`, supply: (x: number) => `The supply can deliver ${x} V at most now.` },
+    locked: 'The sequence waits for the next turn-on. Press Cancel to change its steps.', away: 'Connect to the supply to change the steps.',
+    fromFile: (n: number, old: number) => `${n == 1 ? '1 step' : `${n} steps`} from the file. The board still has its ${old}.`, accept: 'Accept', discard: 'Discard',
+    wrong: { file: 'This is not a sequence file. Its first line has to be type,volts,amps,seconds.', empty: 'The file has no steps.', many: 'The file has too many steps. 10 is the most.' },
+    mistakes: 'Nothing was imported:', more: (n: number) => `and ${n} more`,
+    mistake: (m: Mistake) => `Line ${m.line}: ${m.kind == 'type' ? `this version can't do "${m.text.slice(0, 20)}", only hold and off`
+      : m.kind == 'first' ? "the first step can't be off" : m.kind == 'range' ? `${QUANTITIES[m.what]} must be ${['0 to 60', '0 to 6.1', '1 to 86400'][m.what]}`
+      : `${QUANTITIES[m.what]} must have ${['at most 2 digits after the point', 'at most 3 digits after the point', 'no digits after the point'][m.what]}`}`,
   },
   map: { title: 'Operating point', hint: 'Drag the corner to set', label: 'Voltage and current map with the operating point and limits', cutoff: 'cutoff' },
   log: {

@@ -108,7 +108,7 @@ export const openSetup = () => act(async () => (await api('setup', {})).json());
 export const setTx = (dbm: string) => act(async () => (await api('tx', { dbm })).json());
 export const setSetupPass = (pass: string) => act(async () => (await api('setup-password', { pass })).json());
 
-async function loadSteps() {
+export async function loadSteps() {
   try {
     if (!steps.value.length) steps.value = await (await api('sequence')).json();
   } catch {
