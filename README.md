@@ -66,6 +66,29 @@ all the while, so the chart also shows the lowest and highest in between, and ch
 - The board writes readings to its flash memory only while a log is running. Flash wears out, but slowly: logging every second
   around the clock should take many years to reach its limit.
 
+### Sending logs to MQTT
+
+If you have an MQTT broker, such as the one Home Assistant uses, the board can send it every log while it runs. Enter the
+broker's IP address or name (`.local` names work too) under **Settings**; leave it empty and nothing is sent. The board only sends. Nothing on MQTT can change a
+setting or switch the output.
+
+- Each row goes to `riden/log`, at the interval of the log. `mode` is `CV`, `CC`, `off`, `none` (the supply didn't answer) or `keypad`:
+
+  ```json
+  {"log":12,"row":340,"time":1798658580,"mode":"CC","v":12.01,"vmin":11.98,"vmax":12.02,"i":1.503,"imin":1.490,"imax":1.510,"iavg":1.501,"pavg":18.03}
+  ```
+
+- Each event goes to `riden/event`: output on or off and why, trips, changed settings, marks and the end of the log:
+
+  ```json
+  {"log":12,"time":1798658583,"event":"off","why":"charge","vset":12.00,"iset":2.000,"v":12.01,"i":1.503}
+  ```
+
+- `riden` is the topic from Settings. Choose another one for each board if you have several.
+- Rows are sent once. What the broker misses, such as the first rows while the board connects, is still in the log on the board, and
+  `row` shows the gap.
+- Readings and the password cross your network unencrypted. Give the board its own broker account that may only publish to its topic.
+
 ## What you need
 
 - A **Riden RK6006**. It is the only model I have, so it is the only one supported today. I'd like to support the rest

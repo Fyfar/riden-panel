@@ -11,4 +11,5 @@
 #logsay,#logend{margin:0;font-size:14px}
 #logs #logsay{flex:1 1 220px}
 #logs b::before{content:"";display:inline-block;width:.6em;height:.6em;margin-right:.4em;border-radius:50%;background:var(--bad)}
+#mqttsay.bad{color:var(--bad)}
 #show{max-width:100%}

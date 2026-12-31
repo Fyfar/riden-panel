@@ -1,5 +1,5 @@
 """Talks to a panel over HTTP, for the check scripts."""
-import json, urllib.error, urllib.parse, urllib.request
+import json, struct, urllib.error, urllib.parse, urllib.request
 
 SETTINGS = {"vset": "VOLT", "iset": "CURR", "ovp": "VOLT:PROT", "ocp": "CURR:PROT", "buzz": "SYST:BEEP:STAT",
             "boot": "OUTP:PON", "light": "DISP:BRIG"}
@@ -39,3 +39,45 @@ class Panel:
 
     def steps(self, steps):
         self.do(":SEQ:LIST " + ",".join(str(x) for q in steps for x in q))
+
+SECTORS, SECTOR, HEAD = 250, 4096, 32  # of the log in flash, see firmware/src/log.h
+
+def raw(p, path):
+    try:
+        return 200, urllib.request.urlopen(p.base + path, timeout=30).read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+def crc16(data):
+    c = 0xFFFF
+    for b in data:
+        c ^= b
+        for _ in range(8):
+            c = c >> 1 ^ (0xA001 if c & 1 else 0)
+    return c
+
+def heads(p):
+    """Sector number and head of every sector in use, by log."""
+    logs, data = {}, raw(p, "/api/log/index")[1]
+    assert len(data) == SECTORS * HEAD
+    for n in range(SECTORS):
+        h = data[n * HEAD:][:HEAD]
+        magic, sum_, seq, start, rows, every, nth = struct.unpack("<5I2H", h[:24])
+        if magic == 0x32474C52 and sum_ == crc16(h[8:]):
+            logs.setdefault(seq - nth, []).append((nth, n, rows, every, start))
+    return logs
+
+def rows_of(p, log):
+    """The slots of a log: rows and events."""
+    rows, events = [], []
+    for _, n, before, _, _ in sorted(heads(p)[log]):
+        assert before == len(rows), "rows are missing"
+        data = raw(p, f"/api/log/data?sector={n}&count=1")[1]
+        assert len(data) == SECTOR
+        for at in range(HEAD, SECTOR, 16):
+            slot = data[at:at + 16]
+            if slot[0] == 0xFF:
+                break
+            assert slot[1] == crc16(slot[:1] + b"\0" + slot[2:]) & 0xFF, "damaged"
+            (events if slot[0] & 0x80 else rows).append(slot)
+    return rows, events

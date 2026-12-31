@@ -1,5 +1,6 @@
 #pragma once
 #include "control.h"
+#include "message.h"
 void loadSaved(Saved &out);  // leaves the defaults when nothing valid is stored
 void storeSaved(const Saved &s);  // at most one write a minute, see saver.h
 void storeLoop();                 // writes what waited long enough; call it all the time
@@ -23,5 +24,7 @@ void loadTxPower(TxPower &out);
 void storeTxPower(const TxPower &t);
 void loadSetupPass(SetupPass &out);
 void storeSetupPass(const SetupPass &p);
+void loadMqtt(Mqtt &out);  // leaves the defaults, which are off, when nothing valid is stored
+void storeMqtt(const Mqtt &m);
 bool loadWifi(Wifi &out);  // false when none is stored
 void storeWifi(const Wifi &w);

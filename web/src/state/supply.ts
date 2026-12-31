@@ -8,7 +8,7 @@ export const dev = signal<Dev>({
   on: 0, vset: 0, iset: 0, ovp: 0, ocp: 0, v: 0, i: 0, p: 0, cc: 0, protect: 0, why: 0, vin: 0, vmax: 60, temp: 0,
   ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0],
   armed: false, released: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
-  log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0 },
+  log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0 }, mqtt: 0,
 });
 /** There has been a first reading. */
 export const seen = signal(false);

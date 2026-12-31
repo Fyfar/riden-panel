@@ -24,7 +24,11 @@ export interface Dev {
   erases: number;
   /** The running or last log since the board's start: seconds per row, rows so far, rows it can still take, why it ended. */
   log: { on: boolean; id: number; every: number; start: number; rows: number; room: number; marks: number; end: number };
+  /** Whether the running log reaches the MQTT broker: 0 no log or no broker, 1 connecting, 2 connected, 3 not reachable, 4 refused. */
+  mqtt: number;
 }
+/** GET /api/mqtt. No host: off. The password itself never leaves the board. */
+export interface Mqtt { host: string; port: number; user: string; pass: boolean; prefix: string }
 /** Volts, amps, seconds. With OFF the output is off for that time and the amps mean nothing. */
 export type Step = [number | 'OFF', number, number];
 /** Volts, amps and the two cutoffs. */
@@ -35,7 +39,7 @@ const request = (url: string, form?: Record<string, string>) =>
 
 export async function api(path: string, form?: Record<string, string>) {
   const r = await request('/api/' + path, form);
-  if (!r.ok) throw Error(await r.text());
+  if (!r.ok) throw new (r.status == 400 ? Refused : Error)(await r.text());
   return r;
 }
 

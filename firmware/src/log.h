@@ -52,6 +52,8 @@ class Log {
   LogEnd ended = END_NONE;
   uint32_t erases = 0;
   uint32_t room() const;  // slots left
+  LogSlot slotNow(LogEvent type, uint16_t value) const;  // an event of this moment
+  void (*onSlot)(const LogSlot &slot, uint32_t row) = nullptr;  // gets every row and event but E_END, with the number of the row
 
  private:
   static const uint8_t PAGE = 256 / 16, WAITING = 24;

@@ -103,6 +103,13 @@ export const t = {
     rate: (x: string) => `${x} per second`,
     uptime: (min: number) => (min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.floor(min / 1440)} d ${Math.floor(min / 60) % 24} h`),
   },
+  mqtt: {
+    title: 'Send logs to an MQTT broker', host: 'Broker', hostHint: 'IP or name, empty = off', port: 'Port', user: 'User', pass: 'Password', saved: 'saved', prefix: 'Topic', save: 'Save',
+    hint: (prefix: string) => `While a log runs, its rows go to ${prefix}/log and its events to ${prefix}/event. Readings and password are sent unencrypted.`,
+    failed: 'The MQTT settings could not be read. Close and open Settings to try again.',
+    /** By the board's number. */
+    status: ['', 'MQTT: connecting', 'MQTT: sending', 'MQTT: broker not reachable', 'MQTT: the broker refused the login'],
+  },
   wifi: {
     open: 'Set up another Wi-Fi', choose: 'Choose a Wi-Fi network', hint: 'The panel stays on this network until it has joined the new one.',
     join: (name: string, pass: string) => `Join the Wi-Fi "${name}" with your phone, password "${pass}", and follow the page that opens. It closes after 10 minutes.`,

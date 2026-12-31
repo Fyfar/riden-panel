@@ -3,7 +3,9 @@
 #include <ESP8266WiFi.h>
 #include <ESPAsyncWebServer.h>
 #include <vector>
+#include "decimals.h"
 #include "history.h"
+#include "mqtt.h"
 #include "network.h"
 #include "page.h"  // generated from web/ by tools/build_page.py
 #include "scpi.h"
@@ -67,14 +69,8 @@ static bool ownHost(AsyncWebServerRequest *r) {
   return false;
 }
 
-// Register values as decimals. Without floating point, which this chip does in software and the page asks twice a second.
-#define X100(x) (unsigned long)(x) / 100, (unsigned long)(x) % 100
-#define X1000(x) (unsigned long)(x) / 1000, (unsigned long)(x) % 1000
-#define F100 "%lu.%02lu"
-#define F1000 "%lu.%03lu"
-
 static const char *state() {
-  static char b[1200];  // 1031 at most
+  static char b[1200];  // 1040 at most
   const uint16_t *r = s->regs;
   auto yes = [](bool x) { return x ? "true" : "false"; };
   snprintf_P(b, sizeof b,
@@ -84,7 +80,7 @@ static const char *state() {
                   "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
                   "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"port\":%s,"
                   "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
-                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d}}"),
+                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d},\"mqtt\":%d}"),
              yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
              X100(s->prot[0]), X1000(s->prot[1]), X100(r[R_VIN]), s->maxVolts(), r[R_TEMP_NEG] ? -r[R_TEMP] : r[R_TEMP],
              X1000(s->reg32(R_MAH)), X1000(s->reg32(R_MWH)),
@@ -95,7 +91,7 @@ static const char *state() {
              c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc,
              yes(c->armed), yes(c->released), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
              yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
-             (unsigned long)logger->room(), logger->marks, logger->ended);
+             (unsigned long)logger->room(), logger->marks, logger->ended, mqttStatus());
   return b;
 }
 static Reply stateReply() { return {200, state(), "application/json"}; }
@@ -197,6 +193,21 @@ static Reply stopLog(const Args &) {
 static Reply markLog(const Args &) {
   if (!logger->mark()) return {409, F("no log is running")};
   return stateReply();
+}
+
+// Without the password, only whether there is one. Nothing in the texts needs escaping, see mqttSet().
+static Reply sendMqtt(const Args &) {
+  const Mqtt &m = mqttSettings();
+  char b[220];  // 189 at most
+  snprintf_P(b, sizeof b, PSTR("{\"host\":\"%s\",\"port\":%u,\"user\":\"%s\",\"pass\":%s,\"prefix\":\"%s\"}"), m.host, m.port, m.user, *m.pass ? "true" : "false", m.prefix);
+  return {200, b, "application/json"};
+}
+
+// POST /api/mqtt with host, port, user, prefix and pass. No host: off. Without pass the saved password stays.
+static Reply handleMqtt(const Args &a) {
+  const char *problem = mqttChange(a.get("host").c_str(), a.get("port").c_str(), a.get("user").c_str(), a.has("pass") ? a.get("pass").c_str() : nullptr, a.get("prefix").c_str());
+  if (problem) return {400, FPSTR(problem)};
+  return sendMqtt(a);
 }
 
 // The first bytes of each sector, one after the other. See log.h for what is in them.
@@ -302,6 +313,8 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
   web.on("/api/log/start", HTTP_POST, post<startLog>);
   web.on("/api/log/stop", HTTP_POST, post<stopLog>);
   web.on("/api/log/mark", HTTP_POST, post<markLog>);
+  web.on("/api/mqtt", HTTP_GET, get<sendMqtt>);
+  web.on("/api/mqtt", HTTP_POST, post<handleMqtt>);
   web.on("/api/port", HTTP_POST, post<handlePort>);
   web.on("/scpi", HTTP_POST, post<handleScpi>);
   web.on("/api/tx", HTTP_POST, post<handleTx>);

@@ -96,6 +96,17 @@ ok('short peak shows in the maximum',/max2\.900$/.test(text('m1')));
 $('pause').click();await W(50);ok('whole log again',$('pause').disabled&&$('fig'));await pick('show',$('show').options[2].value);await W(900);await cur();ok('a log without an end says so',/lost power/.test(text('lognote'))&&text('ftime')=='11:40:00');
 ok('no sideways scroll with a log',document.documentElement.scrollWidth<=innerWidth);await pick('show','0');await W(100);ok('back to live',text('pause')=='Pause'&&!$('fig')&&!$('win').hidden&&!$('lognote'));
 await pick('logevery','1');$('logstart').click();await W(2300);T.set({on:1});await W(600);T.set({on:0});await W(1500);ok('log ends with the output',!!$('logstart')&&/ended when the output turned off/.test(text('logsay')));T.set({on:1});await W(700)}
+{const put=async(i,v)=>{$('mqtt'+i).value=v;$('mqtt'+i).dispatchEvent(new Event('input',{bubbles:true}));await W(20)},open=async()=>{$('cfg').click();await W(50)},save=async()=>{$('mqttsave').click();await W(100)},log=async()=>{await pick('logevery','1');$('logstart').click();await W(700)},end=async()=>{$('logstop').click();await W(700)};
+const pick=async(i,v)=>{$(i).value=v;$(i).dispatchEvent(new Event('change',{bubbles:true}));await W(20)},say=()=>$('mqttsay')?.textContent;
+await log();ok('no word of MQTT without a broker',!$('mqttsay'));await end();
+await open();ok('MQTT is off at first',$('mqtthost').value==''&&$('mqttport').value=='1883'&&$('mqttprefix').value=='riden'&&$('mqttsave').disabled);
+await put('host','192.0.2.5');await put('user','me');await put('pass','secret');await put('prefix','a/#');await save();ok('wrong topic refused, nothing lost',/^Not changed: the topic/.test($('err').textContent)&&$('mqttpass').value=='secret');
+await put('prefix','bench');await save();const got=await(await fetch('/api/mqtt')).json();ok('broker saved',$('err').hidden&&got.host=='192.0.2.5'&&got.port==1883&&got.user=='me'&&got.pass===true&&got.prefix=='bench'&&$('mqttsave').disabled);
+ok('password is not shown again',$('mqttpass').value==''&&$('mqttpass').placeholder=='saved'&&/bench\/log/.test($('mqttsave').parentNode.textContent));
+{const b=$('dlg');ok('MQTT fits the dialog',b.scrollWidth<=b.clientWidth)}
+await put('host','192.0.2.6');await save();ok('another broker needs the password',/needs the password again/.test($('err').textContent));await put('pass','secret');await save();ok('then it is saved',$('err').hidden&&(await(await fetch('/api/mqtt')).json()).host=='192.0.2.6');$('dlg').close();
+await log();const all=[];for(const n of[1,2,3,4]){T.mqtt=n;await W(700);all.push(say())}ok('says how the broker does',/connecting/.test(all[0])&&/sending/.test(all[1])&&/not reachable/.test(all[2])&&/refused/.test(all[3])&&$('mqttsay').className=='bad'&&document.documentElement.scrollWidth<=innerWidth);T.mqtt=2;await end();ok('and nothing without a log',!$('mqttsay'));
+await open();await put('user','');await save();ok('no user, no password',(await(await fetch('/api/mqtt')).json()).pass===false);await put('host','');await save();ok('MQTT off again',(await(await fetch('/api/mqtt')).json()).host==''&&$('mqttprefix').value=='riden');$('dlg').close()}
 $('add').click();await W(20);ok('add step',document.querySelectorAll('.step').length==4);
 T.offline=true;await W(900);ok('offline',document.querySelector('main').inert);T.offline=false;await W(900);ok('back',!document.querySelector('main').inert);
 }catch(e){L.push('FAIL threw '+e.stack)}

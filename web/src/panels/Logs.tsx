@@ -41,10 +41,11 @@ export function StartLog() {
 
 /** The running log, or why the last one ended by itself: nobody may have been looking. */
 export function LogStatus() {
-  const { on, end, every, rows, room: left, marks } = dev.value.log;
+  const { mqtt, log: { on, end, every, rows, room: left, marks } } = dev.value;
   if (!on) return end > 2 ? <p id="logend" class="dim">{t.log.ended[end]}</p> : null;
   return <div id="logs" class="row">
-    <p id="logsay" role="status"><b>{t.log.running(t.log.each(every))}</b> <span>{hms(rows * every)}</span> <span class="dim">{t.log.left(t.log.long((left * every) / 60))}</span></p>
+    <p id="logsay" role="status"><b>{t.log.running(t.log.each(every))}</b> <span>{hms(rows * every)}</span> <span class="dim">{t.log.left(t.log.long((left * every) / 60))}</span>
+      {mqtt > 0 && <> <span id="mqttsay" class={mqtt > 2 ? 'bad' : 'dim'}>{t.mqtt.status[mqtt]}</span></>}</p>
     <Act id="logmark" act={markLog}>{t.log.mark(marks + 1)}</Act>
     <Act id="logstop" act={stopLog}>{t.log.stop}</Act>
   </div>;

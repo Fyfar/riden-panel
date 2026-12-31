@@ -52,6 +52,16 @@ void Log::push(LogSlot &slot) {
   if (!waiting) waitSince = millis();
   slot.sum = sumOf(slot);
   wait[waiting++] = slot;
+  if (onSlot && slot.kind != (0x80 | E_END)) onSlot(slot, rows);
+}
+
+LogSlot Log::slotNow(LogEvent type, uint16_t value) const {
+  // Rounded up, to the row that this will be in.
+  uint32_t into = (millis() - rowAt + 999) / 1000;
+  LogSlot e;
+  e.kind = 0x80 | type;
+  e.event = {value, rows * every + (into < every ? into : every), s.regs[R_VSET], s.regs[R_ISET], s.regs[R_V], s.regs[R_I]};
+  return e;
 }
 
 void Log::event(LogEvent type, uint16_t value) {
@@ -62,11 +72,7 @@ void Log::event(LogEvent type, uint16_t value) {
     return;
   }
   if (budget) budget--;
-  // Rounded up, to the row that this will be in.
-  uint32_t into = (millis() - rowAt + 999) / 1000;
-  LogSlot e;
-  e.kind = 0x80 | type;
-  e.event = {value, rows * every + (into < every ? into : every), s.regs[R_VSET], s.regs[R_ISET], s.regs[R_V], s.regs[R_I]};
+  LogSlot e = slotNow(type, value);
   push(e);
 }
 

@@ -1,10 +1,12 @@
 import { computed, signal } from '@preact/signals';
 import type { TargetedEvent } from 'preact';
 import { ask, setAsk } from '../state/draft';
+import { loadMqtt } from '../state/mqtt';
 import { allowPort, dev, send } from '../state/supply';
 import { t } from '../text/en';
 import { Problem } from '../ui/Problem';
 import { Update, WifiSetup } from './Maintenance';
+import { MqttSetup } from './Mqtt';
 import '../styles/settings.css';
 
 // From index.html, where they run before the first paint.
@@ -18,6 +20,7 @@ const showBoot = signal(false); // stays until the dialog is closed
 
 const dialog = () => document.getElementById('dlg') as HTMLDialogElement;
 export function openSettings() {
+  loadMqtt();
   showBoot.value = boot.value;
   dialog().showModal();
 }
@@ -49,6 +52,7 @@ export function Settings() {
     <p class="hint dim">{t.settings.portHint(ip.value)}</p>
     <label>{t.settings.light} <input type="range" id="light" min="0" max="5" value={light.value}
       onChange={async e => { const slider = e.currentTarget; if (!await send({ light: +slider.value })) slider.value = String(dev.value.light); }} /></label>
+    <MqttSetup />
     <WifiSetup />
     <Update />
     <div class="row" style="margin-top:14px"><button class="pri sp">{t.settings.done}</button></div>

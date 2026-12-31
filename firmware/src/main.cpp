@@ -5,6 +5,7 @@
 #include "board.h"
 #include "http.h"
 #include "log.h"
+#include "mqtt.h"
 #include "network.h"
 #include "port.h"
 #include "secrets_or_none.h"
@@ -26,6 +27,7 @@ void setup() {
   lineBegin();
   loadSaved(control.saved);
   logger.begin();
+  mqttBegin(logger);
   networkBegin();
   if (OTA) {
     ArduinoOTA.setHostname("riden");  // also registers riden.local
@@ -56,6 +58,7 @@ void loop() {
     logger.watch();
     logger.save(httpWaiting() || control.offPending());  // here, because the next reading is furthest away
   }
+  mqttLoop();
   if (millis() - lastRecord >= 1000) {
     lastRecord += 1000;
     httpRecord();
