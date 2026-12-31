@@ -43,7 +43,7 @@ struct Job {
   AsyncWebServerRequestPtr request;  // empties itself when the client has gone
 };
 static std::vector<Job> jobs;
-static const size_t MAX_JOBS = 8, MAX_FIELD = 1000;  // the second in characters, or copies of a huge one would use up the memory
+static const size_t MAX_JOBS = 8, MAX_FIELDS = 1000;  // the second in characters for a whole request, or a few huge ones would use up the memory
 
 static const uint16_t HISTORY = 1800;  // seconds
 static Reading ring[HISTORY];
@@ -70,7 +70,7 @@ static bool ownHost(AsyncWebServerRequest *r) {
 }
 
 static const char *state() {
-  static char b[1200];  // 1064 at most
+  static char b[1200];  // 1165 at most
   const uint16_t *r = s->regs;
   auto yes = [](bool x) { return x ? "true" : "false"; };
   snprintf_P(b, sizeof b,
@@ -86,7 +86,7 @@ static const char *state() {
              X1000(s->reg32(R_MAH)), X1000(s->reg32(R_MWH)),
              r[R_CC], r[R_PROTECT], r[R_LOCK], (unsigned long)c->secondsOn(), s->held(R_BOOT), s->held(R_BUZZ), s->held(R_LIGHT),
              r[R_ID], X100(r[R_FIRMWARE]), s->reg32(R_SERIAL), VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0,
-             millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetReason().c_str(),
+             millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetInfo().c_str(),
              c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
              c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc,
              yes(c->armed), yes(c->released), yes(c->saved.stayConnected), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
@@ -294,9 +294,11 @@ static bool isOff(Reply (*run)(const Args &), const Args &a) { return run == han
 
 static void queue(AsyncWebServerRequest *r, Reply (*run)(const Args &)) {
   Args a;
+  size_t size = 0;
   for (size_t k = 0; k < r->params(); k++) {
     auto *p = r->getParam(k);
-    if (k >= 8 || p->name().length() + p->value().length() > MAX_FIELD) return r->send(413, "text/plain", "the request is too long");
+    size += p->name().length() + p->value().length();
+    if (k >= 8 || size > MAX_FIELDS) return r->send(413, "text/plain", "the request is too long");
     a.all.push_back({p->name(), p->value()});
   }
   if (isOff(run, a)) {  // off goes first, and nothing asked before it may still happen after it

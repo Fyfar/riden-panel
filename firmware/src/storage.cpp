@@ -4,7 +4,7 @@
 #include "saver.h"
 
 const int WIFI_AT = 256;  // behind the settings, with room for them to grow
-const int PASS_AT = 384, TX_AT = 456, MQTT_AT = 464, ADDRESS_AT = 668;
+const int PASS_AT = 384, TX_AT = 456, MQTT_AT = 464, ADDRESS_AT = 668, SPOT_AT = 676;
 static_assert(PASS_AT + sizeof(SetupPass) <= TX_AT, "the setup password would overwrite the power");
 static_assert(WIFI_AT + sizeof(Wifi) <= PASS_AT, "the Wi-Fi network would overwrite the setup password");
 static_assert(sizeof(Saved) <= WIFI_AT, "the settings would overwrite the Wi-Fi network");
@@ -16,6 +16,7 @@ struct Address {
   uint32_t magic = 0x41444431;
   uint32_t address = 1;
 };
+static_assert(ADDRESS_AT + sizeof(Address) <= SPOT_AT, "the address would overwrite the place of the network");
 
 static uint32_t erases;
 uint32_t flashErases() { return erases; }
@@ -32,7 +33,7 @@ template <typename T> static bool put(int at, const T &x) {
 }
 
 void loadSaved(Saved &out) {
-  EEPROM.begin(ADDRESS_AT + sizeof(Address));
+  EEPROM.begin(SPOT_AT + sizeof(Spot));
   Saved s;
   uint32_t magic = s.magic;
   EEPROM.get(0, s);
@@ -86,6 +87,17 @@ void loadMqtt(Mqtt &out) {
 }
 
 void storeMqtt(const Mqtt &m) { put(MQTT_AT, m); }
+
+bool loadSpot(Spot &out) {
+  Spot p;
+  uint32_t magic = p.magic;
+  EEPROM.get(SPOT_AT, p);
+  if (p.magic != magic || p.channel < 1 || p.channel > 13) return false;
+  out = p;
+  return true;
+}
+
+void storeSpot(const Spot &p) { put(SPOT_AT, p); }
 
 bool loadWifi(Wifi &out) {
   Wifi w;

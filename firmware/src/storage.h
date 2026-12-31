@@ -11,6 +11,11 @@ struct Wifi {
   uint32_t magic = 0x57494631;
   char ssid[33] = "", pass[65] = "";
 };
+// Where the network was at the last start, so that the next one needn't search every channel.
+struct Spot {
+  uint32_t magic = 0x53504F54;
+  uint8_t bssid[6] = {}, channel = 0, spare = 0;
+};
 // The password of the board's own network. The default is in the README, so owners should choose their own.
 struct SetupPass {
   uint32_t magic = 0x41505731;
@@ -31,3 +36,5 @@ void loadMqtt(Mqtt &out);  // leaves the defaults, which are off, when nothing v
 void storeMqtt(const Mqtt &m);
 bool loadWifi(Wifi &out);  // false when none is stored
 void storeWifi(const Wifi &w);
+bool loadSpot(Spot &out);  // false when none is stored
+void storeSpot(const Spot &p);

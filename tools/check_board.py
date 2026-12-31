@@ -7,6 +7,13 @@ s = p.state()
 assert s["online"] and s["on"] == 0, "module must be online with its output off"
 SET = ("vset", "iset", "ovp", "ocp")
 
+many = "&".join(f"{k}={'x' * 300}" for k in "abcd")
+try:
+    urllib.request.urlopen(f"{p.base}/api/sequence?{many}", timeout=8)
+    raise AssertionError("a request with 1200 characters must be refused")
+except urllib.error.HTTPError as e:
+    assert e.code == 413, e.code
+
 for bad in ("0", "248", "x", "", "1.5", 247 if s["addr"] != 247 else 246):
     code, text = p.post("/api/address", address=bad)
     assert code == 400, (bad, code, text)

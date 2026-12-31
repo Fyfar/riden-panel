@@ -2,7 +2,6 @@
 #include "mqtt.h"
 #include <ESP8266WiFi.h>
 #include <ESPAsyncTCP.h>
-#include <new>
 #include "storage.h"
 
 const uint32_t PAUSE_MS = 15000, ANSWER_MS = 10000, STUCK_MS = 300000;
@@ -56,8 +55,8 @@ static void fail(uint8_t why) {
 static void open() {
   up = gone = late = false;
   replied = 0;
-  tcp = new (std::nothrow) AsyncClient;
-  if (!tcp) return go(WAITING);
+  if (ESP.getMaxFreeBlockSize() < 4096) return go(WAITING);  // running out of memory restarts the board, and that ends the output
+  tcp = new AsyncClient;
   tcp->onConnect([](void *, AsyncClient *) { up = true; });
   tcp->onDisconnect([](void *, AsyncClient *) { gone = true; });  // also after an error
   tcp->onTimeout([](void *, AsyncClient *, uint32_t) { late = true; });  // 5 s without a sign that our data arrived
@@ -79,8 +78,9 @@ static void connecting(bool wanted) {
     return go(GREETING);
   }
   if (millis() - since < STUCK_MS) return;
+  if (!wanted) return drop(IDLE);  // nothing refers to it any more after so long
   since = millis();
-  if (!tcp->connect(settings.host, settings.port)) fail(3);  // nothing refers to it any more after so long
+  if (!tcp->connect(settings.host, settings.port)) fail(3);
 }
 
 static void greeting(bool wanted) {

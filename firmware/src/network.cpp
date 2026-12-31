@@ -9,6 +9,7 @@
 const uint32_t GIVE_UP_MS = 180000;    // without Wi-Fi for this long: open setup. A router needs a while after a power cut
 const uint32_t OPEN_MS = 600000;       // then close it and only look for the known network, and so on
 const uint32_t TRY_MS = 20000;         // for one attempt to join
+const uint32_t QUICK_MS = 8000;        // for the place of the last time, including an address from the router
 const uint32_t RETRY_MS = 60000;       // between attempts with the known network while setup is open
 const uint32_t GOODBYE_MS = 30000;     // time to read the new address after joining
 const uint32_t RETURN_MS = 15000;      // a phone may lose the setup network for a moment when the board joins
@@ -23,15 +24,24 @@ static bool full;
 static String networks;
 static enum { IDLE, ASKED, TRYING, JOINED, FAILED } state;  // of a network chosen on the setup page
 static const char *problem = "";
+static bool quick, noted;  // joining, or joined, only at the place of the last time; this start's place is stored
 static bool open, automatic, passChanged, looking, scanAsked;
 static uint32_t openedAt, triedAt, joinedAt, seenAt, changedAt;
 
 static bool joined() { return WiFi.status() == WL_CONNECTED && WiFi.localIP().isSet(); }
-static void join(const Wifi &w) {
+static void join(const Wifi &w, const Spot *at = nullptr) {
   WiFi.disconnect();
-  WiFi.begin(w.ssid, w.pass);
+  WiFi.begin(w.ssid, w.pass, at ? at->channel : 0, at ? at->bssid : nullptr);
+  quick = at;
   triedAt = millis();
   looking = true;
+}
+static void note() {  // once per start: with several access points it may change often, and each change wears the flash
+  Spot p;
+  memcpy(p.bssid, WiFi.BSSID(), sizeof p.bssid);
+  p.channel = WiFi.channel();
+  storeSpot(p);
+  noted = true;
 }
 static void rest() {  // looking for a network disturbs whoever is connected to setup
   WiFi.disconnect();
@@ -100,6 +110,7 @@ void networkBegin() {
   WiFi.persistent(false);  // kept in storage.cpp; the chip's own copy would wear out the flash
   WiFi.mode(WIFI_STA);
   WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  WiFi.setAutoReconnect(true);  // the chip itself tries again after a loss
   WiFi.hostname("riden");
   loadSetupPass(own);
   loadTxPower(tx);
@@ -109,7 +120,8 @@ void networkBegin() {
     strlcpy(known.ssid, WIFI_SSID, sizeof known.ssid);
     strlcpy(known.pass, WIFI_PASS, sizeof known.pass);
   }
-  if (known.ssid[0]) join(known);
+  Spot last;
+  if (known.ssid[0]) join(known, loadSpot(last) ? &last : nullptr);
   else openSetup();
 }
 
@@ -149,7 +161,13 @@ static void failed(const char *why) {
 static void addRoutes();
 
 void networkLoop() {
-  if (joined()) seenAt = millis();
+  if (joined()) {
+    seenAt = millis();
+    if (!noted) note();
+  } else if (quick && !open && millis() - triedAt > 1000) {
+    // Not there any more: another access point, or lost since. From here on any with the right name will do.
+    if (WiFi.status() == WL_NO_SSID_AVAIL || (millis() - triedAt > QUICK_MS && millis() - seenAt > QUICK_MS)) join(known);
+  }
   if (!open) {
     if (millis() - seenAt > GIVE_UP_MS) openNetwork(true);
     return;
@@ -174,6 +192,7 @@ void networkLoop() {
       if (joined()) {
         known = wanted;
         storeWifi(known);
+        noted = false;
         state = JOINED;
         joinedAt = millis();
       } else if (WiFi.status() == WL_WRONG_PASSWORD) failed("password");
