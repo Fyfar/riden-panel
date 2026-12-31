@@ -37,12 +37,20 @@ export type Step = [number | 'OFF', number, number];
 /** Volts, amps and the two cutoffs. */
 export type Slot = [number, number, number, number];
 
-const request = (url: string, form?: Record<string, string>) =>
-  fetch(url, { signal: AbortSignal.timeout(9000), headers: { 'X-Panel': '1' }, ...(form && { method: 'POST', body: new URLSearchParams(form) }) });
+const BUSY = 429; // too many requests at once, nothing was done
+
+/** Waits for its turn while the board is busy, but only to read or connect. Another command could come too late: an ON after an OFF. */
+async function request(url: string, form?: Record<string, string>) {
+  for (let more = form && form.cmd != 'SYST:REM' ? 0 : 10; ; more--) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(9000), headers: { 'X-Panel': '1' }, ...(form && { method: 'POST', body: new URLSearchParams(form) }) });
+    if (r.status != BUSY || !more) return r;
+    await new Promise(again => setTimeout(again, 300));
+  }
+}
 
 export async function api(path: string, form?: Record<string, string>) {
   const r = await request('/api/' + path, form);
-  if (!r.ok) throw new (r.status == 400 ? Refused : Error)(await r.text());
+  if (!r.ok) throw new (r.status == 400 || form && r.status == BUSY ? Refused : Error)(await r.text());
   return r;
 }
 
@@ -54,5 +62,5 @@ export async function scpi(cmd: string) {
   const r = await request('/scpi', { cmd }), text = await r.text();
   if (r.ok) return text;
   const reason = text.match(/;([^"]*)"/)?.[1] || text; // -222,"Data out of range;the reason"
-  throw r.status == 400 ? new Refused(reason) : Error(reason);
+  throw r.status == 400 || r.status == BUSY ? new Refused(reason) : Error(reason);
 }

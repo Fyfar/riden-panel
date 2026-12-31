@@ -4,6 +4,7 @@
 #include <ESPAsyncWebServer.h>
 #include <vector>
 #include "decimals.h"
+#include "guard.h"
 #include "history.h"
 #include "mqtt.h"
 #include "network.h"
@@ -329,10 +330,27 @@ template <Reply (*run)(const Args &)> static void post(AsyncWebServerRequest *r)
   queue(r, run);
 }
 
+// Before anything else is done for a request. It holds its place until it is over, however it ends.
+static void takePlace(AsyncWebServerRequest *r, ArMiddlewareNext next) {
+  static const auto places = std::make_shared<char>(), longs = std::make_shared<char>();  // the copies are counted
+  // A firmware file has already arrived when we get here. Phones ask for several addresses at once on the board's own network.
+  if (viaSetup(r) || r->url() == "/api/update") return next();
+  bool off = r->url() == "/scpi" && r->header("X-Panel") == "1" && r->arg("cmd").equalsIgnoreCase("OUTP OFF");
+  Ask ask = off ? ASK_OFF : r->method() == HTTP_GET && r->url() != "/api/state" ? ASK_LONG : ASK_SHORT;
+  if (!admitted(ask, longs.use_count() - 1, places.use_count() - 1, ESP.getFreeHeap())) {
+    auto *res = r->beginResponse(429, "text/plain", "the board is busy, try again");
+    res->addHeader("Refresh", "1");  // a browser that is opening the page tries again by itself
+    return r->send(res);
+  }
+  r->onDisconnect([place = places, isLong = ask == ASK_LONG ? longs : nullptr] {});
+  next();
+}
+
 void httpBegin(Supply &supply, Control &control, Log &log) {
   s = &supply;
   c = &control;
   logger = &log;
+  web.addMiddleware(takePlace);
   networkRoutes(web);
   web.on("/", HTTP_GET, [](AsyncWebServerRequest *r) {
     if (viaSetup(r) && !isOwn(r)) return toSetup(r);  // a phone looking for the internet

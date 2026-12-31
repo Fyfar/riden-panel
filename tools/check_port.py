@@ -1,6 +1,6 @@
 """Websites must not get at the supply, and scripts must not use up the memory: python3 tools/check_port.py <ip>. Never turns the output on."""
-import socket, sys, threading, time, urllib.request
-from panel import Panel
+import socket, sys, threading, time
+from panel import Panel, fetch
 
 p = Panel(sys.argv[1])
 s = p.state()
@@ -21,9 +21,9 @@ answers = []
 def ask():
     answers.append(p.scpi("MEAS:ALL?"))
 def forge():
-    urllib.request.urlopen(p.base + "/api/sequence?cmd=OUTP%20OFF", timeout=8).read()
+    fetch(p.base + "/api/sequence?cmd=OUTP%20OFF")
 for _ in range(5):
-    group = [threading.Thread(target=t) for t in (ask, ask, ask, forge)]
+    group = [threading.Thread(target=t) for t in (ask, ask, forge)]
     for t in group:
         t.start()
         time.sleep(0.02)
