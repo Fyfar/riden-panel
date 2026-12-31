@@ -522,6 +522,26 @@ void a_silent_supply_is_not_left_alone() {
   OFF(LINK_LOST);
 }
 
+void another_address() {
+  Rig r;
+  r.run(1), r.set(ON, 1), r.run(1);
+  uint32_t t = now;
+  int on = onWrites;
+  TEST_ASSERT_FALSE(r.s.answers(7));
+  TEST_ASSERT_LESS_THAN(1500, now - t);  // far below a lost link
+  TEST_ASSERT_EQUAL(1, r.s.address);
+  r.run(5);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  simAddress = 7, r.run(20);  // changed in the supply's menu
+  TEST_ASSERT_TRUE(!r.s.online() && reg[R_ON] == 1);
+  TEST_ASSERT_TRUE(r.s.answers(7) && reg[R_ON] == 1);
+  r.s.address = 7, r.run(1);
+  OFF(LINK_LOST);
+  TEST_ASSERT_TRUE(r.s.online() && r.set(VSET, 9));
+  TEST_ASSERT_EQUAL(900, reg[R_VSET]);
+  TEST_ASSERT_EQUAL(on, onWrites);
+}
+
 static Saved inFlash;
 static int saves;
 static bool save(const Saved &s) {
@@ -613,6 +633,7 @@ int main() {
   RUN_TEST(disconnected_by_hand_stays_so);
   RUN_TEST(stays_connected_if_chosen);
   RUN_TEST(a_silent_supply_is_not_left_alone);
+  RUN_TEST(another_address);
   RUN_TEST(settings_are_saved_once_a_minute);
   RUN_TEST(chart_readings);
   return UNITY_END();

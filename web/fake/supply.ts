@@ -5,8 +5,8 @@ import * as L from './log';
 
 const D:Record<string,number>={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
 const auto=[[0,60],[0,2],[0,.1]];
-/** For the checks: fail = the supply takes no change, offline = it is silent, delay = ms until it answers a command, commands = what it was told, mqtt = how the broker does, set() changes it behind the page's back. */
-const T={fail:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
+/** For the checks: fail = the supply takes no change, offline = it is silent, delay = ms until it answers a command, commands = what it was told, address = the supply's own, mqtt = how the broker does, set() changes it behind the page's back. */
+const T={fail:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,address:1,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
 Object.assign(window,{fakeSupply:T});
 let wasOn=1,wasCc=0,took:number[][]=[],rowAt=0;
 /** Four readings a second go into the running log. */
@@ -46,8 +46,8 @@ function step(dt:number){
 const past:number[]=[],keep=()=>past.push(...(T.offline||released?[0xffff,+released]:[Math.round(v*100)|D.on<<13|cc<<14,Math.round(i*1000)|protect<<13]));for(let s=0;s<1800;s++){step(1);keep()}
 released=true; // as after a start, until the page connects
 let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);logTick(n);while(n-at>=1000){at+=1000;keep();past.splice(0,2)}},250);
-const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log,mqtt:L.log.on&&mqtt.host?T.mqtt:0}};
-let mqtt={host:'',port:1883,user:'',pass:'',prefix:'riden'};
+const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&T.address==addr&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log,mqtt:L.log.on&&mqtt.host?T.mqtt:0,addr}};
+let addr=1,mqtt={host:'',port:1883,user:'',pass:'',prefix:'riden'};
 // The few SCPI commands the page uses. Like the board: check the whole line, then do it.
 const KEY:Record<string,string>={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
 let port=false,stay=false,setup='',setupPass='ridenpanel',tx=20,size=0,booted=Date.now()-8040e3;
@@ -101,6 +101,7 @@ window.fetch=async(url,o={})=>{
     return json({...mqtt,pass:!!mqtt.pass});
   }
   if(url=='/api/port')port=!!+f.on;
+  if(url=='/api/address'){if(+f.address!=T.address)return new Response('no supply answers at address '+f.address,{status:400});addr=T.address}
   if(url=='/api/stay')stay=!!+f.on;
   if(url=='/api/tx'){if(T.fail)return new Response('no',{status:400});tx=+f.dbm}
   if(url=='/api/setup-password')setupPass=f.pass;

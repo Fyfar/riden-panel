@@ -143,6 +143,9 @@ address the setup page showed you.
 - **Disconnect** gives you the supply's own buttons back, after about 5 seconds. They are locked while the board talks to the
   supply. **Connect**, or opening the page again, takes over.
 
+If the page says that the supply is not answering, compare the address in the supply's menu with **Address of the supply** in Settings.
+Turn the output off before you change it in the supply's menu: until both match, the board can't switch the output off.
+
 ### When the supply's own buttons work
 
 With no page open, the supply works like one without the panel:

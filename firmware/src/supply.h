@@ -14,6 +14,9 @@ class Supply {
   bool read(uint16_t addr, uint16_t n, uint16_t *out);
   bool write(uint16_t addr, uint16_t val);  // true once the supply has echoed it
 
+  uint8_t address = 1;            // as in the supply's own menu
+  bool answers(uint8_t at);       // whether there is a supply at another address. Only reads, and changes nothing here
+
   bool online() const { return lastOk && millis() - lastOk < 3000; }
   bool on() const { return regs[R_ON]; }
   // The value of a polled register: 0..41, 67..72, 82 or 83.
@@ -26,6 +29,7 @@ class Supply {
   uint32_t lastOk = 0;  // millis() of the last good poll, 0 = never
 
  private:
+  bool modbus(uint8_t fn, uint16_t addr, uint16_t val, uint8_t *reply, size_t len);
   bool haveSlow = false;
   uint8_t count = 0;
 };

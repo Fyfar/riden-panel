@@ -70,7 +70,7 @@ static bool ownHost(AsyncWebServerRequest *r) {
 }
 
 static const char *state() {
-  static char b[1200];  // 1053 at most
+  static char b[1200];  // 1064 at most
   const uint16_t *r = s->regs;
   auto yes = [](bool x) { return x ? "true" : "false"; };
   snprintf_P(b, sizeof b,
@@ -80,7 +80,7 @@ static const char *state() {
                   "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
                   "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
                   "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
-                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d},\"mqtt\":%d}"),
+                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d},\"mqtt\":%d,\"addr\":%u}"),
              yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
              X100(s->prot[0]), X1000(s->prot[1]), X100(r[R_VIN]), s->maxVolts(), r[R_TEMP_NEG] ? -r[R_TEMP] : r[R_TEMP],
              X1000(s->reg32(R_MAH)), X1000(s->reg32(R_MWH)),
@@ -91,7 +91,7 @@ static const char *state() {
              c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc,
              yes(c->armed), yes(c->released), yes(c->saved.stayConnected), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
              yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
-             (unsigned long)logger->room(), logger->marks, logger->ended, mqttStatus());
+             (unsigned long)logger->room(), logger->marks, logger->ended, mqttStatus(), s->address);
   return b;
 }
 static Reply stateReply() { return {200, state(), "application/json"}; }
@@ -149,6 +149,18 @@ static Reply handlePort(const Args &a) {
 static Reply handleStay(const Args &a) {
   c->saved.stayConnected = a.get("on") == "1";
   storeSaved(c->saved);
+  return stateReply();
+}
+
+// POST /api/address with address: where the supply is. Taken only if it answers there, so nobody can lose it by a wrong number.
+static Reply handleAddress(const Args &a) {
+  String text = a.get("address");
+  long at = text.toInt();
+  if (text != String(at) || at < 1 || at > MAX_ADDRESS) return {400, F("the address must be 1 to 247")};
+  if (!s->answers(at)) return {400, "no supply answers at address " + text};
+  s->address = at;
+  storeAddress(at);
+  c->tick();
   return stateReply();
 }
 
@@ -330,6 +342,7 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
   web.on("/api/mqtt", HTTP_GET, get<sendMqtt>);
   web.on("/api/mqtt", HTTP_POST, post<handleMqtt>);
   web.on("/api/port", HTTP_POST, post<handlePort>);
+  web.on("/api/address", HTTP_POST, post<handleAddress>);
   web.on("/api/stay", HTTP_POST, post<handleStay>);
   web.on("/scpi", HTTP_POST, post<handleScpi>);
   web.on("/api/tx", HTTP_POST, post<handleTx>);

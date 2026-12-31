@@ -11,12 +11,12 @@ uint16_t crc16(const uint8_t *p, size_t n) {
 
 // One Modbus request and its reply.
 // ponytail: blocks ~150 ms per call, fine for a few browsers; add a queue if the page or scripts feel slow.
-static bool modbus(uint8_t fn, uint16_t addr, uint16_t val, uint8_t *reply, size_t len) {
-  uint8_t req[8] = {1, fn, uint8_t(addr >> 8), uint8_t(addr), uint8_t(val >> 8), uint8_t(val)};
+bool Supply::modbus(uint8_t fn, uint16_t addr, uint16_t val, uint8_t *reply, size_t len) {
+  uint8_t req[8] = {address, fn, uint8_t(addr >> 8), uint8_t(addr), uint8_t(val >> 8), uint8_t(val)};
   uint16_t c = crc16(req, 6);
   req[6] = c;
   req[7] = c >> 8;
-  return lineAsk(req, 8, reply, len) && reply[0] == 1 && reply[1] == fn &&
+  return lineAsk(req, 8, reply, len) && reply[0] == address && reply[1] == fn &&
          crc16(reply, len - 2) == (reply[len - 2] | reply[len - 1] << 8);
 }
 
@@ -25,6 +25,16 @@ bool Supply::read(uint16_t addr, uint16_t n, uint16_t *out) {
   if (!modbus(3, addr, n, r, 5 + 2 * n) || r[2] != 2 * n) return false;
   for (int i = 0; i < n; i++) out[i] = r[3 + 2 * i] << 8 | r[4 + 2 * i];
   return true;
+}
+
+bool Supply::answers(uint8_t at) {
+  uint8_t old = address;
+  uint16_t model;
+  bool there = false;
+  address = at;
+  for (int i = 0; i < 3 && !there; i++) there = read(R_ID, 1, &model);
+  address = old;
+  return there;
 }
 
 // Safe to retry: writing the same value twice is harmless.

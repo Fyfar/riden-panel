@@ -1,7 +1,7 @@
 // Every text on the page. Another language is another file with the same shape.
 export const t = {
   link: {
-    connecting: 'Connecting', connected: 'Connected', silent: 'Supply not answering', unreachable: 'Panel unreachable',
+    connecting: 'Connecting', connected: 'Connected', silent: (address: number) => `Supply not answering at address ${address}. Its menu shows the right one, Settings changes it here`, unreachable: 'Panel unreachable',
     released: "Disconnected. The supply's own buttons work after about 5 seconds",
   },
   error: {
@@ -135,6 +135,7 @@ export const t = {
     stayHint: "When off, the supply's own buttons work again half a minute after the page was closed. A log, sequence or auto-off still finishes first.",
     port: 'Allow SCPI control over the network',
     portHint: (ip: string) => `For scripts and lab software: ${ip}, port 5025. Anyone on your network can then switch the output on.`,
+    address: 'Address of the supply', addressSave: 'Save', addressHint: "The number in the supply's own menu, usually 1. It is saved only if the supply answers there.",
     light: 'Screen brightness', done: 'Done',
   },
 };

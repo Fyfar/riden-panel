@@ -8,12 +8,14 @@ export const dev = signal<Dev>({
   on: 0, vset: 0, iset: 0, ovp: 0, ocp: 0, v: 0, i: 0, p: 0, cc: 0, protect: 0, why: 0, vin: 0, vmax: 60, temp: 0,
   ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0],
   armed: false, released: false, stay: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
-  log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0 }, mqtt: 0,
+  log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0 }, mqtt: 0, addr: 1,
 });
 /** There has been a first reading. */
 export const seen = signal(false);
 /** Disconnected: the board is silent, so the supply's own keypad works, and there are no readings and no control. */
 export const released = signal(false);
+/** The supply's address that the board uses. Known also while the supply is silent. */
+export const address = signal(1);
 export const link = signal({ ok: false, text: t.link.connecting });
 export const error = signal('');
 /** The last half hour, one row a second. */
@@ -39,9 +41,10 @@ function record(flags: number, s?: Dev) {
 
 function accept(s: Dev) {
   released.value = s.released;
+  address.value = s.addr;
   if (s.released || !s.online) {
     record(NONE | (s.released ? KEYPAD : 0));
-    return setLink(false, s.released ? t.link.released : t.link.silent);
+    return setLink(false, s.released ? t.link.released : t.link.silent(s.addr));
   }
   const first = !seen.value;
   times.push(performance.now());
@@ -89,6 +92,8 @@ export const send = (set: Partial<Record<Key | 'buzz' | 'boot' | 'light', number
 export const allowPort = (on: boolean) => act(async () => (await api('port', { on: on ? '1' : '0' })).json());
 
 export const stayConnected = (on: boolean) => act(async () => (await api('stay', { on: on ? '1' : '0' })).json());
+
+export const setAddress = (x: string) => act(async () => (await api('address', { address: x })).json());
 
 export const openSetup = () => act(async () => (await api('setup', {})).json());
 

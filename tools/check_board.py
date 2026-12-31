@@ -7,6 +7,16 @@ s = p.state()
 assert s["online"] and s["on"] == 0, "module must be online with its output off"
 SET = ("vset", "iset", "ovp", "ocp")
 
+for bad in ("0", "248", "x", "", "1.5", 247 if s["addr"] != 247 else 246):
+    code, text = p.post("/api/address", address=bad)
+    assert code == 400, (bad, code, text)
+assert p.post("/api/address", headers={}, address=1)[0] == 403
+time.sleep(1)
+e = p.state()
+assert e["online"] and e["addr"] == s["addr"] and e["erases"] == s["erases"], e
+assert p.post("/api/address", address=s["addr"])[0] == 200 and p.state()["erases"] == s["erases"]
+print("wrong addresses refused, the panel works on: ok")
+
 for bad in ("VOLT -1", "VOLT abc", "VOLT", "VOLT NAN", "VOLT 99", "VOLT 99;OUTP ON", "OUTP ON;FOO", "CURR 6.5", "OUTP 2 V",
             "OUTP:PON ON", "*SAV 10", "FOO?", "VOLT 3.3;CURR 9", "SEQ:LIST 3,1"):
     code, text = p.scpi(bad)

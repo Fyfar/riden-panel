@@ -27,6 +27,8 @@ export interface Dev {
   log: { on: boolean; id: number; every: number; start: number; rows: number; room: number; marks: number; end: number };
   /** Whether the running log reaches the MQTT broker: 0 no log or no broker, 1 connecting, 2 connected, 3 not reachable, 4 refused. */
   mqtt: number;
+  /** The supply's Modbus address that the board uses. */
+  addr: number;
 }
 /** GET /api/mqtt. No host: off. The password itself never leaves the board. */
 export interface Mqtt { host: string; port: number; user: string; pass: boolean; prefix: string }

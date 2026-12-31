@@ -26,6 +26,7 @@ Log logger(supply, control);
 void setup() {
   lineBegin();
   loadSaved(control.saved);
+  supply.address = loadAddress();
   logger.begin();
   mqttBegin(logger);
   networkBegin();

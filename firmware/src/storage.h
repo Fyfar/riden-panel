@@ -24,6 +24,9 @@ void loadTxPower(TxPower &out);
 void storeTxPower(const TxPower &t);
 void loadSetupPass(SetupPass &out);
 void storeSetupPass(const SetupPass &p);
+const uint8_t MAX_ADDRESS = 247;  // of Modbus
+uint8_t loadAddress();  // of the supply, 1 when none is stored
+void storeAddress(uint8_t address);
 void loadMqtt(Mqtt &out);  // leaves the defaults, which are off, when nothing valid is stored
 void storeMqtt(const Mqtt &m);
 bool loadWifi(Wifi &out);  // false when none is stored

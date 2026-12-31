@@ -1,9 +1,10 @@
-import { computed, signal } from '@preact/signals';
+import { computed, signal, useSignal } from '@preact/signals';
 import type { TargetedEvent } from 'preact';
 import { ask, setAsk } from '../state/draft';
 import { loadMqtt } from '../state/mqtt';
-import { allowPort, dev, send, stayConnected } from '../state/supply';
+import { address, allowPort, dev, send, setAddress, stayConnected } from '../state/supply';
 import { t } from '../text/en';
+import { Act } from '../ui/Act';
 import { Problem } from '../ui/Problem';
 import { Update, WifiSetup } from './Maintenance';
 import { MqttSetup } from './Mqtt';
@@ -39,6 +40,14 @@ function setTheme(theme: string) {
   paint(theme);
 }
 
+function Address() {
+  const typed = useSignal<string | null>(null), now = String(address.value), text = (typed.value ?? now).trim();
+  return <><div class="row"><label class="sp" for="addr">{t.settings.address}</label>
+    <input id="addr" inputMode="numeric" maxLength={3} autocomplete="off" value={text} onInput={e => { typed.value = e.currentTarget.value; }} />
+    <Act id="addrsave" disabled={text == now || !/^\d+$/.test(text) || +text < 1 || +text > 247} act={async () => { if (await setAddress(String(+text))) typed.value = null; }}>{t.settings.addressSave}</Act></div>
+    <p class="note dim">{t.settings.addressHint}</p></>;
+}
+
 export function Settings() {
   return <dialog id="dlg"><Problem /><form method="dialog">
     <h2 style="font-size:20px;margin-bottom:8px">{t.settings.title}</h2>
@@ -55,6 +64,7 @@ export function Settings() {
     <p class="hint dim">{t.settings.portHint(ip.value)}</p>
     <label>{t.settings.light} <input type="range" id="light" min="0" max="5" value={light.value}
       onChange={async e => { const slider = e.currentTarget; if (!await send({ light: +slider.value })) slider.value = String(dev.value.light); }} /></label>
+    <div class="part"><Address /></div>
     <MqttSetup />
     <WifiSetup />
     <Update />
