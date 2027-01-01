@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
 import { fmt } from '../format';
-import { dev, released, seen, steps, tell } from '../state/supply';
+import { dev, link, released, seen, steps, tell } from '../state/supply';
 import { t } from '../text/en';
 import '../styles/output.css';
 
@@ -17,6 +17,8 @@ function Label() {
   const d = dev.value, first = steps.value[0], running = !!d.on || d.seq[0] >= 0, rules = auto(running);
   const more = rules && <small id="rules-on">{t.output.auto(rules)}</small>;
   if (released.value) return <>{t.output.unknown}</>;
+  const { lost } = link.value; // the last reading may be old by now, so nothing about the output is claimed
+  if (lost) return <>{t.output.lost[lost][0]}<small>{t.output.lost[lost][1]}</small></>;
   if (!seen.value) return <>{t.output.waiting}</>;
   const [step, all, left] = d.seq;
   if (!d.on && step >= 0) return <>{t.output.resting}<small id="sub">{t.output.rest(step + 1, all, left)}</small>{more}</>;
@@ -40,7 +42,7 @@ export function Output() {
   }
   const waiting = asked.value && !slow.value;
   return <section id="power" aria-label={t.output.title}>
-    <button id="out" class={[dev.value.on && !released.value && 'on', asked.value && 'wait'].filter(Boolean).join(' ')}
+    <button id="out" class={[dev.value.on && link.value.ok && 'on', asked.value && 'wait'].filter(Boolean).join(' ')}
       aria-disabled={!!waiting} aria-busy={!!asked.value} onClick={press}>
       {asked.value ? <>{t.output.turning[asked.value]}<small>{slow.value ? t.output.slow[asked.value] : t.output.asked}</small></> : <Label />}
     </button>

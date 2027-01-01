@@ -18,7 +18,9 @@ export const seen = signal(false);
 export const released = signal(false);
 /** The supply's address that the board uses. Known also while the supply is silent. */
 export const address = signal(1);
-export const link = signal({ ok: false, text: t.link.connecting });
+/** Why there is no control. Disconnecting on purpose is `released`. */
+type Lost = 'silent' | 'unreachable';
+export const link = signal<{ ok: boolean; text: string; lost?: Lost }>({ ok: false, text: t.link.connecting });
 export const error = signal('');
 /** The last half hour, one row a second. */
 export const hist = signal<Row[]>([]);
@@ -36,8 +38,8 @@ let opened = false;     // whether the board has answered this page
 let behind = true;      // the board may have readings that this page has missed
 const times: number[] = [];
 
-function setLink(ok: boolean, text: string) {
-  if (link.value.ok != ok || link.value.text != text) link.value = { ok, text };
+function setLink(ok: boolean, text: string, lost?: Lost) {
+  if (link.value.ok != ok || link.value.text != text) link.value = { ok, text, lost };
 }
 
 function record(flags: number, s?: Dev) {
@@ -55,7 +57,7 @@ function accept(s: Dev) {
   if (s.released || !s.online) {
     dev.value = { ...dev.value, ...own(s) };
     record(NONE | (s.released ? KEYPAD : 0));
-    return setLink(false, s.released ? t.link.released : t.link.silent(s.addr));
+    return setLink(false, s.released ? t.link.released : t.link.silent(s.addr), s.released ? undefined : 'silent');
   }
   const first = !seen.value;
   times.push(performance.now());
@@ -168,7 +170,7 @@ async function poll() {
     } catch {
       behind = true;
       unanswered();
-      if (!busy) setLink(false, t.link.unreachable);
+      if (!busy) setLink(false, t.link.unreachable, 'unreachable');
     }
   }
   setTimeout(poll, 500);

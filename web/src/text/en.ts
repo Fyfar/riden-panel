@@ -40,7 +40,7 @@ const EVENTS: Record<Entry['kind'], (e: Entry) => string> = {
 
 export const t = {
   link: {
-    connecting: 'Connecting', connected: 'Connected', silent: (address: number) => `Supply not answering at address ${address}. Its menu shows the right one, Settings changes it here`, unreachable: 'Panel unreachable',
+    connecting: 'Connecting', connected: 'Keypad locked', silent: (address: number) => `Supply not answering at address ${address}. Its menu shows the right one, Settings changes it here`, unreachable: 'Panel unreachable',
     released: "Disconnected. The supply's own buttons work after about 5 seconds",
   },
   error: {
@@ -77,6 +77,10 @@ export const t = {
   },
   output: {
     title: 'Output', waiting: 'Waiting for the supply', unknown: 'Output state not known', on: 'Output is on', turnOn: 'Turn output on',
+    lost: {
+      silent: ['Supply not answering', 'If the output is on, the panel switches it off when the supply answers again'],
+      unreachable: ['Panel unreachable', 'The output may still be on'],
+    },
     values: (v: string, i: string) => `${v} V, limited to ${i} A`,
     sequence: (n: number, v?: number, i?: number, ramp?: boolean) => `Runs ${n} step${n > 1 ? 's' : ''}, first ${ramp ? '0 to ' : ''}${v} V, ${i} A`,
     step: (n: number, all: number, left: number) => `Step ${n} of ${all}, ${left} s left. Press to turn off`,
