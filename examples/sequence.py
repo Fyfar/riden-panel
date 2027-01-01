@@ -5,11 +5,16 @@ import csv, sys, time
 from sweep import Supply
 
 def load(supply, rows):
+    steps = []
+    for row in rows:  # only known words and numbers go out: a cell could hold another command
+        kind = row["type"].strip().upper()
+        if kind not in ("HOLD", "RAMP", "OFF"):
+            raise ValueError(f"{kind!r} is not hold, ramp or off")
+        columns = ["seconds"] if kind == "OFF" else ["volts", "amps", "seconds"]
+        steps.append(",".join([kind] + [f"{float(row[c]):.10g}" for c in columns]))
     supply.do("SEQ:CLE")
-    for row in rows:
-        kind = row["type"].upper()
-        values = [kind, row["seconds"]] if kind == "OFF" else [kind, row["volts"], row["amps"], row["seconds"]]
-        supply.do("SEQ:ADD " + ",".join(values))  # stops here if the step was refused
+    for step in steps:
+        supply.do("SEQ:ADD " + step)  # stops here if the step was refused
     count = int(supply.ask("SEQ:COUN?"))
     if count != len(rows):
         raise RuntimeError(f"{len(rows)} steps sent, but the panel has {count}")

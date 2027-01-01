@@ -265,10 +265,17 @@ static scpi_result_t steps(scpi_t *x) {
   if (!n.count || SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
   return take(x, n);
 }
+// Asked again and again in one line, the steps would use up the memory.
+static bool tellable(Scpi &p, uint32_t count) {
+  if (!p.dry || (p.told += count) <= MAX_STEPS) return true;
+  p.error(SCPI_ERROR_TOO_MUCH_DATA, "a line can ask for 30 steps at most");
+  return false;
+}
 static scpi_result_t stepsQ(scpi_t *x) {
   const Steps &n = self(x).plan();
   for (uint32_t k = 0; k < n.count; k++)
     if (n.step[k].kind == RAMP) return self(x).error(SCPI_ERROR_SETTINGS_CONFLICT, "the sequence has a ramp, ask SEQ:STEP?");
+  if (!tellable(self(x), n.count)) return SCPI_RES_ERR;
   ANSWER(x);
   for (uint32_t k = 0; k < n.count; k++) {
     const Step &p = n.step[k];
@@ -313,6 +320,7 @@ static scpi_result_t stepQ(scpi_t *x) {
   const bool asked = SCPI_ParamInt32(x, &one, FALSE);
   if (!asked && SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
   if (asked && (one < 1 || one > int32_t(n.count))) return self(x).error(SCPI_ERROR_DATA_OUT_OF_RANGE, "there is no such step");
+  if (!tellable(self(x), asked ? 1 : n.count)) return SCPI_RES_ERR;
   ANSWER(x);
   std::string all;
   for (uint32_t k = asked ? one - 1 : 0; k < (asked ? uint32_t(one) : n.count); k++) {
@@ -528,6 +536,7 @@ Scpi::Scpi(Supply &supply, Control &control, void (*store)(const Control &)) : s
 std::string Scpi::run(const std::string &line) {
   refused = failed = remote = fresh = keep = false;
   checked = c.seq;
+  told = 0;
   out.clear();
   for (int32_t &w : want) w = -1;
   std::string text = line;

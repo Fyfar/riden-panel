@@ -178,7 +178,13 @@ void thirty_steps() {
   TEST_ASSERT_EQUAL_STRING((want + "\n").c_str(), got.c_str());
   TEST_ASSERT_LESS_THAN(1000, got.size());  // what port 5025 can send at once
   REFUSED("SEQ:ADD HOLD,1,1,1", "-223,");
-  ASK("SEQ:COUN?", "30\n");
+  REFUSED("SEQ:STEP?;STEP? 1", "-223,");  // or a line full of these would use up the memory
+  ASK("SEQ:STEP? 1;COUN?", "RAMP,15.25,6.100,86400;30\n");
+  DO("SEQ:LIST 1,1,1,2,1,1");
+  std::string many = "SEQ:LIST?";
+  for (int k = 0; k < 15; k++) many += ";LIST?";
+  REFUSED(many.c_str(), "-223,");
+  ASK("SEQ:COUN?", "2\n");
 }
 void sequence_ends() {
   Rig r;

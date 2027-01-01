@@ -26,6 +26,7 @@ class Scpi {
   bool fresh = false;     // this line has read the supply since the last change
   int32_t want[FIELDS];   // settings not sent yet
   bool keep = false;      // this line has changed something to be kept in flash
+  uint32_t told = 0;      // steps that this line asks for
   Steps checked;          // the sequence as this line would leave it
   Steps &plan() { return dry ? checked : c.seq; }
   std::string out;
