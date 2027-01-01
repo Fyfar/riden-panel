@@ -224,9 +224,11 @@ try:
     except OSError:
         print("port 5025 closes again: ok")
 finally:
+    off = False
     for _ in range(5):  # off first, whatever happened
         try:
-            if p.scpi("OUTP OFF")[0] == 200 and not state()["on"]:
+            off = p.scpi("OUTP OFF")[0] == 200 and not state()["on"]
+            if off:
                 break
         except OSError:
             pass
@@ -234,7 +236,8 @@ finally:
     else:
         print("COULD NOT CONFIRM THE OUTPUT IS OFF. Switch it off on the supply.")
     p.scpi("SEQ:STOP")
-    p.scpi(f"SEQ:RUN {'LOOP' if old['seq'][4] == 1 else 'ONCE'};STOP")  # what the page offers for the next run
+    if off:  # or this would set the first step on a live output
+        p.scpi(f"SEQ:RUN {'LOOP' if old['seq'][4] == 1 else 'ONCE'};STOP")  # what the page offers for the next run
     for log in logs:
         p.post("/api/log/delete", id=log)
     p.scpi(f"SEQ:CCST {old['seq'][3]}")
