@@ -29,6 +29,7 @@ static bool open, automatic, passChanged, looking, scanAsked;
 static uint32_t openedAt, triedAt, joinedAt, seenAt, changedAt;
 
 static bool joined() { return WiFi.status() == WL_CONNECTED && WiFi.localIP().isSet(); }
+bool wifiJoined() { return joined(); }
 static void join(const Wifi &w, const Spot *at = nullptr) {
   WiFi.disconnect();
   WiFi.begin(w.ssid, w.pass, at ? at->channel : 0, at ? at->bssid : nullptr);

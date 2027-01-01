@@ -5,6 +5,7 @@
 #include <ESPAsyncWebServer.h>
 void networkBegin();
 void networkLoop();
+bool wifiJoined();                        // your Wi-Fi, not the board's own network
 void networkRoutes(AsyncWebServer &web);
 void openSetup();                         // for ten minutes, or until a new network has been joined
 const char *setupName();                  // the name of the board's own network while it is open, else ""

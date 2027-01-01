@@ -527,7 +527,12 @@ static size_t collect(scpi_t *x, const char *data, size_t n) {
   if (!self(x).idle()) self(x).out.append(data, n);
   return n;
 }
-static scpi_interface_t INTERFACE = {nullptr, collect, nullptr, nullptr, nullptr};
+static int erred(scpi_t *x, int_fast16_t code) {
+  Scpi &q = self(x);
+  if (!q.code) q.code = code;  // 0: the last error has been read
+  return 0;
+}
+static scpi_interface_t INTERFACE = {erred, collect, nullptr, nullptr, nullptr};
 
 // run() fills want before it is used.
 // cppcheck-suppress uninitMemberVar
@@ -538,6 +543,7 @@ Scpi::Scpi(Supply &supply, Control &control, void (*store)(const Control &)) : s
 
 std::string Scpi::run(const std::string &line) {
   refused = failed = remote = fresh = keep = false;
+  code = 0;
   checked = c.seq;
   busy = c.armed || c.step >= 0;
   told = 0;
@@ -551,11 +557,15 @@ std::string Scpi::run(const std::string &line) {
   if (!refused && !c.fits(want)) refused = error(SCPI_ERROR_SETTINGS_CONFLICT, UNFIT) != SCPI_RES_OK;
   dry = false;
   for (int32_t &w : want) w = -1;
-  if (refused) return "";
+  if (refused) {
+    c.events.add(EV_REFUSED, code, 0, 0, line.c_str());
+    return "";
+  }
   text = line;
   SCPI_Parse(&ctx, &text[0], text.size());
   flush();
   if (keep) store(c);
+  if (failed) c.events.add(EV_FAILED, code, 0, 0, line.c_str());
   return std::move(out);  // with its memory: a long answer must not hold it until the next one
 }
 

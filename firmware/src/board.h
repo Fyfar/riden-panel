@@ -14,11 +14,11 @@ inline void lineBegin() {
   Serial1.begin(115200);  // TX only, on D4
 }
 
-// Sends a request and waits for exactly len reply bytes.
-inline bool lineAsk(const uint8_t *req, size_t n, uint8_t *reply, size_t len) {
+// Sends a request and waits for len reply bytes. Returns how many came.
+inline size_t lineAsk(const uint8_t *req, size_t n, uint8_t *reply, size_t len) {
   while (Serial.available()) Serial.read();
   Serial1.write(req, n);
-  return Serial.readBytes(reply, len) == len;
+  return Serial.readBytes(reply, len);
 }
 
 // The log's part of the flash: what the linker sets aside for files, and nothing else uses.
@@ -37,7 +37,7 @@ inline bool flashRead(uint32_t at, void *data, size_t n) { return ESP.flashRead(
 #define vsnprintf_P vsnprintf
 #define memcpy_P memcpy
 unsigned long millis();
-bool lineAsk(const uint8_t *req, size_t n, uint8_t *reply, size_t len);
+size_t lineAsk(const uint8_t *req, size_t n, uint8_t *reply, size_t len);
 const uint32_t LOG_AT = 0x300000, LOG_SECTORS = 250;
 uint32_t flashSize();
 bool flashErase(uint32_t at);

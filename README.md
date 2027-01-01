@@ -92,6 +92,16 @@ setting or switch the output.
   `row` shows the gap.
 - Readings and the password cross your network unencrypted. Give the board its own broker account that may only publish to its topic.
 
+## Finding out what happened
+
+**Settings**, **Events** lists what happened lately and who did it: output on or off, tripped protections, changed settings, wrong commands, lost
+connections, failed requests to the supply and restarts of the board. Commands show the IP address they came from.
+
+- The board keeps the last 30 to 60 events, also with the page closed, and forgets them when it restarts. A page that stays open keeps
+  up to 1000, also over a restart.
+- CC and CV are not in the list. The chart and the logs show them.
+- **Save as file** helps when you report a problem. Look through the file first: it has the addresses and commands from your network.
+
 ## What you need
 
 - A **Riden RK6006**. It is the only model I have, so it is the only one supported today. I'd like to support the rest

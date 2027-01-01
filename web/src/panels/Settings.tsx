@@ -9,6 +9,7 @@ import { Act } from '../ui/Act';
 import { Group } from '../ui/Group';
 import { Problem } from '../ui/Problem';
 import { Sure } from '../ui/Sure';
+import { Events } from './Events';
 import { About } from './Footer';
 import { Transmit, Update, WifiSetup } from './Maintenance';
 import { MqttSetup } from './Mqtt';
@@ -83,6 +84,7 @@ export function Settings() {
       <Transmit />
       <div class="row own"><Sure id="logsdelete" label={t.log.deleteAll} ask={t.log.sureAll(others)} disabled={!others} act={() => deleteLog(0)} /></div>
     </Group>
+    <Group id="eventgroup" title={t.events.title}><Events /></Group>
     <Group id="about" title={t.settings.about}><About /></Group>
     <div class="row" style="margin-top:14px"><button class="pri sp">{t.settings.done}</button></div>
   </form></dialog>;

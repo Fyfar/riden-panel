@@ -8,6 +8,12 @@ const uint32_t UNUSED_MS = 30000;       // a page asks twice a second, but not w
 const uint32_t LINK_LOST_MS = 5000;     // longer than any run of our own requests
 const uint16_t SMALL_LIMIT = 5;         // mA: up to here a real CC can read 0 A, so the supply's word is taken
 
+struct Quiet {  // while it exists
+  bool &q;
+  explicit Quiet(bool &quiet) : q(quiet) { q = true; }
+  ~Quiet() { q = false; }
+};
+
 double Control::maxOf(int field) const {
   // BOOT is "switch the output on at power-up": it can only be cleared.
   const double m[FIELDS] = {s.acceptVolts(), MAX_AMPS, MAX_OVP, MAX_OCP, 1, 0, 1, 5};
@@ -19,6 +25,7 @@ bool Control::poll(bool all) {
   if (!s.poll(all || resumedAt)) return false;
   // The supply also reports CC while nothing limits. Put right here, so that everything that reads it agrees.
   s.regs[R_CC] = s.regs[R_CC] && (s.regs[R_ISET] <= SMALL_LIMIT || atLimit());
+  note();
   resumedAt = 0;
   if (resting && (s.on() || s.regs[R_PROTECT])) {  // not our doing: the sequence ends
     stopSequence();
@@ -27,6 +34,7 @@ bool Control::poll(bool all) {
   if (!s.on() && !resting) {
     wasOn = pendingOff = false;
     step = -1;
+    if (!quiet) noteEnd(NONE);
     return true;
   }
   if (!before) off(RESTARTED);  // on before we were: nobody here is watching what it was doing
@@ -43,9 +51,56 @@ bool Control::poll(bool all) {
   return true;
 }
 
+void Control::stopSequence(Why reason) {
+  armed = resting = false;
+  step = -1;
+  ccSince = 0;
+  noteEnd(reason);
+}
+
+// The output as this reading shows it. Who wanted that is known from before: a switch-on shows at once, an off when it is confirmed.
+void Control::note() {
+  const uint16_t trip = s.regs[R_PROTECT], v = s.regs[R_V], i = s.regs[R_I];
+  const bool on = s.on(), changed = on != notedOn && !quiet, tripped = trip && trip != notedTrip;
+  notedOn = on;
+  notedTrip = trip;
+  if (tripped) return events.add(Source(), EV_TRIP, (trip > 255 ? 255 : trip) | (s.regs[R_TEMP_NEG] ? 0 : s.regs[R_TEMP] & 0x7F) << 8, v, i);
+  if (!changed) return;
+  const Cause by = on ? onBy : offBy;
+  const bool ours = by.at && (millis() - by.at < LINK_LOST_MS || (!on && pendingOff));
+  // On: what it is set to, because the voltage has not risen yet.
+  events.add(ours ? by.by : Source(), on ? EV_ON : EV_OFF, ours ? by.why : 0, on ? s.regs[R_VSET] : v, on ? s.regs[R_ISET] : i);
+  onBy.at = offBy.at = 0;
+}
+
+void Control::noteStart() {
+  noteEnd(NONE);
+  notedRun = true;
+  events.add(EV_SEQ_START, seq.count);
+}
+
+void Control::noteEnd(Why reason) {
+  if (notedRun) events.add(EV_SEQ_END, reason);
+  notedRun = false;
+}
+
+void Control::notice() {
+  if (!linkAt) linkAt = stamp();  // the board itself took seconds to start
+  if (s.troubles != notedTroubles) events.add(Source(), EV_COMM, s.trouble);
+  notedTroubles = s.troubles;
+  if (released || s.online()) {
+    if (notedSilent && !released) events.add(Source(), EV_BACK);
+    notedSilent = false;
+    linkAt = millis();
+  } else if (!notedSilent && millis() - linkAt >= 1000) {  // the first reading after connecting takes a moment
+    notedSilent = true;
+    events.add(Source(), EV_SILENT);
+  }
+}
+
 void Control::off(Why reason) {
-  stopSequence();
-  if (!pendingOff) why = reason;
+  stopSequence(reason);
+  if (!pendingOff) why = reason, offBy = {events.by, reason, stamp()};
   pendingOff = true;  // until a reading shows it off
   wasOn = false;
   if (s.write(R_ON, 0)) s.regs[R_ON] = 0;
@@ -63,6 +118,7 @@ bool Control::release(bool on) {
     resumedAt = stamp();  // our own silence is not a lost link
     wasOn = false;        // the keypad may have switched it since
   }
+  if (on != released) events.add(on ? EV_DISCONNECTED : EV_CONNECTED);
   released = byUser = on;
   return true;
 }
@@ -161,6 +217,7 @@ bool Control::change(const int32_t (&want)[FIELDS]) {
   auto amps = [&] { return pair(ISET, OCP, s.prot[1]); };
   bool starting = want[ON] == 1 && !s.on(), sequence = starting && armed;
   // Off goes first and on goes last; a lower current limit goes before a voltage change.
+  if (want[ON] == 0 && !pendingOff) offBy = {events.by, NONE, stamp()};
   bool ok = want[ON] != 0 || put(ON);
   ok = ok && (want[ISET] >= 0 && want[ISET] < s.regs[R_ISET] ? amps() && volts() : volts() && amps());
   ok = ok && put(BOOT) && put(BUZZ) && put(LIGHT);
@@ -168,6 +225,7 @@ bool Control::change(const int32_t (&want)[FIELDS]) {
   bool settings = false;
   for (int k = 0; k < FIELDS; k++) settings |= k != ON && want[k] >= 0;
   ok = ok && ((want[ON] == 0 && !settings) || taken(want));  // before switching on. Only off: nothing else to read back
+  if (starting) onBy = {events.by, NONE, stamp()};
   ok = ok && (!starting || put(ON));
   if (want[ON] == 0) stopSequence();
   if (ok && want[ON] == 1) ok = poll(true) || poll(true) || poll(true);
@@ -179,7 +237,9 @@ bool Control::change(const int32_t (&want)[FIELDS]) {
     return false;
   }
   if (want[ON] == 0) why = NONE;
-  if (sequence && s.on()) begin(0, millis());
+  if (want[VSET] >= 0 || want[ISET] >= 0) events.add(EV_SET, 0, s.regs[R_VSET], s.regs[R_ISET]);
+  if (want[OVP] >= 0 || want[OCP] >= 0) events.add(EV_CUTOFFS, 0, s.prot[0], s.prot[1]);
+  if (sequence && s.on()) begin(0, millis()), noteStart();
   return true;
 }
 
@@ -230,6 +290,7 @@ bool Control::runSequence(End then) {
     return false;
   }
   begin(0, millis());
+  noteStart();
   poll(true);
   return true;
 }
@@ -298,6 +359,7 @@ bool Control::send(uint16_t v, uint16_t i) {
 
 // wasOn stays set, so that auto-off counts on over the pause.
 bool Control::rest() {
+  const Quiet _(quiet);
   for (int t = 0; t < 3; t++) {
     if (!s.write(R_ON, 0) || !poll(true)) continue;
     if (pendingOff) return false;
@@ -310,6 +372,7 @@ bool Control::rest() {
 
 bool Control::resume(int n) {
   if (updating || badStep(seq) >= 0 || !applyStep(n) || !resting) return false;  // the limits may have changed since the start
+  const Quiet _(quiet);
   resting = false;
   return s.write(R_ON, 1) && (poll(true) || poll(true) || poll(true)) && !pendingOff;
 }

@@ -17,6 +17,11 @@ class Supply {
   uint8_t address = 1;            // as in the supply's own menu
   bool answers(uint8_t at);       // whether there is a supply at another address. Only reads, and changes nothing here
 
+  enum Failure { NO_ANSWER, INCOMPLETE, DAMAGED, WRONG, FAILURES };  // a refusal by the supply is shorter than an answer, so it is INCOMPLETE
+  uint32_t asked = 0, failed[FAILURES] = {};  // requests since the start
+  uint32_t troubles = 0;                      // how often three in a row have failed
+  Failure trouble = NO_ANSWER;                // how the last of those did
+
   bool online() const { return lastOk && millis() - lastOk < 3000; }
   bool on() const { return regs[R_ON]; }
   // The value of a polled register: 0..41, 67..72, 82 or 83.
@@ -30,7 +35,9 @@ class Supply {
 
  private:
   bool modbus(uint8_t fn, uint16_t addr, uint16_t val, uint8_t *reply, size_t len);
-  bool haveSlow = false;
+  void judge(bool ok, Failure how);
+  bool haveSlow = false, probing = false;  // probing: another address is tried, where nobody may answer
+  uint8_t failedInRow = 0;
   uint8_t count = 0;
 };
 

@@ -41,6 +41,7 @@ struct Args {  // the form fields of a request
 struct Job {
   Reply (*run)(const Args &);
   Args args;
+  uint32_t ip;                       // of whoever asked, who may be gone by then
   AsyncWebServerRequestPtr request;  // empties itself when the client has gone
 };
 static std::vector<Job> jobs;
@@ -71,7 +72,7 @@ static bool ownHost(AsyncWebServerRequest *r) {
 }
 
 static const char *state() {
-  static char b[1200];  // 1187 at most
+  static char b[1216];  // 1203 at most
   const uint16_t *r = s->regs;
   auto yes = [](bool x) { return x ? "true" : "false"; };
   snprintf_P(b, sizeof b,
@@ -81,7 +82,7 @@ static const char *state() {
                   "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
                   "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%u,%.0f,%d,%d,%u],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
                   "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
-                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d,\"waits\":%u},\"mqtt\":%d,\"addr\":%u}"),
+                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d,\"waits\":%u},\"mqtt\":%d,\"addr\":%u,\"ev\":%lu}"),
              yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
              X100(s->prot[0]), X1000(s->prot[1]), X100(r[R_VIN]), s->maxVolts(), r[R_TEMP_NEG] ? -r[R_TEMP] : r[R_TEMP],
              X1000(s->reg32(R_MAH)), X1000(s->reg32(R_MWH)),
@@ -92,7 +93,7 @@ static const char *state() {
              c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, unsigned(c->seq.count), fmax(0, c->secondsLeft()), c->saved.stopOnCc, c->atEnd, c->seq.sum(),
              yes(c->armed), yes(c->released), yes(c->saved.stayConnected), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
              yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
-             (unsigned long)logger->room(), logger->marks, logger->ended, logger->waits(), mqttStatus(), s->address);
+             (unsigned long)logger->room(), logger->marks, logger->ended, logger->waits(), mqttStatus(), s->address, (unsigned long)c->events.changes);
   return b;
 }
 static Reply stateReply() { return {200, state(), "application/json"}; }
@@ -281,6 +282,25 @@ static void sendHistory(AsyncWebServerRequest *r) {
   sendFresh(r, res);
 }
 
+// GET /api/events: Events::Head, requests to the supply, the failed ones by kind, then the events from oldest to newest. Copied at once,
+// because they can change while the answer is on its way.
+static void sendEvents(AsyncWebServerRequest *r) {
+  const Events &e = c->events;
+  const Events::Head head = e.head();
+  const uint32_t counts[] = {s->asked, s->failed[0], s->failed[1], s->failed[2], s->failed[3]};
+  static_assert(Supply::FAILURES == 4, "the page reads this layout");
+  auto all = std::make_shared<std::vector<uint8_t>>(sizeof head + sizeof counts + e.size() * sizeof(Event));
+  uint8_t *to = all->data();
+  memcpy(to, &head, sizeof head), to += sizeof head;
+  memcpy(to, counts, sizeof counts), to += sizeof counts;
+  for (uint32_t k = 0; k < e.size(); k++) memcpy(to, &e.at(k), sizeof(Event)), to += sizeof(Event);
+  sendFresh(r, r->beginResponse("application/octet-stream", all->size(), [all](uint8_t *out, size_t room, size_t at) {
+    size_t n = std::min(room, all->size() - at);
+    memcpy(out, all->data() + at, n);
+    return n;
+  }));
+}
+
 static void sendPage(AsyncWebServerRequest *r) {
   bool same = r->header("If-None-Match") == PAGE_ETAG;
   auto *res = same ? r->beginResponse(304) : r->beginResponse(200, "text/html; charset=utf-8", PAGE, sizeof PAGE);
@@ -312,7 +332,7 @@ static void queue(AsyncWebServerRequest *r, Reply (*run)(const Args &)) {
     jobs.clear();
   }
   if (jobs.size() >= MAX_JOBS) return r->send(503, "text/plain", "too many requests at once");
-  jobs.push_back({run, std::move(a), r->pause()});
+  jobs.push_back({run, std::move(a), uint32_t(r->client()->remoteIP()), r->pause()});
 }
 
 template <Reply (*run)(const Args &)> static void get(AsyncWebServerRequest *r) {
@@ -361,6 +381,7 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
     answer(r, 200, "application/json", state());
   });
   web.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendHistory(r); });
+  web.on("/api/events", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) sendEvents(r); });
   web.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) { if (ownHost(r)) queue(r, r->header("X-Panel") == "1" ? wakePresets : sendPresets); });
   web.on("/api/sequence", HTTP_GET, get<sendSequence>);
   // With the first two slots, where the name is.
@@ -392,7 +413,9 @@ void httpLoop() {
   Job job = std::move(jobs.front());
   jobs.erase(jobs.begin());
   if (job.request.expired() && !isOff(job.run, job.args)) return;  // whoever asked has gone, only switching off still matters
+  c->events.by = {job.ip, BY_PANEL};
   Reply reply = job.run(job.args);
+  c->events.by = Source();
   if (auto r = job.request.lock()) answer(r.get(), reply.code, reply.type, reply.body.c_str());
 }
 #endif

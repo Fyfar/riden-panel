@@ -1,4 +1,5 @@
 #include "supply.h"
+#include <string.h>
 
 uint16_t crc16(const uint8_t *p, size_t n) {
   uint16_t c = 0xFFFF;
@@ -16,13 +17,27 @@ bool Supply::modbus(uint8_t fn, uint16_t addr, uint16_t val, uint8_t *reply, siz
   uint16_t c = crc16(req, 6);
   req[6] = c;
   req[7] = c >> 8;
-  return lineAsk(req, 8, reply, len) && reply[0] == address && reply[1] == fn &&
-         crc16(reply, len - 2) == (reply[len - 2] | reply[len - 1] << 8);
+  const size_t got = lineAsk(req, 8, reply, len);
+  const bool whole = got == len && crc16(reply, len - 2) == (reply[len - 2] | reply[len - 1] << 8);
+  const bool ok = whole && reply[0] == address && reply[1] == fn && (fn == 3 ? reply[2] == len - 5 : !memcmp(reply, req, 6));
+  judge(ok, !got ? NO_ANSWER : got < len ? INCOMPLETE : !whole ? DAMAGED : WRONG);
+  return ok;
+}
+
+void Supply::judge(bool ok, Failure how) {
+  if (probing) return;
+  asked++;
+  if (ok) {
+    failedInRow = 0;
+    return;
+  }
+  failed[how]++;
+  if (failedInRow < 3 && ++failedInRow == 3) troubles++, trouble = how;
 }
 
 bool Supply::read(uint16_t addr, uint16_t n, uint16_t *out) {
   uint8_t r[5 + 2 * 42];
-  if (!modbus(3, addr, n, r, 5 + 2 * n) || r[2] != 2 * n) return false;
+  if (!modbus(3, addr, n, r, 5 + 2 * n)) return false;
   for (int i = 0; i < n; i++) out[i] = r[3 + 2 * i] << 8 | r[4 + 2 * i];
   return true;
 }
@@ -32,8 +47,10 @@ bool Supply::answers(uint8_t at) {
   uint16_t model;
   bool there = false;
   address = at;
+  probing = true;
   for (int i = 0; i < 3 && !there; i++) there = read(R_ID, 1, &model);
   address = old;
+  probing = false;
   return there;
 }
 
@@ -41,7 +58,7 @@ bool Supply::answers(uint8_t at) {
 bool Supply::write(uint16_t addr, uint16_t val) {
   uint8_t r[8];
   for (int i = 0; i < 3; i++)
-    if (modbus(6, addr, val, r, 8) && (r[2] << 8 | r[3]) == addr && (r[4] << 8 | r[5]) == val) return true;
+    if (modbus(6, addr, val, r, 8)) return true;
   return false;
 }
 

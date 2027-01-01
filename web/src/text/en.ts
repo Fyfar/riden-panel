@@ -1,7 +1,42 @@
+import type { Counts, Entry } from '../events';
 import { LIMITS } from '../steps';
 import type { Mistake } from '../stepsfile';
 // Every text on the page. Another language is another file with the same shape.
 const QUANTITIES = ['volts', 'amps', 'seconds'];
+
+const by = (e: Entry) => ['', `the panel at ${e.ip}`, `a SCPI client at ${e.ip}`][e.who] ?? '';
+/** What switched the output off or ended a sequence, by the board's reason number. */
+const CAUSES = ['', 'auto-off, the time is up', 'auto-off, the charge was reached', 'auto-off, the current dropped', 'the sequence finished', 'safety, the panel had restarted',
+  'safety, contact with the supply was lost', 'safety, the supply did not take a change', 'an update', 'the sequence was stopped by the current limit (CC)'];
+const cause = (e: Entry) => CAUSES[e.value] ?? '';
+const reading = (e: Entry) => `${e.a.toFixed(2)} V, ${e.b.toFixed(3)} A`;
+/** By the chip's number. */
+const RESETS = ['power on', 'hardware watchdog', 'crash', 'software watchdog', 'restarted on purpose', 'woken from sleep', 'reset line'];
+const COMM = ['no answer', 'answer incomplete', 'answer damaged', 'wrong answer'];
+const SCPI_CODES: Record<number, string> = { [-104]: 'wrong kind of value', [-108]: 'too many values', [-109]: 'a value is missing', [-113]: 'unknown command', [-131]: 'wrong unit', [-138]: 'no unit allowed',
+  [-221]: 'not possible now', [-222]: 'out of range', [-224]: 'value not allowed', [-240]: 'the supply did not take it', [-241]: 'the supply is not answering', [-363]: 'line too long' };
+const command = (e: Entry) => `${e.text}, from ${by(e)}: ${SCPI_CODES[e.value] ?? 'not understood'} (${e.value})`;
+const span = (s: number) => (s < 120 ? `${s} s` : `${Math.round(s / 60)} min`);
+const EVENTS: Record<Entry['kind'], (e: Entry) => string> = {
+  start: e => `Board started: ${RESETS[e.value] ?? `reason ${e.value}`}${e.value == 2 ? `, exception ${Math.round(e.a * 100)} at 0x${e.ip.split('.').reverse().map(x => (+x).toString(16).padStart(2, '0')).join('')}` : ''}`,
+  on: e => `Output on by ${by(e) || 'the supply itself'}, set to ${reading(e)}`,
+  off: e => `Output off by ${cause(e) || by(e) || 'the supply itself'}. ${reading(e)}`,
+  trip: e => `${['', 'Over-voltage protection tripped', 'Over-current protection tripped'][e.value & 255] || `Protection tripped, code ${e.value & 255}`}. ${reading(e)}, ${e.value >> 8} °C`,
+  set: e => `Set to ${reading(e)} by ${by(e)}`,
+  cutoffs: e => `Cutoffs set to ${reading(e)} by ${by(e)}`,
+  begin: e => `Sequence started, ${e.value} step${e.value == 1 ? '' : 's'}`,
+  end: e => `Sequence ended${cause(e) || by(e) ? ` by ${cause(e) || by(e)}` : ''}`,
+  refused: e => `Wrong command ${command(e)}`,
+  failed: e => `Command not carried out: ${command(e)}`,
+  comm: e => `Three requests to the supply failed in a row: ${COMM[e.value] ?? e.value}`,
+  silent: () => 'Supply not answering', back: () => 'Supply answers again',
+  connected: e => `Connected to the supply${by(e) && ` by ${by(e)}`}`,
+  disconnected: e => `Disconnected from the supply ${by(e) ? `by ${by(e)}` : 'because nobody used it'}`,
+  wifiLost: () => 'Wi-Fi lost', wifi: () => 'Wi-Fi joined',
+  joined: e => `SCPI client at ${e.ip} connected`, left: e => `SCPI client at ${e.ip} left`, turnedAway: e => `SCPI client at ${e.ip} turned away, two are connected already`,
+  browser: e => `Browser request to the SCPI port blocked, from ${e.ip}`,
+  gap: e => `${e.count} earlier event${e.count == 1 ? ' is' : 's are'} missing`, boardLost: () => 'Panel unreachable from this page', board: () => 'Panel reachable again', unknown: () => 'Unknown event',
+};
 
 export const t = {
   link: {
@@ -161,6 +196,13 @@ export const t = {
     offFirst: 'Turn the output off first.', connectFirst: 'Connect to the supply first.', wrong: 'This file is not Riden Panel firmware for this board.',
     sending: 'Sending the file. The output stays off until the panel has restarted.', restarting: 'Checking and restarting. This takes about 20 seconds.',
     failed: (why: string) => `Not updated: ${why}.`, gone: 'the panel did not come back within a minute. Reload this page to check',
+  },
+  events: {
+    title: 'Events', save: 'Save as file', none: 'No events yet.',
+    hint: 'What happened lately and who did it. Kept until the board restarts, or while this page is open. Includes addresses in your network and SCPI commands.',
+    say: (e: Entry) => EVENTS[e.kind](e),
+    times: (n: number, lasted: number, gap: boolean) => (n > 1 && !gap ? ` (${n} times in ${span(lasted)})` : ''),
+    requests: ([all, ...bad]: Counts) => `${all} requests to the supply since the board started. Failed: ${bad.map((n, k) => `${COMM[k]} ${n}`).join(', ')}.`,
   },
   settings: {
     title: 'Settings', away: 'There is no connection to the supply, so its own settings are locked.', theme: 'Theme', themes: { auto: 'Same as this device', graphite: 'Dark', screen: 'Black', paper: 'Light' },
