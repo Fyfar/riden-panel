@@ -1,8 +1,8 @@
 #pragma once
 #include "control.h"
 #include "message.h"
-void loadSaved(Saved &out);  // leaves the defaults when nothing valid is stored
-void storeSaved(const Saved &s);  // at most one write a minute, see saver.h
+void loadSaved(Control &out);  // settings and steps; leaves the defaults when nothing valid is stored
+void storeSaved(const Control &c);  // at most one write a minute, see saver.h
 void storeLoop();                 // writes what waited long enough; call it all the time
 void storeNow();                  // writes what waits; call it before a restart
 uint32_t flashErases();           // since the start

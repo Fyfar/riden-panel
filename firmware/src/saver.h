@@ -3,11 +3,13 @@
 #pragma once
 #include "control.h"
 
+struct Kept { Saved saved; Steps steps; };
+
 class Saver {
  public:
-  explicit Saver(bool (*write)(const Saved &)) : write(write) {}  // write: false when there was nothing new to save
-  void store(const Saved &s) {
-    latest = s;
+  explicit Saver(bool (*write)(const Kept &)) : write(write) {}  // write: false when there was nothing new to save
+  void store(const Control &c) {
+    latest = {c.saved, c.seq};
     waiting = true;
     tick();
   }
@@ -20,8 +22,8 @@ class Saver {
   }
 
  private:
-  bool (*write)(const Saved &);
-  Saved latest;
+  bool (*write)(const Kept &);
+  Kept latest;
   bool waiting = false;
   uint32_t savedAt = 0;
 };

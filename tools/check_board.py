@@ -1,11 +1,13 @@
 """Check a live panel: python3 tools/check_board.py <ip>. Never turns the output on; restores the setpoints."""
-import json, gzip, sys, time, urllib.error, urllib.request
-from panel import Panel
+import json, gzip, struct, sys, time, urllib.error, urllib.request
+from panel import Panel, crc16
 
 p = Panel(sys.argv[1])
 s = p.state()
 assert s["online"] and s["on"] == 0, "module must be online with its output off"
-assert len(s["seq"]) == 5 and s["seq"][4] in (0, 1, 2), s["seq"]
+assert len(s["seq"]) == 6 and s["seq"][4] in (0, 1, 2), s["seq"]
+def checksum(steps):  # as the page works it out, to see whether the steps have changed
+    return crc16(b"".join(struct.pack("<HHI", round(v * 100), round(i * 1000), round(secs * 1000) << 2 | ["HOLD", "RAMP", "OFF"].index(kind)) for kind, v, i, secs in steps))
 SET = ("vset", "iset", "ovp", "ocp")
 # A voltage above what the input allows now could not be put back, so it stays untouched.
 BACK = SET if s["vset"] <= s["vmax"] else SET[1:]
@@ -36,6 +38,21 @@ for bad in ("VOLT -1", "VOLT abc", "VOLT", "VOLT NAN", "VOLT 99", "VOLT 99;OUTP 
 e = p.state()
 assert e["on"] == 0 and all(e[k] == s[k] for k in SET), "a refused line must change nothing"
 print("refused lines change nothing: ok")
+
+old = p.get("/api/sequence")
+assert len(old) == s["seq"][1] and checksum(old) == s["seq"][5], (old, s["seq"])
+try:
+    for steps in ([["HOLD", 5, 1, 10], ["RAMP", 12.34, 0.057, 86400], ["OFF", 0, 0, 1.5]], [["RAMP", 15.25, 6.1, 86400]] * 30, []):
+        p.steps(steps)
+        e = p.state()
+        assert p.get("/api/sequence") == steps and e["seq"][1] == len(steps) and e["seq"][5] == checksum(steps), (steps, e["seq"])
+        assert p.do("SEQ:COUN?") == str(len(steps)) and p.do("SEQ:STEP?").count(",86400") == sum(q[3] == 86400 for q in steps)
+    assert p.scpi("SEQ:RUN")[0] == 400, "nothing to run"
+    assert p.scpi("SEQ:CLE;ADD HOLD,1,1,1;ADD HOLD,99,1,1")[0] == 400 and p.get("/api/sequence") == [], "all of a line or nothing"
+finally:
+    p.steps(old)
+assert p.get("/api/sequence") == old and p.state()["seq"][5] == s["seq"][5] and p.state()["on"] == 0
+print("sequences of 3, 30 and no steps, the old one is back: ok")
 assert p.post("/scpi", {}, cmd="VOLT 3.3")[0] == 403, "request without X-Panel must be refused"
 assert p.post("/scpi", {"X-Panel": "1", "Host": "evil.example"}, cmd="VOLT 3.3")[0] == 403, "foreign Host must be refused"
 

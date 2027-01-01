@@ -75,7 +75,7 @@ static bool number(scpi_t *x, const char *name, scpi_unit_t unit, double min, do
   if (!SCPI_ParamNumber(x, words, &n, mandatory)) return false;
   if (n.special) {
     if (n.content.tag == OFF_WORD) {
-      value = STEP_OFF;
+      value = -1;
       return true;
     }
     if (n.content.tag != SCPI_NUM_MIN && n.content.tag != SCPI_NUM_MAX) {
@@ -211,7 +211,7 @@ template <int R> static scpi_result_t rule(scpi_t *x) {
   if (!number(x, RULE[R].name, RULE[R].unit, 0.001, RULE[R].max, v)) return SCPI_RES_ERR;
   ACT(x);
   q.c.setRule(Rule(R), q.c.saved.ruleOn[R], v);
-  q.store(q.c.saved);
+  q.keep = true;
   return SCPI_RES_OK;
 }
 template <int R> static scpi_result_t ruleQ(scpi_t *x) {
@@ -223,7 +223,7 @@ template <int R> static scpi_result_t ruleOn(scpi_t *x) {
   if (!SCPI_ParamBool(x, &on, TRUE)) return SCPI_RES_ERR;
   ACT(x);
   q.c.setRule(Rule(R), on, q.c.saved.ruleVal[R]);
-  q.store(q.c.saved);
+  q.keep = true;
   return SCPI_RES_OK;
 }
 template <int R> static scpi_result_t ruleOnQ(scpi_t *x) {
@@ -232,42 +232,110 @@ template <int R> static scpi_result_t ruleOnQ(scpi_t *x) {
 }
 
 // ---------- sequence
-static scpi_result_t steps(scpi_t *x) {
-  Scpi &p = self(x);
-  Saved n = p.c.saved;
-  n.steps = 0;
-  double v, i, secs;
-  while (number(x, "step voltage", SCPI_UNIT_VOLT, 0, 60, v, n.steps == 0, STEP_VOLTS)) {
-    if (!number(x, "step current", SCPI_UNIT_AMPER, 0, MAX_AMPS, i) || !number(x, "step seconds", SCPI_UNIT_SECOND, 1, 86400, secs))
-      return SCPI_RES_ERR;
-    if (n.steps == MAX_STEPS) return p.error(SCPI_ERROR_TOO_MUCH_DATA, "a sequence has 10 steps at most");
-    if (v < 0 && !n.steps) return p.error(SCPI_ERROR_ILLEGAL_PARAMETER_VALUE, "the first step can't be OFF");
-    n.step[n.steps++] = {float(v), float(i), float(secs)};
-  }
-  if (!n.steps || SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
-  if (p.c.armed || p.c.step >= 0) return p.error(SCPI_ERROR_SETTINGS_CONFLICT, "stop the sequence first");
-  if (p.dry) p.checked = n;
+static bool editable(Scpi &p) {
+  if (!p.c.armed && p.c.step < 0) return true;
+  p.error(SCPI_ERROR_SETTINGS_CONFLICT, "stop the sequence first");
+  return false;
+}
+static bool room(Scpi &p, const Steps &n, bool rest) {
+  if (n.count == MAX_STEPS) p.error(SCPI_ERROR_TOO_MUCH_DATA, "a sequence has 30 steps at most");
+  else if (rest && !n.count) p.error(SCPI_ERROR_ILLEGAL_PARAMETER_VALUE, "the first step can't be OFF");
+  else return true;
+  return false;
+}
+static scpi_result_t take(scpi_t *x, const Steps &n) {
+  if (!editable(self(x))) return SCPI_RES_ERR;
+  if (self(x).dry) self(x).checked = n;
   ACT(x);
-  q.c.saved = n;
-  q.store(n);
+  q.c.seq = n;
+  q.keep = true;
   return SCPI_RES_OK;
 }
-static scpi_result_t stepsQ(scpi_t *x) {
-  ANSWER(x);
-  for (int k = 0; k < q.c.saved.steps; k++) {
-    const Step &p = q.c.saved.step[k];
-    if (p.off()) SCPI_ResultCharacters(x, "OFF", 3);
-    else say(x, "%.2f", p.v);
-    say(x, "%.3f", p.i), say(x, "%.0f", p.secs);
+static scpi_result_t steps(scpi_t *x) {
+  Scpi &p = self(x);
+  Steps n;
+  n.count = 0;
+  double v, i, secs;
+  while (number(x, "step voltage", SCPI_UNIT_VOLT, 0, 60, v, n.count == 0, STEP_VOLTS)) {
+    if (!number(x, "step current", SCPI_UNIT_AMPER, 0, MAX_AMPS, i) || !number(x, "step seconds", SCPI_UNIT_SECOND, 1, 86400, secs))
+      return SCPI_RES_ERR;
+    if (!room(p, n, v < 0)) return SCPI_RES_ERR;
+    n.step[n.count++] = v < 0 ? Step::rest(secs) : Step::hold(v, i, secs);
   }
+  if (!n.count || SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
+  return take(x, n);
+}
+static scpi_result_t stepsQ(scpi_t *x) {
+  const Steps &n = self(x).plan();
+  for (uint32_t k = 0; k < n.count; k++)
+    if (n.step[k].kind == RAMP) return self(x).error(SCPI_ERROR_SETTINGS_CONFLICT, "the sequence has a ramp, ask SEQ:STEP?");
+  ANSWER(x);
+  for (uint32_t k = 0; k < n.count; k++) {
+    const Step &p = n.step[k];
+    if (p.kind == REST) SCPI_ResultCharacters(x, "OFF", 3);
+    else say(x, "%.2f", p.v / 100.0);
+    say(x, "%.3f", p.i / 1000.0), say(x, "%.0f", p.ms / 1000.0);
+  }
+  if (!n.count) SCPI_ResultCharacters(x, "", 0);
   return SCPI_RES_OK;
+}
+static scpi_result_t clearSteps(scpi_t *x) {
+  Steps n;
+  n.count = 0;
+  return take(x, n);
+}
+// As sent or not at all: a value that the supply can't hold exactly is refused.
+static bool exact(scpi_t *x, const char *name, double value, double scale) {
+  if (fabs(value * scale - lround(value * scale)) < 1e-6 * scale) return true;
+  char b[72];
+  snprintf(b, sizeof b, "%s has steps of %g", name, 1 / scale);
+  self(x).error(SCPI_ERROR_DATA_OUT_OF_RANGE, b);
+  return false;
+}
+static scpi_result_t addStep(scpi_t *x) {
+  static const scpi_choice_def_t KINDS[] = {{"HOLD", HOLD}, {"RAMP", RAMP}, {"OFF", REST}, SCPI_CHOICE_LIST_END};
+  int32_t kind;
+  double v = 0, i = 0, secs;
+  if (!SCPI_ParamChoice(x, KINDS, &kind, TRUE)) return SCPI_RES_ERR;
+  if (kind != REST && !(number(x, "step voltage", SCPI_UNIT_VOLT, 0, 60, v) && exact(x, "step voltage", v, 100) &&
+                        number(x, "step current", SCPI_UNIT_AMPER, 0, MAX_AMPS, i) && exact(x, "step current", i, 1000)))
+    return SCPI_RES_ERR;
+  if (!number(x, "step seconds", SCPI_UNIT_SECOND, 1, 86400, secs) || !exact(x, "step seconds", secs, 1000)) return SCPI_RES_ERR;
+  Steps n = self(x).plan();
+  if (!room(self(x), n, kind == REST)) return SCPI_RES_ERR;
+  n.step[n.count++] = Step::of(Kind(kind), v, i, secs);
+  return take(x, n);
+}
+// SEQ:STEP? all steps, SEQ:STEP? n one of them, as SEQ:ADD takes them.
+static scpi_result_t stepQ(scpi_t *x) {
+  const Steps &n = self(x).plan();
+  int32_t one = 0;
+  const bool asked = SCPI_ParamInt32(x, &one, FALSE);
+  if (!asked && SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
+  if (asked && (one < 1 || one > int32_t(n.count))) return self(x).error(SCPI_ERROR_DATA_OUT_OF_RANGE, "there is no such step");
+  ANSWER(x);
+  std::string all;
+  for (uint32_t k = asked ? one - 1 : 0; k < (asked ? uint32_t(one) : n.count); k++) {
+    const Step &p = n.step[k];
+    char b[40];
+    if (p.kind == REST) snprintf(b, sizeof b, "OFF,%.8g", p.ms / 1000.0);
+    else snprintf(b, sizeof b, "%s,%.2f,%.3f,%.8g", p.kind == RAMP ? "RAMP" : "HOLD", p.v / 100.0, p.i / 1000.0, p.ms / 1000.0);
+    if (!all.empty()) all += ';';
+    all += b;
+  }
+  SCPI_ResultCharacters(x, all.data(), all.size());
+  return SCPI_RES_OK;
+}
+static scpi_result_t countQ(scpi_t *x) {
+  ANSWER(x);
+  return say(x, "%.0f", q.c.seq.count);
 }
 static scpi_result_t stopOnCc(scpi_t *x) {
   scpi_bool_t on;
   if (!SCPI_ParamBool(x, &on, TRUE)) return SCPI_RES_ERR;
   ACT(x);
   q.c.saved.stopOnCc = on;
-  q.store(q.c.saved);
+  q.keep = true;
   return SCPI_RES_OK;
 }
 static scpi_result_t stopOnCcQ(scpi_t *x) {
@@ -280,7 +348,8 @@ static scpi_result_t runSteps(scpi_t *x) {
   if (!SCPI_ParamChoice(x, HOW, &end, FALSE) && SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
   if (!ready(x)) return SCPI_RES_ERR;
   Scpi &p = self(x);
-  int bad = p.c.badStep(p.dry ? p.checked : p.c.saved, p.want[OVP]);
+  if (!p.plan().count) return p.error(SCPI_ERROR_SETTINGS_CONFLICT, "the sequence has no steps");
+  int bad = p.c.badStep(p.plan(), p.want[OVP]);
   if (bad >= 0) {
     char b[80];
     snprintf(b, sizeof b, "step %d is beyond what the supply can do or its over-voltage cutoff", bad + 1);
@@ -354,7 +423,7 @@ static scpi_result_t reset(scpi_t *x) {  // output off, sequence and auto-off cl
   ACT(x);
   q.c.stopSequence();
   for (int r = 0; r < RULES; r++) q.c.setRule(Rule(r), false, q.c.saved.ruleVal[r]);
-  q.store(q.c.saved);
+  q.keep = true;
   return SCPI_RES_OK;
 }
 static scpi_result_t identityQ(scpi_t *x) {
@@ -410,6 +479,10 @@ static const scpi_command_t COMMANDS[] PROGMEM = {
     {"FETCh[:SCALar]:POWer[:DC]?", reading<'p', false>, 0},
     {"FETCh[:SCALar]:ALL[:DC]?", reading<'a', false>, 0},
     PAIR("SEQuence:LIST", steps, stepsQ),
+    {"SEQuence:CLEar", clearSteps, 0},
+    {"SEQuence:ADD", addStep, 0},
+    {"SEQuence:STEP?", stepQ, 0},
+    {"SEQuence:COUNt?", countQ, 0},
     PAIR("SEQuence:CCSTop", stopOnCc, stopOnCcQ),
     {"SEQuence:RUN", runSteps, 0},
     {"SEQuence:STOP", stopSteps, 0},
@@ -447,14 +520,14 @@ static scpi_interface_t INTERFACE = {nullptr, collect, nullptr, nullptr, nullptr
 
 // run() fills want before it is used.
 // cppcheck-suppress uninitMemberVar
-Scpi::Scpi(Supply &supply, Control &control, void (*store)(const Saved &)) : s(supply), c(control), store(store) {
+Scpi::Scpi(Supply &supply, Control &control, void (*store)(const Control &)) : s(supply), c(control), store(store) {
   SCPI_Init(&ctx, COMMANDS, &INTERFACE, scpi_units_def, "", "", "", "", buffer, sizeof buffer, queue, 8);
   ctx.user_context = this;
 }
 
 std::string Scpi::run(const std::string &line) {
-  refused = failed = remote = fresh = false;
-  checked = c.saved;
+  refused = failed = remote = fresh = keep = false;
+  checked = c.seq;
   out.clear();
   for (int32_t &w : want) w = -1;
   std::string text = line;
@@ -469,7 +542,8 @@ std::string Scpi::run(const std::string &line) {
   text = line;
   SCPI_Parse(&ctx, &text[0], text.size());
   flush();
-  return out;
+  if (keep) store(c);
+  return std::move(out);  // with its memory: a long answer must not hold it until the next one
 }
 
 std::string Scpi::errors() {
