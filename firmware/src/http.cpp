@@ -71,7 +71,7 @@ static bool ownHost(AsyncWebServerRequest *r) {
 }
 
 static const char *state() {
-  static char b[1200];  // 1167 at most
+  static char b[1200];  // 1180 at most
   const uint16_t *r = s->regs;
   auto yes = [](bool x) { return x ? "true" : "false"; };
   snprintf_P(b, sizeof b,
@@ -81,7 +81,7 @@ static const char *state() {
                   "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
                   "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d,%d],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
                   "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
-                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d},\"mqtt\":%d,\"addr\":%u}"),
+                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d,\"waits\":%u},\"mqtt\":%d,\"addr\":%u}"),
              yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
              X100(s->prot[0]), X1000(s->prot[1]), X100(r[R_VIN]), s->maxVolts(), r[R_TEMP_NEG] ? -r[R_TEMP] : r[R_TEMP],
              X1000(s->reg32(R_MAH)), X1000(s->reg32(R_MWH)),
@@ -89,10 +89,10 @@ static const char *state() {
              r[R_ID], X100(r[R_FIRMWARE]), s->reg32(R_SERIAL), VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0,
              millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetInfo().c_str(),
              c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
-             c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc, c->loop,
+             c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc, c->atEnd,
              yes(c->armed), yes(c->released), yes(c->saved.stayConnected), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
              yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
-             (unsigned long)logger->room(), logger->marks, logger->ended, mqttStatus(), s->address);
+             (unsigned long)logger->room(), logger->marks, logger->ended, logger->waits(), mqttStatus(), s->address);
   return b;
 }
 static Reply stateReply() { return {200, state(), "application/json"}; }
@@ -200,13 +200,16 @@ static Reply handleUpdate(const Args &a) {
 }
 
 // POST /api/log/start with every = seconds per row, time = seconds since 1970, output = 1: end when the output turns off, name.
+// Or with sequence = 1: start and end with the sequence that waits or runs now.
 static Reply startLog(const Args &a) {
   long every = a.get("every").toInt();
   uint32_t time = strtoul(a.get("time").c_str(), nullptr, 10);
   if (a.get("every") != String(every)) every = 0;
   if (!time) return {400, F("time is missing")};
   c->wake();  // or the first rows would have no reading
-  const char *problem = logger->start(every < 0 ? 0 : every, time, a.get("output") == "1", a.get("name").c_str());
+  if (every < 0) every = 0;
+  const String name = a.get("name");
+  const char *problem = a.get("sequence") == "1" ? logger->startWithSequence(every, time, name.c_str()) : logger->start(every, time, a.get("output") == "1", name.c_str());
   if (*problem) return {400, problem};
   return stateReply();
 }

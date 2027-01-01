@@ -75,7 +75,7 @@ Changes work at once. To spare the board's flash they are saved at most once a m
 | `OUTPut:AUTO:CHARge <Ah>`, `...:STATe` | off after a charge |
 | `OUTPut:AUTO:CURRent <A>`, `...:STATe` | off when the current stays below this for 10 s |
 | `SEQuence:LIST <V>,<A>,<s>[,<V>,<A>,<s>...]`, `?` | up to 10 steps. `OFF` as the voltage keeps the output off for that time: `SEQ:LIST 5,1,10,OFF,0,5`. Not in the first step |
-| `SEQuence:RUN [ONCE\|LOOP]` | with the output off it waits for `OUTP ON` |
+| `SEQuence:RUN [ONCE\|LOOP\|KEEP]` | with the output off it waits for `OUTP ON`. After the last step the output goes off (`ONCE`, also without a word), the sequence starts again (`LOOP`), or the output stays on with the last values (`KEEP`; after a last `OFF` step it stays off). With `KEEP` auto-off goes on working. Without it, only the supply's own cutoffs protect once the board has disconnected |
 | `SEQuence:CCSTop ON\|OFF`, `?` | on: when the supply limits the current (CC) in a running sequence, the output goes off and the sequence ends. The first 1.5 s of a step don't count, because the supply reports CC for a moment whenever its voltage rises. Kept, also works during a run |
 | `SEQuence:STOP` | stops, the output stays as it is |
 | `SEQuence:STATe?` | `IDLE`, `WAIT` or the step number, also in an `OFF` step |

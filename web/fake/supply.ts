@@ -5,24 +5,27 @@ import * as L from './log';
 
 const D:Record<string,number>={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
 const auto=[[0,60],[0,2],[0,.1]];
-/** For the checks: fail = the supply takes no change, offline = it is silent, delay = ms until it answers a command, commands = what it was told, address = the supply's own, mqtt = how the broker does, set() changes it behind the page's back. */
-const T={fail:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,busy:null as RegExp|null,address:1,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
+/** For the checks: fail = the supply takes no change, noLog = no log can be asked for with a sequence, offline = it is silent, delay = ms until it answers a command, commands = what it was told, address = the supply's own, mqtt = how the broker does, set() changes it behind the page's back. */
+const T={fail:false,noLog:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,busy:null as RegExp|null,address:1,commands:[] as string[],reads:0,set:(o:Record<string,number>)=>Object.assign(D,o)};
 Object.assign(window,{fakeSupply:T});
 let wasOn=1,wasCc=0,took:number[][]=[],rowAt=0;
 /** Four readings a second go into the running log. */
 function logTick(now:number){
-  if(!L.log.on){took=[];rowAt=now;wasOn=D.on;return}
+  if(asked&&(seq>=0||!armed)){if(seq>=0&&!L.log.on){L.start(asked.every,asked.time,false,asked.name);ofRun=true}asked=null;L.log.waits=0}
+  if(!L.log.on){ofRun=false;took=[];rowAt=now;wasOn=D.on;return}
   if(D.on!=wasOn){wasOn=D.on;L.output(!!D.on,why,rest())}
   if(D.on&&cc!=wasCc)L.limit(!!cc);
   wasCc=D.on&&cc;
   if(!T.offline&&!released)took.push([v,i]);
+  if(ofRun&&seq<0)L.stop(6);
   if(!L.log.on||now-rowAt<L.log.every*1000)return;
   rowAt+=L.log.every*1000;
   const three=(k:number)=>{const a=took.map(x=>x[k]);return[Math.min(...a),a.at(-1)!,Math.max(...a)]};
   if(took.length)L.addRow(D.on?cc?3:1:0,three(0),three(1),three(0)[1]*three(1)[1]);else L.addRow(8);
   took=[];
 }
-let released=false,armed=false,steps:Step[]=[[5,1,10],[9,1.5,10],[12,2,15]],seq=-1,loop=false,ccStop=0,left=0,why=0,low=0,ah0=0,on0=754;
+let asked:{every:number;time:number;name:string}|null=null,ofRun=false; // a log that waits for the sequence, one that ends with it
+let released=false,armed=false,steps:Step[]=[[5,1,10],[9,1.5,10],[12,2,15]],seq=-1,end=0,ccStop=0,left=0,why=0,low=0,ah0=0,on0=754;
 let load='vary',R=9,goal=9,next=0,ah=.412,wh=4.87,protect=0,cc=0,v=12,i=1.3,last=Date.now(),rssi=-60;
 const rest=()=>seq>=0&&steps[seq][0]=='OFF';
 const off=(n:number)=>{D.on=0;why=n;seq=-1;armed=false};
@@ -31,7 +34,7 @@ function automate(dt:number){
   if(!D.on&&!rest()){seq=-1;return}
   on0+=dt;low=D.on&&i<auto[2][1]?low+dt:0;const n=auto3().findIndex(p=>p>=1);if(n>=0)return off(n+1);
   if(ccStop&&seq>=0&&D.on&&cc)return off(9);
-  if(seq>=0&&(left-=dt)<=0){if(++seq>=steps.length){if(!loop)return off(4);seq=0}go(seq)}
+  if(seq>=0&&(left-=dt)<=0){if(++seq>=steps.length){if(end==2&&D.on){seq=-1;return}if(end!=1)return off(4);seq=0}go(seq)}
 }
 function go(n:number){const [volts,amps,secs]=steps[n];seq=n;left=secs;D.on=+(volts!='OFF');if(volts!='OFF'){D.vset=volts;D.iset=amps}}
 const rnd=(a:number,b:number)=>a+Math.random()*(b-a);
@@ -46,7 +49,7 @@ function step(dt:number){
 const past:number[]=[],keep=()=>past.push(...(T.offline||released?[0xffff,+released]:[Math.round(v*100)|D.on<<13|cc<<14,Math.round(i*1000)|protect<<13]));for(let s=0;s<1800;s++){step(1);keep()}
 released=true; // as after a start, until the page connects
 let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);logTick(n);while(n-at>=1000){at+=1000;keep();past.splice(0,2)}},250);
-const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&T.address==addr&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop,+loop],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log,mqtt:!mqtt.host?0:L.log.on?T.mqtt:triedAt?Date.now()-triedAt<1000?1:T.mqtt:0,addr}};
+const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&T.address==addr&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop,end],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log,mqtt:!mqtt.host?0:L.log.on?T.mqtt:triedAt?Date.now()-triedAt<1000?1:T.mqtt:0,addr}};
 let triedAt=0,addr=1,mqtt={host:'',port:1883,user:'',pass:'',prefix:'riden'};
 // The few SCPI commands the page uses. Like the board: check the whole line, then do it.
 const KEY:Record<string,string>={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
@@ -63,7 +66,7 @@ function run(line:string){
     else if(name=='OUTP')arg=='ON'?on=true:todo.push(()=>{D.on=0;released=false;seq=-1;armed=false;why=0});
     else if(auto_){const r=RULE.indexOf(auto_[1]);todo.push(()=>{auto[r][auto_[2]?0:1]=+arg;low=0})}
     else if(name=='SEQ:LIST'){const a=arg.split(',').map(x=>x=='OFF'?x:+x);if(armed||seq>=0)return no(-221,'stop the sequence first');todo.push(()=>{steps=[];while(a.length)steps.push(a.splice(0,3) as unknown as Step)})}
-    else if(name=='SEQ:RUN')todo.push(()=>{loop=arg=='LOOP';if(D.on)go(0);else{seq=-1;armed=true}});
+    else if(name=='SEQ:RUN')todo.push(()=>{end=['ONCE','LOOP','KEEP'].indexOf(arg);asked=null;L.log.waits=0;if(ofRun)L.stop(6);if(D.on)go(0);else{seq=-1;armed=true}});
     else if(name=='SEQ:CCST')todo.push(()=>{ccStop=+arg});
     else if(name=='SEQ:STOP')todo.push(()=>{seq=-1;armed=false});
     else if(name=='SYST:LOC'){if(armed||seq>=0||D.on&&auto.some(a=>a[0]))return no(-221,"auto-off or a sequence is active and can't work while disconnected");todo.push(()=>released=true)}
@@ -88,7 +91,8 @@ window.fetch=async(url,o={})=>{
   if(url=='/api/history')return new Response(Uint16Array.from(past));
   if(url=='/api/log/index')return new Response(Uint8Array.from({length:SECTORS*INDEX},(_,k)=>L.area[Math.floor(k/INDEX)*SECTOR+k%INDEX]));
   if(String(url).startsWith('/api/log/data')){const q=new URLSearchParams(String(url).split('?')[1]),a=+q.get('sector')!*SECTOR;T.reads++;return new Response(L.area.slice(a,a+ +q.get('count')!*SECTOR))}
-  if(url=='/api/log/start')L.start(+f.every,+f.time,f.output=='1',f.name);
+  if(url=='/api/log/start'&&f.sequence=='1'){if(T.noLog)return new Response('the board is busy, try again',{status:429});asked={every:+f.every,time:+f.time,name:f.name};L.log.waits=+f.every;logTick(Date.now())}
+  else if(url=='/api/log/start')L.start(+f.every,+f.time,f.output=='1',f.name);
   if(url=='/api/log/delete')L.remove(+f.id);
   if(url=='/api/log/stop')L.stop();
   if(url=='/api/log/mark')L.mark();

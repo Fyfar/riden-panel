@@ -32,9 +32,9 @@ void never_on_by_itself() {
   Rig r;
   for (int k = 0; k < RULES; k++) r.c.setRule(Rule(k), true, 0.1);
   r.run(5);
-  TEST_ASSERT_TRUE(r.c.runSequence(true));
+  TEST_ASSERT_TRUE(r.c.runSequence(LOOP));
   r.set(VSET, 9), r.set(ISET, 2), r.set(BUZZ, 1), r.c.stopSequence();
-  r.c.runSequence(true);
+  r.c.runSequence(LOOP);
   r.run(60);
   dead = true, r.run(20), dead = false, r.run(20);
   TEST_ASSERT_EQUAL(0, onWrites);
@@ -144,7 +144,7 @@ void ignored_setting_never_reaches_on() {
   r.run(1);
   ignoreReg = R_VSET;
   TEST_ASSERT_FALSE(r.set(VSET, 6, ON, 1));
-  TEST_ASSERT_TRUE(r.c.runSequence(false));
+  TEST_ASSERT_TRUE(r.c.runSequence(ONCE));
   TEST_ASSERT_FALSE(r.set(ON, 1));
   ignoreReg = R_OVP;
   TEST_ASSERT_FALSE(r.set(OVP, 20, ON, 1));
@@ -158,7 +158,7 @@ void ignored_live_change_switches_off() {
   OFF(UNCONFIRMED);
   setUp();
   Rig q;
-  q.run(1), q.set(ON, 1), q.c.runSequence(false);
+  q.run(1), q.set(ON, 1), q.c.runSequence(ONCE);
   ignoreReg = R_VSET, q.run(12);
   TEST_ASSERT_EQUAL(0, reg[R_ON]);
 }
@@ -197,7 +197,7 @@ void auto_off_by_low_current() {
 }
 void sequence_waits_for_the_button_then_runs() {
   Rig r;
-  r.run(1), r.c.runSequence(false), r.run(30);
+  r.run(1), r.c.runSequence(ONCE), r.run(30);
   TEST_ASSERT_EQUAL(0, reg[R_ON]);
   TEST_ASSERT_TRUE(r.c.armed);
   TEST_ASSERT_TRUE(r.set(ON, 1));
@@ -210,36 +210,69 @@ void sequence_waits_for_the_button_then_runs() {
 }
 void sequence_repeats_until_stopped() {
   Rig r;
-  r.run(1), r.set(ON, 1), r.c.runSequence(true), r.run(100);
+  r.run(1), r.set(ON, 1), r.c.runSequence(LOOP), r.run(100);
   TEST_ASSERT_TRUE(r.c.step >= 0);
   r.set(VSET, 7), r.run(30);
   TEST_ASSERT_EQUAL(-1, r.c.step);
   TEST_ASSERT_EQUAL(700, reg[R_VSET]);
 }
+void sequence_can_keep_the_output_on() {
+  Rig r;
+  r.run(1), r.c.runSequence(STAY_ON), r.run(5);
+  TEST_ASSERT_EQUAL(0, onWrites);
+  r.set(ON, 1), r.run(60);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  TEST_ASSERT_EQUAL(1200, reg[R_VSET]);
+  TEST_ASSERT_TRUE(r.c.step == -1 && !r.c.armed && !r.c.offPending());
+  TEST_ASSERT_EQUAL(1, onWrites);
+}
+void sequence_that_keeps_on_stays_off_after_an_off_step() {
+  Rig r;
+  r.c.saved.steps = 2, r.c.saved.step[1].v = STEP_OFF;
+  r.run(1), r.c.runSequence(STAY_ON), r.set(ON, 1), r.run(60);
+  OFF(FINISHED);
+  TEST_ASSERT_EQUAL(-1, r.c.step);
+  TEST_ASSERT_EQUAL(1, onWrites);
+}
+void auto_off_works_after_a_sequence_that_keeps_on() {
+  Rig r;
+  r.c.setRule(BY_TIME, true, 1);
+  r.run(1), r.c.runSequence(STAY_ON), r.set(ON, 1), r.run(50);
+  TEST_ASSERT_TRUE(reg[R_ON] && r.c.step == -1);
+  TEST_ASSERT_FALSE(r.c.release(true));  // so it stays connected
+  r.run(12);  // a minute since the switch-on, not since the end
+  OFF(RULE_TIME);
+  setUp();
+  Rig q;
+  q.run(1), q.c.runSequence(STAY_ON), q.set(ON, 1), q.run(15);
+  badReg = R_VSET, q.run(15);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+  TEST_ASSERT_EQUAL(UNCONFIRMED, q.c.why);
+}
 void sequence_failing_step_switches_off() {
   Rig r;
-  r.run(1), r.set(ON, 1), r.c.runSequence(false);
+  r.run(1), r.set(ON, 1), r.c.runSequence(ONCE);
   badReg = R_VSET, r.run(12);
   OFF(UNCONFIRMED);
 }
 void sequence_unsafe_after_approval_is_refused() {
   Rig r;
-  r.run(1), r.c.runSequence(false), r.set(OVP, 10);
+  r.run(1), r.c.runSequence(ONCE), r.set(OVP, 10);
   TEST_ASSERT_EQUAL(2, r.c.badStep(r.c.saved));
   TEST_ASSERT_FALSE(r.set(ON, 1));
   TEST_ASSERT_EQUAL(0, onWrites);
   TEST_ASSERT_TRUE(r.c.armed);
 }
-static void offInTheMiddle(Rig &r, bool loop) {
+static void offInTheMiddle(Rig &r, End end) {
   r.c.saved.step[1].v = STEP_OFF;  // 5 V, off, 12 V, each for 10 s
-  r.run(1), r.c.runSequence(loop), r.set(ON, 1), r.run(13);
+  r.run(1), r.c.runSequence(end), r.set(ON, 1), r.run(13);
   TEST_ASSERT_EQUAL(0, reg[R_ON]);
   TEST_ASSERT_TRUE(r.c.resting);
   TEST_ASSERT_EQUAL(1, r.c.step);
 }
 void off_step_switches_off_and_back_on() {
   Rig r;
-  offInTheMiddle(r, false);
+  offInTheMiddle(r, ONCE);
   TEST_ASSERT_FALSE(r.c.release(true));
   r.run(10);
   TEST_ASSERT_EQUAL(1, reg[R_ON]);
@@ -253,7 +286,7 @@ void off_step_switches_off_and_back_on() {
 void off_step_last_and_repeated() {
   Rig r;
   r.c.saved.steps = 2, r.c.saved.step[1].v = STEP_OFF;
-  r.run(1), r.c.runSequence(true), r.set(ON, 1), r.run(90);
+  r.run(1), r.c.runSequence(LOOP), r.set(ON, 1), r.run(90);
   TEST_ASSERT_TRUE(r.c.step >= 0);
   TEST_ASSERT_GREATER_THAN(3, onWrites);
 }
@@ -261,7 +294,7 @@ void nothing_comes_back_on_after_an_off_step_that_was_ended() {
   for (int how = 0; how < 8; how++) {
     setUp();
     Rig r;
-    offInTheMiddle(r, true);
+    offInTheMiddle(r, LOOP);
     if (how == 0) r.set(ON, 0);
     if (how == 1) r.c.stopSequence();
     if (how == 2) r.set(VSET, 7);
@@ -279,7 +312,7 @@ void nothing_comes_back_on_after_an_off_step_that_was_ended() {
 }
 void switching_on_in_an_off_step_ends_the_sequence() {
   Rig r;
-  offInTheMiddle(r, true);
+  offInTheMiddle(r, LOOP);
   TEST_ASSERT_TRUE(r.set(ON, 1));
   r.run(60);
   TEST_ASSERT_EQUAL(1, reg[R_ON]);
@@ -289,7 +322,7 @@ void switching_on_in_an_off_step_ends_the_sequence() {
 void off_step_that_does_not_go_off_ends_the_sequence() {
   Rig r;
   r.c.saved.step[1].v = STEP_OFF;
-  r.run(1), r.c.runSequence(true), r.set(ON, 1);
+  r.run(1), r.c.runSequence(LOOP), r.set(ON, 1);
   ignoreReg = R_ON, r.run(15);
   TEST_ASSERT_EQUAL(-1, r.c.step);
   ignoreReg = -1, r.run(30);
@@ -298,7 +331,7 @@ void off_step_that_does_not_go_off_ends_the_sequence() {
 void off_step_keeps_auto_off_counting() {
   Rig r;
   r.c.setRule(BY_TIME, true, 1);
-  offInTheMiddle(r, true), r.run(60);
+  offInTheMiddle(r, LOOP), r.run(60);
   OFF(RULE_TIME);
   int before = onWrites;
   r.run(60);
@@ -308,7 +341,7 @@ void off_step_keeps_auto_off_counting() {
   q.c.setRule(BY_CHARGE, true, 0.5), q.c.setRule(BY_CURRENT, true, 0.1);
   q.c.saved.step[1].secs = 20;
   reg[R_MAH + 1] = 700;
-  offInTheMiddle(q, false);
+  offInTheMiddle(q, ONCE);
   reg[R_I] = 0, q.run(12);  // no current in an Off step is no reason to stop
   TEST_ASSERT_TRUE(q.c.resting);
   reg[R_I] = 500, q.run(8);
@@ -321,7 +354,7 @@ void off_step_keeps_auto_off_counting() {
 }
 void sequence_stops_on_cc_only_if_asked() {
   Rig r;
-  r.run(1), reg[R_CC] = 1, r.c.runSequence(true), r.set(ON, 1), r.run(60);
+  r.run(1), reg[R_CC] = 1, r.c.runSequence(LOOP), r.set(ON, 1), r.run(60);
   TEST_ASSERT_TRUE(r.c.step >= 0);
   r.c.saved.stopOnCc = true, r.run(1);  // also while it runs
   OFF(SEQUENCE_CC);
@@ -333,7 +366,7 @@ void sequence_stops_on_cc_only_if_asked() {
   setUp();
   Rig q;
   q.c.saved.stopOnCc = true;
-  offInTheMiddle(q, false);
+  offInTheMiddle(q, ONCE);
   reg[R_CC] = 1, q.run(5);  // means nothing while the output is off
   TEST_ASSERT_TRUE(q.c.resting);
   reg[R_CC] = 0, q.run(6);
@@ -344,7 +377,7 @@ void sequence_stops_on_cc_only_if_asked() {
 void sequence_stop_on_cc_lets_a_step_settle() {
   Rig r;
   r.c.saved.stopOnCc = true;
-  r.run(1), r.c.runSequence(true), r.set(ON, 1);
+  r.run(1), r.c.runSequence(LOOP), r.set(ON, 1);
   reg[R_CC] = 1, r.run(0.8), reg[R_CC] = 0, r.run(4);
   TEST_ASSERT_EQUAL(0, r.c.step);
   reg[R_CC] = 1, r.run(0.4);  // later the first reading counts
@@ -353,7 +386,7 @@ void sequence_stop_on_cc_lets_a_step_settle() {
   Rig q;
   q.c.saved.stopOnCc = true;
   for (Step &x : q.c.saved.step) x.secs = 1;
-  q.run(1), q.c.runSequence(true), q.set(ON, 1);
+  q.run(1), q.c.runSequence(LOOP), q.set(ON, 1);
   reg[R_CC] = 1, q.run(6);
   TEST_ASSERT_EQUAL(SEQUENCE_CC, q.c.why);
 }
@@ -382,7 +415,7 @@ void released_keypad() {
 }
 void release_refused_while_guarding() {
   Rig r;
-  r.run(1), r.c.runSequence(false);
+  r.run(1), r.c.runSequence(ONCE);
   TEST_ASSERT_FALSE(r.c.release(true));
   r.c.stopSequence(), r.c.setRule(BY_TIME, true, 1), r.set(ON, 1);
   TEST_ASSERT_FALSE(r.c.release(true));
@@ -391,7 +424,7 @@ void release_refused_while_guarding() {
 }
 void keypad_switch_on_does_not_start_a_sequence() {
   Rig r;
-  r.run(1), r.c.runSequence(false);
+  r.run(1), r.c.runSequence(ONCE);
   reg[R_ON] = 1, r.run(20);
   TEST_ASSERT_EQUAL(-1, r.c.step);
   TEST_ASSERT_EQUAL(500, reg[R_VSET]);
@@ -456,7 +489,7 @@ void work_under_way_keeps_the_connection() {
   Used r;
   r.page = true, r.go(2);
   r.c.saved.steps = 3, r.c.saved.step[0] = {5, 1, 60}, r.c.saved.step[1] = {STEP_OFF, 0, 60}, r.c.saved.step[2] = {6, 1, 60};
-  r.c.runSequence(false), r.page = false;
+  r.c.runSequence(ONCE), r.page = false;
   r.go(300);
   TEST_ASSERT_TRUE(!r.c.released && r.c.armed);
   r.set(ON, 1), r.go(90);
@@ -488,7 +521,7 @@ void work_under_way_keeps_the_connection() {
   TEST_ASSERT_FALSE(l.c.released);
 
   Used e;  // a repeated sequence never ends
-  e.page = true, e.go(2), e.c.saved.steps = 1, e.c.saved.step[0] = {5, 1, 10}, e.c.runSequence(true), e.set(ON, 1), e.page = false, e.go(3600);
+  e.page = true, e.go(2), e.c.saved.steps = 1, e.c.saved.step[0] = {5, 1, 10}, e.c.runSequence(LOOP), e.set(ON, 1), e.page = false, e.go(3600);
   TEST_ASSERT_TRUE(!e.c.released && e.c.step == 0);
 }
 void disconnected_by_hand_stays_so() {
@@ -611,6 +644,9 @@ int main() {
   RUN_TEST(auto_off_by_low_current);
   RUN_TEST(sequence_waits_for_the_button_then_runs);
   RUN_TEST(sequence_repeats_until_stopped);
+  RUN_TEST(sequence_can_keep_the_output_on);
+  RUN_TEST(sequence_that_keeps_on_stays_off_after_an_off_step);
+  RUN_TEST(auto_off_works_after_a_sequence_that_keeps_on);
   RUN_TEST(sequence_failing_step_switches_off);
   RUN_TEST(sequence_unsafe_after_approval_is_refused);
   RUN_TEST(keypad_switch_on_does_not_start_a_sequence);

@@ -129,6 +129,16 @@ void sequence() {
   DO("SEQ:STOP");
   ASK("SEQ:STAT?;:OUTP?", "IDLE;1\n");
 }
+void sequence_ends() {
+  Rig r;
+  DO("SEQ:LIST 3,1,2,4,1,2;RUN keep;:OUTP ON"), r.run(9);
+  ASK("SEQ:STAT?;:OUTP?;:VOLT?", "IDLE;1;4.00\n");
+  DO("SEQ:RUN LOOP"), r.run(9);
+  TEST_ASSERT_GREATER_OR_EQUAL(0, r.c.step);
+  DO("SEQ:RUN"), r.run(9);  // KEEP is not remembered
+  ASK("SEQ:STAT?;:OUTP?;OUTP:OFF:REAS?", "IDLE;0;FINISHED\n");
+  REFUSED("SEQ:RUN FOREVER", "-224,");
+}
 void sequence_with_off() {
   Rig r;
   DO("SEQ:LIST 3,1,5,off,0,5,4,1,5");
@@ -283,6 +293,7 @@ int main() {
   RUN_TEST(readings);
   RUN_TEST(auto_off);
   RUN_TEST(sequence);
+  RUN_TEST(sequence_ends);
   RUN_TEST(sequence_with_off);
   RUN_TEST(sequence_stop_on_cc);
   RUN_TEST(waiting_sequence_beyond_new_limits);

@@ -1,8 +1,8 @@
 #trend{display:flex;flex-direction:column;gap:8px}
 #trend button[aria-pressed=true]{background:var(--sink);color:var(--sbg);font-weight:600}
-#trend>.row button,#trend select,#lognew #logown{min-height:32px;padding-left:9px;font-size:14px}#trend>.row button,#lognew #logown{padding-right:9px}
+#trend>.row button,#trend select,.logform select,.logform .own{min-height:32px;padding-left:9px;font-size:14px}#trend>.row button,.logform .own{padding-right:9px}
 /* iPhones zoom the page in when a field with smaller text is tapped */
-@media not all and (pointer:fine){#trend>.row button,#trend select,#lognew #logown{min-height:38px}#trend select,#lognew #logown{font-size:16px}}
+@media not all and (pointer:fine){#trend>.row button,#trend select,.logform select,.logform .own{min-height:38px}#trend select,.logform select,.logform .own{font-size:16px}}
 .seg{display:flex}.seg button{border-radius:0;margin-left:-1px}
 .seg button:first-child{border-radius:4px 0 0 4px;margin:0}.seg button:last-child{border-radius:0 4px 4px 0}
 #strips{flex:1;display:grid;grid-template:20px/minmax(0,1fr);grid-auto-rows:minmax(96px,1fr);gap:8px;margin-bottom:24px;position:relative;touch-action:pan-y}

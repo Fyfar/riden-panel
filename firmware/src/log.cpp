@@ -24,17 +24,24 @@ void Log::begin() {
   }
 }
 
-const char *Log::start(uint32_t seconds, uint32_t time, bool with, const char *name) {
-  if (active) return "a log is already running";
+const char *Log::unfit(uint32_t seconds, const char *name) const {
   if (c.updating) return "an update is being installed";
   if (seconds < 1 || seconds > 3600) return "the interval must be 1 to 3600 seconds";
-  size_t length = strlen(name);
-  if (length > 2 * sizeof LogSlot().name) return "the name can have 28 bytes";
+  if (strlen(name) > 2 * sizeof LogSlot().name) return "the name can have 28 bytes";
   for (const char *x = name; *x; x++)
     if (uint8_t(*x) < ' ') return "the name must be one line of text";
   // On a smaller chip the addresses start again from 0, where the program is.
   if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return "logging needs a board with 4 MB of flash";
+  return "";
+}
+
+const char *Log::start(uint32_t seconds, uint32_t time, bool with, const char *name) {
+  if (active) return "a log is already running";
+  const char *problem = unfit(seconds, name);
+  if (*problem) return problem;
+  const size_t length = strlen(name);
   active = true;
+  ofRun = 0;
   ending = ready = false;
   withOutput = with;
   every = seconds, startTime = time, id = lastSeq + 1, ended = END_NONE;
@@ -53,6 +60,28 @@ const char *Log::start(uint32_t seconds, uint32_t time, bool with, const char *n
     push(part);
   }
   return "";
+}
+
+const char *Log::startWithSequence(uint32_t seconds, uint32_t time, const char *name) {
+  watch();  // the log of the run before may not have noticed its end yet
+  if (active && !ending) return "a log is already running";
+  if (!c.going(c.runs)) return "no sequence waits or runs";
+  const char *problem = unfit(seconds, name);
+  if (*problem) return problem;
+  asked.every = seconds, asked.time = time, asked.askedAt = millis(), asked.run = c.runs;
+  strcpy(asked.name, name);  // unfit() has checked its length
+  follow();
+  return "";
+}
+
+// Starts the log that waits, once its sequence runs. Whatever goes wrong here, the sequence doesn't notice.
+void Log::follow() {
+  if (!asked.every) return;
+  if (c.going(asked.run)) {
+    if (c.step < 0 || (active && ending)) return;  // not yet, or the last log is still being saved
+    if (!active && !*start(asked.every, asked.time + (millis() - asked.askedAt) / 1000, false, asked.name)) ofRun = asked.run;
+  }
+  asked.every = 0;  // started, called off, or another log is running
 }
 
 void Log::remove(uint32_t log) {
@@ -163,6 +192,7 @@ void Log::closeRow() {
 }
 
 void Log::watch() {
+  follow();
   if (!active || ending) return;
   bool none = c.released || !s.online();
   uint8_t state = none ? L_NONE | (c.released ? L_KEYPAD : 0) : !s.on() ? 0 : s.regs[R_CC] ? L_ON | L_CC : L_ON;
@@ -190,6 +220,7 @@ void Log::watch() {
     if (room() <= 2) return stop(END_FULL);
     closeRow();
   }
+  if (ofRun && !c.going(ofRun) && !c.offPending()) stop(END_SEQUENCE);  // with the switch-off in it, if there is one
 }
 
 // The only way to write to the log's flash.

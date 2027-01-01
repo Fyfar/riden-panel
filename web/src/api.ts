@@ -8,7 +8,7 @@ export interface Dev {
   boot: number; buzz: number; light: number;
   /** Auto-off by time, charge and current: on, value, progress 0 to 1. */
   auto: [number, number, number][];
-  /** Running step or -1, number of steps, seconds left, whether it stops on CC, whether it repeats. */
+  /** Running step or -1, number of steps, seconds left, whether it stops on CC, what comes at the end: 0 off, 1 repeat, 2 the output stays on. */
   seq: [number, number, number, number, number];
   /** released: the board is disconnected from the supply. stay: it stays connected while nobody uses it. */
   armed: boolean; released: boolean; stay: boolean; online: boolean; port: boolean;
@@ -23,8 +23,8 @@ export interface Dev {
   fw: number; sn: number; ver: string; ip: string; rssi: number; uptime: number;
   /** How often the board has erased flash since its start. */
   erases: number;
-  /** The running or last log since the board's start: seconds per row, rows so far, rows it can still take, why it ended. */
-  log: { on: boolean; id: number; every: number; start: number; rows: number; room: number; marks: number; end: number };
+  /** The running or last log since the board's start: seconds per row, rows so far, rows it can still take, why it ended. waits: seconds per row of a log that starts with the sequence, 0 = none. */
+  log: { on: boolean; id: number; every: number; start: number; rows: number; room: number; marks: number; end: number; waits: number };
   /** Whether the running log reaches the MQTT broker: 0 no broker, 1 connecting, 2 connected, 3 not reachable, 4 refused. Without a log: how the try after saving went. */
   mqtt: number;
   /** The supply's Modbus address that the board uses. */

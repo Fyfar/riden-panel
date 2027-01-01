@@ -80,6 +80,7 @@ void events() {
   is("\"event\":\"end\",\"why\":\"full\"", E_END, END_FULL);
   is("\"event\":\"end\",\"why\":\"update\"", E_END, END_UPDATE);
   is("\"event\":\"end\",\"why\":\"flash\"", E_END, END_FLASH);
+  is("\"event\":\"end\",\"why\":\"sequence\"", E_END, END_SEQUENCE);
 }
 void the_longest_ones_fit() {
   const std::string prefix(35, 'p');

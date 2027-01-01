@@ -1,15 +1,18 @@
 /* Under its button; browsers without anchors show it in the middle of the screen. align-content: or Safari stretches it over the whole page. */
 #logopen{anchor-name:--logopen}
-#lognew{width:300px;max-width:calc(100vw - 32px);padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--pane);color:var(--ink);font-size:14px;box-shadow:0 8px 24px #0006}
-#lognew:popover-open{display:grid;align-content:start;gap:10px}
-@supports(position-area:bottom){#lognew{position-anchor:--logopen;position-area:bottom span-right;position-try-fallbacks:flip-inline,flip-block;margin:6px 0}}
+#logitopen{anchor-name:--logitopen}
+.logform{width:300px;max-width:calc(100vw - 32px);padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--pane);color:var(--ink);font-size:14px;white-space:normal;box-shadow:0 8px 24px #0006}
+#logitform{position-anchor:--logitopen}
+.logform:popover-open{display:grid;align-content:start;gap:10px}
+#lognew{position-anchor:--logopen}
+@supports(position-area:bottom){.logform{position-area:bottom span-right;position-try-fallbacks:flip-inline,flip-block;margin:6px 0}}
 /* phones: upwards, away from the output button at the bottom */
-@media(max-width:699px){@supports(position-area:bottom){#lognew{position-area:top span-left}}}
-#lognew label{display:flex;align-items:center;gap:8px;min-height:32px}
-#lognew #logown{width:64px}#lognew #logname{flex:1;min-height:32px;padding:0 9px;font-size:14px}
-@media not all and (pointer:fine){#lognew #logname{min-height:38px;font-size:16px}}
-#lognew .dim{color:var(--dim)}
-#logsay,#logend{margin:0;font-size:14px}
+@media(max-width:699px){@supports(position-area:bottom){.logform{position-area:top span-left}}}
+.logform label{display:flex;align-items:center;gap:8px;min-height:32px}
+.logform .own{width:64px}.logform .name{flex:1;min-height:32px;padding:0 9px;font-size:14px}
+@media not all and (pointer:fine){.logform .name{min-height:38px;font-size:16px}}
+.logform .dim{color:var(--dim)}
+#logsay,#logend,#logwaits,.logform p{margin:0;font-size:14px}
 #logs #logsay{flex:1 1 220px}
 #logs b::before{content:"";display:inline-block;width:.6em;height:.6em;margin-right:.4em;border-radius:50%;background:var(--bad)}
 #mqttsay.bad{color:var(--bad)}

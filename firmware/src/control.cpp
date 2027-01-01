@@ -109,7 +109,8 @@ void Control::tick() {
   if (step < 0 || millis() - stepAt < saved.step[step].secs * 1000) return;
   int next = step + 1;
   if (next >= saved.steps) {
-    if (!loop) return off(FINISHED);
+    if (atEnd == STAY_ON && !resting) return stopSequence();  // the output stays on, and auto-off goes on watching it
+    if (atEnd != LOOP) return off(FINISHED);
     next = 0;
   }
   if (saved.step[next].off() ? resting || rest() : resting ? resume(next) : applyStep(next)) {
@@ -199,8 +200,9 @@ int Control::badStep(const Saved &all, int32_t cut) const {
   return -1;
 }
 
-bool Control::runSequence(bool repeat) {
-  loop = repeat;
+bool Control::runSequence(End then) {
+  atEnd = then;
+  runs++;
   if (!s.on()) {
     stopSequence();  // it may be in an Off step
     return armed = true;

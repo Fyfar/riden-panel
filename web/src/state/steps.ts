@@ -9,7 +9,9 @@ export const editing = signal(false);
 export const imported = signal<Step[] | null>(null);
 /** What is wrong with the file that was picked last. */
 export const refused = signal<Exclude<Content, { steps: Step[] }> | null>(null);
-export const repeat = signal(false);
+/** What comes at the end of the next run, as the board numbers it. */
+export const atEnd = signal(0);
+export const ENDS = ['ONCE', 'LOOP', 'KEEP'];
 
 export const list = () => `:SEQ:LIST ${steps.value.flat().join()}`;
 let last: Promise<unknown> = Promise.resolve(), edits = 0;

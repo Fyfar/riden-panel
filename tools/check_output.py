@@ -1,5 +1,5 @@
 """Tests the output rules on a real board: python3 tools/check_output.py <ip> --nothing-connected
-SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about two minutes. Disconnect everything from the output first."""
+SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about three minutes. Disconnect everything from the output first."""
 import json, socket, sys, threading, time, urllib.request
 from panel import Panel
 
@@ -29,6 +29,8 @@ def near(x, want):
 
 old, old_steps = state(), p.get("/api/sequence")
 assert old["online"] and not old["on"] and old["ovp"] > 6 and old["vmax"] > 6, "needs: output off, cutoff and input above 6 V"
+assert not old["log"]["on"], "a log is running"
+logs = []  # recorded here, deleted at the end
 try:
     for k in range(3):
         p.rule(k, 0, old["auto"][k][1])
@@ -96,6 +98,40 @@ try:
     s = state()
     assert not s["on"] and s["seq"][0] == -1, s
     print("off step: went off, came back on at 5 V, and stayed off after OUTP OFF")
+
+    def logged(end):
+        """Starts two steps of 3 s with a log for them."""
+        p.do(f"SEQ:LIST 3,0.1,3,4,0.1,3;RUN {end}")
+        code, text = p.post("/api/log/start", every=1, time=int(time.time()), sequence=1, name=f"check {end}")
+        assert code == 200, text
+        p.do("OUTP ON")
+        time.sleep(2)
+        s = state()
+        assert s["on"] and s["log"]["on"] and not s["log"]["waits"], s
+        logs.append(s["log"]["id"])
+
+    def log_over():
+        time.sleep(3)
+        s = state()
+        assert not s["log"]["on"] and s["log"]["end"] == 6 and s["log"]["rows"] >= 4, s["log"]
+        return s
+
+    logged("ONCE")
+    t, why = wait_off(10)
+    assert why == 4, why
+    log_over()
+    logged("KEEP")
+    time.sleep(7)
+    s = log_over()
+    assert s["on"] and s["seq"][0] == -1 and near(s["vset"], 4) and near(s["v"], 4), s
+    p.do("OUTP OFF")
+    logged("LOOP")
+    time.sleep(8)
+    s = state()
+    assert s["on"] and s["seq"][0] >= 0 and s["log"]["on"], s
+    p.do("OUTP OFF")
+    assert not log_over()["on"]
+    print("sequence with a log: turned off, stayed on at 4 V, repeated; each log ended with it")
 
     p.do("SEQ:LIST 3,0.1,3,OFF,0,2,5,0.1,3,0,0.1,9;CCST ON;RUN;:OUTP ON")  # with 0 V the supply always reports CC
     time.sleep(9)
@@ -198,6 +234,9 @@ finally:
     else:
         print("COULD NOT CONFIRM THE OUTPUT IS OFF. Switch it off on the supply.")
     p.scpi("SEQ:STOP")
+    p.scpi(f"SEQ:RUN {'LOOP' if old['seq'][4] == 1 else 'ONCE'};STOP")  # what the page offers for the next run
+    for log in logs:
+        p.post("/api/log/delete", id=log)
     p.scpi(f"SEQ:CCST {old['seq'][3]}")
     p.steps(old_steps)
     p.post("/api/port", on=int(old["port"]))

@@ -31,8 +31,8 @@ without internet.
 - Sets voltage, current limit and both cutoffs. Type a value, step a digit, or drag the point on the map.
 - Loads and saves the supply's own memories, M1 to M9.
 - Switches the output off by itself after a set time or charge, or when the current drops.
-- Runs sequences of up to 10 voltage and current steps, with pauses where the output is off. A sequence can also stop when
-  the supply limits the current (CC).
+- Runs sequences of up to 10 voltage and current steps, with pauses where the output is off. At the end the output turns off, stays on
+  or the sequence repeats. It can also stop when the supply limits the current (CC).
 - Runs sequences, auto-off and logs on the board, so you can close the page.
 - Says the output is off only after a new reading from the supply shows it. If the supply ignores the command, you see an
   error and the panel keeps trying.
@@ -58,6 +58,7 @@ all the while, so the chart also shows the lowest and highest in between, and ch
 - Press **Cursors** to see the charge and energy of the log, or drag A and B to measure a part of it.
 - The log notes when the output went on or off and why, trips, changed settings and lost readings. **Add mark** puts a numbered mark of your own.
 - It ends when you stop it, when its space is full, before an update and, if you leave that ticked, when the output turns off.
+- To log a sequence from its start to its end, tick **Log it** in the **Sequence** tab.
 - New logs use free space first and then replace the oldest ones.
 - The CSV file has one reading per line: time, voltage, current, power, charge, energy and mode (CV, CC or OFF). When the mode
   changes between two rows, that moment gets a line of its own.
@@ -142,6 +143,10 @@ address the setup page showed you.
 - **Sequence** runs your steps one after another. Press **Run at next turn-on**, then the output button. **Off** in a step
   switches the output off for that time. The next step switches it back on by itself. **Stop at current limit** ends the sequence and
   switches the output off when the supply limits the current (CC). Each step gets 1.5 seconds to settle first.
+  - **At the end** the output turns off, unless you choose **Repeat** or **Keep output on**. That one counts for a single run. Without auto-off, only
+    the supply's own cutoffs protect an output that stays on once the page is closed.
+  - **Log it** records a log that starts and ends with the sequence, also if you close the page before. The button next to it sets the name and how
+    often to log.
   - **Edit** opens the steps in place of the chart. Changes are kept on the board at once and start nothing.
   - **Export** saves the steps as a CSV file and **Import** reads one, also from a spreadsheet. Your steps stay as they are until you press
     **Accept**. A file looks like this:

@@ -32,7 +32,7 @@ static_assert(sizeof(LogHead) == 32 && sizeof(LogSlot) == 16, "the page reads th
 
 enum LogFlags : uint8_t { L_ON = 1, L_CC = 2, L_NONE = 8, L_KEYPAD = 16 };  // at the end of the row; NONE = no reading during it
 enum LogEvent : uint8_t { E_ON = 1, E_OFF, E_TRIP, E_SET, E_STEP, E_SILENT, E_KEYPAD, E_BACK, E_MARK, E_DROPPED, E_END, E_CC, E_CV, E_NAME };  // E_NAME: up to two, the first slots of a log
-enum LogEnd : uint8_t { END_NONE, END_USER, END_OUTPUT, END_FULL, END_UPDATE, END_FLASH };
+enum LogEnd : uint8_t { END_NONE, END_USER, END_OUTPUT, END_FULL, END_UPDATE, END_FLASH, END_SEQUENCE };
 
 class Log {
  public:
@@ -41,6 +41,9 @@ class Log {
 
   void begin();  // finds the newest log
   const char *start(uint32_t every, uint32_t time, bool withOutput, const char *name = "");  // "" or why not
+  // The same for a log that starts and ends with the sequence that waits or runs now. It waits in RAM, and is forgotten if that run is called off.
+  const char *startWithSequence(uint32_t every, uint32_t time, const char *name = "");
+  uint16_t waits() const { return asked.every; }  // seconds per row of the log that waits for a sequence, 0 = none
   void remove(uint32_t log);  // 0: all. Never the running one. save() does the work
   void stop(LogEnd why);
   bool mark();
@@ -69,6 +72,8 @@ class Log {
   bool removing = false;
   uint32_t removeId = 0, removeAt = 0;  // removeAt: the next sector to look at
   uint8_t bad = 0;                                                // sectors in a row that failed
+  struct { uint16_t every = 0; uint32_t time = 0, askedAt = 0, run = 0; char name[29] = ""; } asked;  // waits for a sequence
+  uint32_t ofRun = 0;  // the run that the log ends with, 0 = none
   LogSlot wait[WAITING];
   uint8_t waiting = 0;
   uint32_t rowAt = 0, waitSince = 0;
@@ -81,6 +86,8 @@ class Log {
   int8_t wasStep = -1;
   bool wasResting = false;
 
+  const char *unfit(uint32_t every, const char *name) const;
+  void follow();
   void clean();
   void closeRow();
   void push(LogSlot &slot);

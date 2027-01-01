@@ -18,20 +18,37 @@ function room(every: number) {
   return next ? `${all} ${t.log.replaces(sectors ? lasts(sectors, every) : '', t.log.day(next.start))}` : all;
 }
 
-function Form() {
-  const choice = useSignal('10'), own = useSignal('120'), output = useSignal(true), name = useSignal(''), { end } = dev.value.log;
-  const every = choice.value == 'own' ? num(own.value) : +choice.value, good = Number.isInteger(every) && every >= 1 && every <= 3600, fits = new TextEncoder().encode(name.value.trim()).length <= LONGEST;
-  return <div id="lognew" popover="auto">
-    <label>{t.log.called} <input id="logname" maxLength={LONGEST} autocomplete="off" placeholder={t.log.optional} value={name.value} onInput={e => { name.value = e.currentTarget.value; }} /></label>
-    <div class="row"><label for="logevery">{t.log.every}</label>
-      <select id="logevery" class="sp" value={choice.value} onChange={e => { choice.value = e.currentTarget.value; }}>
+/** Name and interval of a log that is about to start. */
+export function useLogForm() {
+  const choice = useSignal('10'), own = useSignal('120'), name = useSignal('');
+  const every = choice.value == 'own' ? num(own.value) : +choice.value, text = name.value.trim();
+  const wrong = !Number.isInteger(every) || every < 1 || every > 3600 ? t.log.wrong : new TextEncoder().encode(text).length > LONGEST ? t.log.long28 : '';
+  return { choice, own, name, every, text, wrong };
+}
+
+/** id: what the ids of the fields begin with. */
+export function LogFields({ id, form: { choice, own, name } }: { id: string; form: ReturnType<typeof useLogForm> }) {
+  return <>
+    <label>{t.log.called} <input id={`${id}name`} class="name" maxLength={LONGEST} autocomplete="off" placeholder={t.log.optional} value={name.value} onInput={e => { name.value = e.currentTarget.value; }} /></label>
+    <div class="row"><label for={`${id}every`}>{t.log.every}</label>
+      <select id={`${id}every`} class="sp" value={choice.value} onChange={e => { choice.value = e.currentTarget.value; }}>
         {INTERVALS.map(s => <option key={s} value={s}>{t.log.each(s)}</option>)}<option value="own">{t.log.own}</option>
       </select>
-      {choice.value == 'own' && <label><input id="logown" inputMode="numeric" aria-label={t.log.seconds} value={own.value} onInput={e => { own.value = e.currentTarget.value; }} /> s</label>}
+      {choice.value == 'own' && <label><input id={`${id}own`} class="own" inputMode="numeric" aria-label={t.log.seconds} value={own.value} onInput={e => { own.value = e.currentTarget.value; }} /> s</label>}
     </div>
+  </>;
+}
+
+/** Whether there is room for a log. */
+export const roomFor = (form: ReturnType<typeof useLogForm>) => form.wrong || room(form.every);
+
+function Form() {
+  const form = useLogForm(), output = useSignal(true), { end } = dev.value.log;
+  return <div id="lognew" class="logform" popover="auto">
+    <LogFields id="log" form={form} />
     <label><input type="checkbox" id="logoff" checked={output.value} onChange={e => { output.value = e.currentTarget.checked; }} /> {t.log.output}</label>
-    <p id="logsay" class="dim">{t.log.ended[end]} {!good ? t.log.wrong : fits ? room(every) : t.log.long28}</p>
-    <Act id="logstart" class="pri" disabled={!good || !fits || !link.value.ok} act={() => startLog(every, output.value, name.value.trim())}>{t.log.go}</Act>
+    <p id="logsay" class="dim">{t.log.ended[end]} {roomFor(form)}</p>
+    <Act id="logstart" class="pri" disabled={!!form.wrong || !link.value.ok} act={() => startLog(form.every, output.value, form.text)}>{t.log.go}</Act>
   </div>;
 }
 
@@ -50,8 +67,9 @@ export function DeleteLog({ id }: { id: number }) {
 
 /** The running log, or why the last one ended by itself: nobody may have been looking. */
 export function LogStatus() {
-  const { mqtt, log: { on, end, every, rows, room: left } } = dev.value;
-  if (!on) return end > 2 ? <p id="logend" class="dim">{t.log.ended[end]}</p> : null;
+  const { mqtt, log: { on, end, every, rows, room: left, waits } } = dev.value;
+  if (!on && waits) return <p id="logwaits" class="dim" role="status">{t.log.waits(t.log.each(waits))}</p>;
+  if (!on) return end > 2 && end < 6 ? <p id="logend" class="dim">{t.log.ended[end]}</p> : null;
   return <div id="logs" class="row">
     <p id="logsay" role="status"><b>{t.log.running(t.log.each(every))}</b> <span>{hms(rows * every)}</span> <span class="dim">{t.log.left(t.log.long((left * every) / 60))}</span>
       {mqtt > 0 && <> <span id="mqttsay" class={mqtt > 2 ? 'bad' : 'dim'}>{t.mqtt.status[mqtt]}</span></>}</p>

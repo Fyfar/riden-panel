@@ -275,9 +275,9 @@ static scpi_result_t stopOnCcQ(scpi_t *x) {
   return say(x, "%.0f", q.c.saved.stopOnCc);
 }
 static scpi_result_t runSteps(scpi_t *x) {
-  static const scpi_choice_def_t HOW[] = {{"ONCE", 0}, {"LOOP", 1}, SCPI_CHOICE_LIST_END};
-  int32_t loop = 0;
-  if (!SCPI_ParamChoice(x, HOW, &loop, FALSE) && SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
+  static const scpi_choice_def_t HOW[] = {{"ONCE", ONCE}, {"LOOP", LOOP}, {"KEEP", STAY_ON}, SCPI_CHOICE_LIST_END};
+  int32_t end = ONCE;
+  if (!SCPI_ParamChoice(x, HOW, &end, FALSE) && SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
   if (!ready(x)) return SCPI_RES_ERR;
   Scpi &p = self(x);
   int bad = p.c.badStep(p.dry ? p.checked : p.c.saved, p.want[OVP]);
@@ -288,7 +288,7 @@ static scpi_result_t runSteps(scpi_t *x) {
   }
   ACT(x);
   q.fresh = false;
-  if (q.c.runSequence(loop)) return SCPI_RES_OK;
+  if (q.c.runSequence(End(end))) return SCPI_RES_OK;
   q.failed = true;
   return q.error(SCPI_ERROR_HARDWARE_ERROR, "the supply did not take the change, the output is switched off");
 }

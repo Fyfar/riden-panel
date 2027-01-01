@@ -13,6 +13,8 @@ extern const Field FIELD[FIELDS];
 enum Rule { BY_TIME, BY_CHARGE, BY_CURRENT, RULES };  // minutes, Ah, amps
 enum Why : uint8_t { NONE, RULE_TIME, RULE_CHARGE, RULE_CURRENT, FINISHED, RESTARTED, LINK_LOST, UNCONFIRMED, UPDATING, SEQUENCE_CC };
 
+enum End : uint8_t { ONCE, LOOP, STAY_ON };  // what follows the last step: off, the first step again, or the output stays on
+
 const uint8_t MAX_STEPS = 10;
 const float STEP_OFF = -1;  // as the voltage of a step: the output is off meanwhile
 struct Step {
@@ -37,7 +39,8 @@ class Control {
   float progress[RULES] = {};  // 0..1
   int8_t step = -1;            // running step, -1 = none
   bool armed = false;          // the sequence is approved and starts with the next switch-on
-  bool loop = false;
+  End atEnd = ONCE;            // chosen for each run, never stored
+  uint32_t runs = 0;           // rises with every approval, so that a log knows which run it belongs to
   bool resting = false;        // the output is off for an Off step of the running sequence
   bool released = false;       // silent, so the supply unlocks its keypad
   bool updating = false;       // the firmware is being replaced: the output must stay off
@@ -54,7 +57,8 @@ class Control {
   int badStep(const Saved &q, int32_t cut = -1) const;
   bool fits(const int32_t (&want)[FIELDS]) const;  // false: it would start an approved sequence that is no longer safe
   bool saveMemory(int n);             // stores the settings in use as M1..M9
-  bool runSequence(bool repeat);  // with the output off it only arms
+  bool runSequence(End then);  // with the output off it only arms
+  bool going(uint32_t run) const { return run == runs && (armed || step >= 0); }  // that run waits or is under way
   void stopSequence() { armed = resting = false; step = -1; }
   // The supply locks its keypad while anything talks to it (writing R_LOCK is confirmed but ignored) and unlocks it after
   // 4 to 5 s of silence. Nothing here can act meanwhile, so it is refused while a sequence or auto-off is at work.
