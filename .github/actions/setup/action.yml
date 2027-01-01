@@ -1,5 +1,9 @@
 name: Set up the firmware tools
 description: PlatformIO with its downloads cached, and Node.js with the page's packages
+inputs:
+  cache-platformio:
+    description: Restore PlatformIO's downloads. A release says false and downloads them fresh.
+    default: "true"
 runs:
   using: composite
   steps:
@@ -8,6 +12,7 @@ runs:
     - uses: actions/setup-node@v7
       with: { node-version: "24", cache: npm, cache-dependency-path: web/package-lock.json }
     - uses: actions/cache@v6
+      if: inputs.cache-platformio == 'true'
       with:
         path: ~/.platformio
         key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}

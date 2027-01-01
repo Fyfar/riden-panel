@@ -30,7 +30,7 @@ Changes must keep these:
 
 ## Building the firmware
 
-Install [PlatformIO](https://platformio.org/install/cli) and [Node.js](https://nodejs.org) 22 or newer. Disconnect the board
+Install [PlatformIO](https://platformio.org/install/cli) and [Node.js](https://nodejs.org) 22.12 or newer. Disconnect the board
 from the supply, connect it over USB and run:
 
 ```sh

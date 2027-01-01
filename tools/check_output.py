@@ -18,7 +18,7 @@ def wait_off(limit):
     raise AssertionError(f"still on after {limit} s")
 
 def slow_client():  # sends its request one byte a second
-    k = socket.create_connection((sys.argv[1], 80), 5)
+    k = socket.create_connection((p.ip, 80), 5)
     k.sendall(b"POST /scpi HTTP/1.1\r\nHost: x\r\nX-")
     for _ in range(9):
         k.send(b"a")
@@ -65,20 +65,21 @@ try:
     print(f"auto-off by low current, 10 s: went off after {t:.1f} s")
     p.rule(2, 0, old["auto"][2][1])
 
-    p.do("SEQ:LIST 3,0.1,4,5,0.1,4;RUN")
+    p.do("SEQ:CLE;ADD RAMP,5,0.1,6;ADD HOLD,5,0.1,3;CCST ON;RUN")
     s = state()
     assert s["armed"] and not s["on"]
-    time.sleep(5)
+    time.sleep(3)
     assert not state()["on"], "an approved sequence must wait for the button"
     p.do("OUTP ON")
     s = state()
-    assert s["on"] and s["seq"][0] == 0 and near(s["vset"], 3), s
-    time.sleep(6)
+    assert s["on"] and s["seq"][0] == 0 and s["vset"] < 3, s
+    time.sleep(7)
     s = state()
-    assert s["on"] and s["seq"][0] == 1 and near(s["v"], 5), s
-    t, why = wait_off(8)
+    assert s["on"] and s["seq"][0] == 1 and near(s["v"], 5) and not s["cc"], s
+    t, why = wait_off(6)
     assert why == 4, why
-    print("sequence: waited for the button, ran 3 V then 5 V, finished off")
+    p.do("SEQ:CCST OFF")
+    print("ramp: waited for the button, rose from 0 V to 5 V with stop on CC, finished off")
 
     p.do("SEQ:LIST 3,0.1,4,OFF,0,5,5,0.1,5;RUN")
     p.do("OUTP ON")
@@ -133,13 +134,23 @@ try:
     assert not log_over()["on"]
     print("sequence with a log: turned off, stayed on at 4 V, repeated; each log ended with it")
 
-    p.do("SEQ:LIST 3,0.1,3,OFF,0,2,5,0.1,3,0,0.1,9;CCST ON;RUN;:OUTP ON")  # with 0 V the supply always reports CC
+    p.do("SEQ:LIST 3,0.1,3,OFF,0,2,5,0.1,3,0,0.005,9;CCST ON;RUN;:OUTP ON")  # at 0 V it always reports CC, taken at 5 mA
     time.sleep(9)
     assert state()["seq"][0] in (2, 3), "rising voltage must not count as CC"
     t, why = wait_off(7)
     assert why == 9, why
     p.do("SEQ:CCST OFF")
     print("stop on CC: ran on while the voltage rose, stopped at 0 V")
+
+    p.set(vset=0, iset=0.1)
+    p.do("OUTP ON")
+    time.sleep(1)
+    assert p.do("OUTP:MODE?") == "CV", "without current, CC above 5 mA means nothing"
+    p.set(iset=0.005)
+    assert p.do("OUTP:MODE?") == "CC", "at 5 mA the supply's word is taken"
+    p.do("OUTP OFF")
+    p.set(vset=3.3, iset=0.1)
+    print("CC at 0 V: not shown at 100 mA, shown at 5 mA")
 
     p.do("OUTP ON")
     p.do("SEQ:LIST 3,0.1,3,4,0.1,3;RUN LOOP")

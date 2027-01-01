@@ -25,3 +25,6 @@ export const quart = scale([1, 1.2, 1.6, 2, 4, 6, 8, 10]);
 /** A typed number, with a point or a comma. NaN if it isn't one. */
 export const num = (s: string) => (/^\s*\d*[.,]?\d+\s*$/.test(s) ? parseFloat(s.replace(',', '.')) : NaN);
 export const hms = (s: number) => [s / 3600, (s / 60) % 60, s % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':');
+
+/** Up to 5 mA the supply can read 0 A while it limits, so the board takes its CC flag as it is, and that can be false. */
+export const smallLimit = (amps: number) => amps < 0.0055;

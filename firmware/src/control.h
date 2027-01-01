@@ -71,10 +71,8 @@ class Control {
   bool saveMemory(int n);             // stores the settings in use as M1..M9
   bool runSequence(End then);  // with the output off it only arms
   bool going(uint32_t run) const { return run == runs && (armed || step >= 0); }  // that run waits or is under way
-  void stopSequence() { armed = resting = false; step = -1; }
+  void stopSequence() { armed = resting = false; step = -1; ccSince = 0; }
   bool ramping() const { return step >= 0 && seq.step[step].kind == RAMP; }
-  // While its voltage rises the supply reports CC although nothing limits. Then only a current at the limit counts.
-  bool atLimit() const;
   bool setByRamp(uint16_t v, uint16_t i) const { return glide.any && v == glide.seenV && i == glide.seenI; }
   // The supply locks its keypad while anything talks to it (writing R_LOCK is confirmed but ignored) and unlocks it after
   // 4 to 5 s of silence. Nothing here can act meanwhile, so it is refused while a sequence or auto-off is at work.
@@ -96,6 +94,7 @@ class Control {
   uint32_t stepAt = 0;     // when the running step began by the plan
   uint32_t changedAt = 0;  // and when the supply really had its values
   bool poll(bool all = false);
+  bool atLimit() const;  // the measured current is what the limit allows
   struct Glide {  // the ramp under way
     bool any = false;
     uint16_t v = 0, i = 0;          // the values asked for last

@@ -6,7 +6,7 @@ Allow it first: Settings, "Allow SCPI control over the network". The choice is k
 ```
 $ nc riden.local 5025
 *IDN?
-Riden,RK6006,1234,0.3.0
+Riden,RK6006,1234,0.4.0
 APPL 5,0.5;OUTP ON
 MEAS:ALL?
 5.00,0.123,0.61
@@ -45,7 +45,7 @@ the keypad is free again, unless a log, sequence or auto-off is at work. After `
 | `[SOUR:]CURRent:PROTection <A>`, `?` | over-current cutoff |
 | `VOLTage:PROTection:TRIPped?`, `CURRent:PROTection:TRIPped?` | 1 if that cutoff has switched the output off |
 | `OUTPut ON\|OFF`, `OUTP?` | the output |
-| `OUTPut:MODE?` | `CV`, `CC` or `OFF` |
+| `OUTPut:MODE?` | `CV`, `CC` or `OFF`. `CC` needs the current at the limit; at a limit of 5 mA or less it is the supply's own flag, which can be false |
 | `OUTPut:OFF:REASon?` | `NONE`, `OVP`, `OCP`, `TIME`, `CHARGE`, `CURRENT`, `FINISHED`, `RESTART`, `LINK`, `UNCONFIRMED`, `UPDATE`, `CC` |
 | `OUTPut:PON OFF`, `OUTP:PON?` | the supply's own "output on at power-up"; can only be switched off |
 
@@ -82,7 +82,7 @@ Changes work at once. To spare the board's flash they are saved at most once a m
 | `SEQuence:STEP? [n]` | all steps, or step n, as `SEQ:ADD` takes them: `HOLD,5.00,1.000,10;RAMP,12.00,1.000,60;OFF,5`. One line can ask for 30 steps at most |
 | `SEQuence:LIST <V>,<A>,<s>[,<V>,<A>,<s>...]`, `?` | all steps in one line, without ramps. `OFF` as the voltage keeps the output off for that time: `SEQ:LIST 5,1,10,OFF,0,5`. A line has 400 characters at most, so use `SEQ:ADD` for a long sequence. `SEQ:LIST?` is refused when there is a ramp |
 | `SEQuence:RUN [ONCE\|LOOP\|KEEP]` | with the output off it waits for `OUTP ON`. After the last step the output goes off (`ONCE`, also without a word), the sequence starts again (`LOOP`), or the output stays on with the last values (`KEEP`; after a last `OFF` step it stays off). With `KEEP` auto-off goes on working. Without it, only the supply's own cutoffs protect once the board has disconnected |
-| `SEQuence:CCSTop ON\|OFF`, `?` | on: when the supply limits the current (CC) in a running sequence, the output goes off and the sequence ends. The first 1.5 s of a step don't count, because the supply reports CC for a moment whenever its voltage rises. In a ramp and in that time, only a current that stays at the limit for 1.5 s counts. Kept, also works during a run |
+| `SEQuence:CCSTop ON\|OFF`, `?` | on: when the supply limits the current (CC) in a running sequence, the output goes off and the sequence ends. `CC` is what `OUTPut:MODE?` shows. In a ramp and in the first 1.5 s of a step it has to last 1.5 s. With a limit of 5 mA or less, a false CC can end the sequence. Kept, also works during a run |
 | `SEQuence:STOP` | stops, the output stays as it is |
 | `SEQuence:STATe?` | `IDLE`, `WAIT` or the step number, also in an `OFF` step |
 

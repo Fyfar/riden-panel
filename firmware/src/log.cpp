@@ -198,7 +198,7 @@ void Log::watch() {
   follow();
   if (!active || ending) return;
   bool none = c.released || !s.online();
-  uint8_t state = none ? L_NONE | (c.released ? L_KEYPAD : 0) : !s.on() ? 0 : s.regs[R_CC] && (!c.ramping() || c.atLimit()) ? L_ON | L_CC : L_ON;  // see atLimit()
+  uint8_t state = none ? L_NONE | (c.released ? L_KEYPAD : 0) : !s.on() ? 0 : s.regs[R_CC] ? L_ON | L_CC : L_ON;
   if (none) {
     if (state != (was & ~(L_ON | L_CC))) compare(state);
   } else if (s.lastOk != seen) {

@@ -354,8 +354,33 @@ void off_step_keeps_auto_off_counting() {
   TEST_ASSERT_EQUAL(0, reg[R_ON]);
   TEST_ASSERT_EQUAL(RULE_CHARGE, q.c.why);
 }
+void cc_needs_the_current_at_the_limit() {
+  Rig r;
+  r.run(1), r.set(ON, 1);
+  const auto cc = [&](uint16_t limit, uint16_t i) {
+    reg[R_ISET] = limit, reg[R_I] = i, reg[R_CC] = 1, r.run(1);
+    return int(r.s.regs[R_CC]);
+  };
+  TEST_ASSERT_EQUAL(0, cc(100, 0));  // rising voltage, 0 V, near the input voltage
+  TEST_ASSERT_EQUAL(1, cc(500, 495));
+  TEST_ASSERT_EQUAL(0, cc(500, 400));
+  TEST_ASSERT_EQUAL(1, cc(5, 0));  // at 5 mA or less the supply's word is taken
+  TEST_ASSERT_EQUAL(0, cc(6, 0));
+  reg[R_CC] = 0, reg[R_ISET] = 5, r.run(1);
+  TEST_ASSERT_EQUAL(0, r.s.regs[R_CC]);
+}
+void cc_of_an_earlier_run_is_forgotten() {
+  Rig r;
+  r.run(1), r.c.runSequence(LOOP), r.set(ON, 1);
+  reg[R_I] = 1000, reg[R_CC] = 1, r.run(3), r.set(ON, 0), r.run(5);
+  reg[R_CC] = 0, r.c.saved.stopOnCc = true;
+  r.c.runSequence(LOOP), r.set(ON, 1);
+  reg[R_CC] = 1, r.run(.4), reg[R_CC] = 0, r.run(3);  // charging what is connected
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+}
 void sequence_stops_on_cc_only_if_asked() {
   Rig r;
+  reg[R_I] = 1000;  // at the limit of every step
   r.run(1), reg[R_CC] = 1, r.c.runSequence(LOOP), r.set(ON, 1), r.run(60);
   TEST_ASSERT_TRUE(r.c.step >= 0);
   r.c.saved.stopOnCc = true, r.run(3);  // also while it runs, once the step has settled
@@ -367,6 +392,7 @@ void sequence_stops_on_cc_only_if_asked() {
   TEST_ASSERT_EQUAL(1, reg[R_ON]);
   setUp();
   Rig q;
+  reg[R_I] = 1000;
   q.c.saved.stopOnCc = true;
   offInTheMiddle(q, ONCE);
   reg[R_CC] = 1, q.run(5);  // means nothing while the output is off
@@ -378,6 +404,7 @@ void sequence_stops_on_cc_only_if_asked() {
 }
 void sequence_stop_on_cc_lets_a_step_settle() {
   Rig r;
+  reg[R_I] = 1000;
   r.c.saved.stopOnCc = true;
   r.run(1), r.c.runSequence(LOOP), r.set(ON, 1);
   reg[R_CC] = 1, r.run(0.8), reg[R_CC] = 0, r.run(4);
@@ -389,7 +416,7 @@ void sequence_stop_on_cc_lets_a_step_settle() {
   q.c.saved.stopOnCc = true;
   for (Step &x : q.c.seq.step) x.ms = 1000;
   q.run(1), q.c.runSequence(LOOP), q.set(ON, 1);
-  reg[R_CC] = 1, q.run(6);  // at half the limit: the voltage only rises all the time
+  reg[R_I] = 500, reg[R_CC] = 1, q.run(6);  // at half the limit: the voltage only rises all the time
   TEST_ASSERT_TRUE(q.c.step >= 0);
   reg[R_I] = 996, q.run(3);
   TEST_ASSERT_EQUAL(SEQUENCE_CC, q.c.why);
@@ -795,7 +822,7 @@ void ramps_beyond_the_limits_do_not_start() {
 // limit, current, whether that is the limit: as measured with 4 ohm on 2027-01-01, and with about 4 ohm the day before.
 void only_a_current_at_the_limit_counts_while_the_voltage_rises() {
   const struct { uint16_t limit, i; bool real; } SEEN[] = {{200, 199, true}, {100, 100, true}, {50, 46, true}, {30, 26, true}, {20, 17, true}, {10, 7, true}, {5, 2, true},
-      {400, 396, true}, {400, 376, false}, {1000, 790, false}, {512, 0, false}, {100, 8, false}, {20, 8, false}, {10, 0, false}, {5, 0, false}, {2, 0, false}};
+      {400, 396, true}, {400, 376, false}, {1000, 790, false}, {512, 0, false}, {100, 8, false}, {20, 8, false}, {10, 0, false}, {6, 0, false}, {5, 0, true}, {2, 0, true}};  // 5 mA and less: the supply's word
   for (auto &q : SEEN) {
     setUp();
     Rig r;
@@ -867,6 +894,8 @@ int main() {
   RUN_TEST(switching_on_in_an_off_step_ends_the_sequence);
   RUN_TEST(off_step_that_does_not_go_off_ends_the_sequence);
   RUN_TEST(off_step_keeps_auto_off_counting);
+  RUN_TEST(cc_needs_the_current_at_the_limit);
+  RUN_TEST(cc_of_an_earlier_run_is_forgotten);
   RUN_TEST(sequence_stops_on_cc_only_if_asked);
   RUN_TEST(sequence_stop_on_cc_lets_a_step_settle);
   RUN_TEST(voltage_limits);

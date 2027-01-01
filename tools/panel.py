@@ -1,5 +1,5 @@
 """Talks to a panel over HTTP, for the check scripts."""
-import json, struct, time, urllib.error, urllib.parse, urllib.request
+import json, socket, struct, time, urllib.error, urllib.parse, urllib.request
 
 SETTINGS = {"vset": "VOLT", "iset": "CURR", "ovp": "VOLT:PROT", "ocp": "CURR:PROT", "buzz": "SYST:BEEP:STAT",
             "boot": "OUTP:PON", "light": "DISP:BRIG"}
@@ -17,7 +17,8 @@ def fetch(request, timeout=8):
 
 class Panel:
     def __init__(self, ip):
-        self.ip, self.base = ip, f"http://{ip}"
+        self.ip = socket.gethostbyname(ip)  # once: a Mac takes 5 s to find riden.local, and every request would wait for it
+        self.base = f"http://{self.ip}"
         self.scpi("SYST:REM")  # or the first state would be an old one
 
     def get(self, path):

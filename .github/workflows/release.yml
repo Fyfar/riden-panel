@@ -24,6 +24,7 @@ jobs:
       - name: The tag must match the version in main.cpp
         run: grep -qxF "#define PANEL_VERSION \"${TAG#v}\"" firmware/src/main.cpp
       - uses: ./.github/actions/setup
+        with: { cache-platformio: false } # what people flash is built from fresh downloads
       - run: pio run
       - run: tools/build_installer.sh site
       - uses: actions/upload-pages-artifact@v5
