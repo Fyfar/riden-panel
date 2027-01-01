@@ -20,7 +20,7 @@ function Label() {
   if (!seen.value) return <>{t.output.waiting}</>;
   const [step, all, left] = d.seq;
   if (!d.on && step >= 0) return <>{t.output.resting}<small id="sub">{t.output.rest(step + 1, all, left)}</small>{more}</>;
-  if (!d.on) return <>{t.output.turnOn}<small>{d.armed ? t.output.sequence(d.seq[1], first?.[0], first?.[1]) : t.output.values(fmt('vset', d.vset), fmt('iset', d.iset))}</small>{more}</>;
+  if (!d.on) return <>{t.output.turnOn}<small>{d.armed ? t.output.sequence(d.seq[1], first?.[1], first?.[2], first?.[0] == 'RAMP') : t.output.values(fmt('vset', d.vset), fmt('iset', d.iset))}</small>{more}</>;
   return <>{t.output.on}<small id="sub">{step >= 0 ? t.output.step(step + 1, all, left) : t.output.press}</small>{more}</>;
 }
 

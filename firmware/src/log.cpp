@@ -166,7 +166,7 @@ void Log::compare(uint8_t is) {
   else if (on != wasOn) event(on ? E_ON : E_OFF, on ? 0 : c.why);
   if (on && ((is ^ (wasOn ? was : 0)) & L_CC)) event(is & L_CC ? E_CC : E_CV);
   if (c.step >= 0 && c.step != wasStep) event(E_STEP, c.step + 1);
-  else if (v != wasV || i != wasI) event(E_SET);
+  else if ((v != wasV || i != wasI) && !c.setByRamp(v, i)) event(E_SET);  // a ramp is one event, however long
   was = is, wasV = v, wasI = i, wasTrip = trip, wasStep = c.step;
   if ((wasOn || wasResting) && !on && !c.resting && withOutput) stop(END_OUTPUT);  // an Off step of a sequence is not the end
   wasResting = c.resting;
@@ -195,7 +195,7 @@ void Log::watch() {
   follow();
   if (!active || ending) return;
   bool none = c.released || !s.online();
-  uint8_t state = none ? L_NONE | (c.released ? L_KEYPAD : 0) : !s.on() ? 0 : s.regs[R_CC] ? L_ON | L_CC : L_ON;
+  uint8_t state = none ? L_NONE | (c.released ? L_KEYPAD : 0) : !s.on() ? 0 : s.regs[R_CC] && (!c.ramping() || c.atLimit()) ? L_ON | L_CC : L_ON;  // see atLimit()
   if (none) {
     if (state != (was & ~(L_ON | L_CC))) compare(state);
   } else if (s.lastOk != seen) {

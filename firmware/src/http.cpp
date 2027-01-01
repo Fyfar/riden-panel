@@ -71,7 +71,7 @@ static bool ownHost(AsyncWebServerRequest *r) {
 }
 
 static const char *state() {
-  static char b[1200];  // 1180 at most
+  static char b[1200];  // 1187 at most
   const uint16_t *r = s->regs;
   auto yes = [](bool x) { return x ? "true" : "false"; };
   snprintf_P(b, sizeof b,
@@ -79,7 +79,7 @@ static const char *state() {
                   "\"ovp\":" F100 ",\"ocp\":" F1000 ",\"vin\":" F100 ",\"vmax\":%.2f,\"temp\":%d,\"ah\":" F1000 ",\"wh\":" F1000 ","
                   "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
                   "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
-                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%d,%.0f,%d,%d],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
+                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%u,%.0f,%d,%d,%u],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
                   "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
                   "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d,\"waits\":%u},\"mqtt\":%d,\"addr\":%u}"),
              yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
@@ -89,7 +89,7 @@ static const char *state() {
              r[R_ID], X100(r[R_FIRMWARE]), s->reg32(R_SERIAL), VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0,
              millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetInfo().c_str(),
              c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
-             c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, c->saved.steps, fmax(0, c->secondsLeft()), c->saved.stopOnCc, c->atEnd,
+             c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, unsigned(c->seq.count), fmax(0, c->secondsLeft()), c->saved.stopOnCc, c->atEnd, c->seq.sum(),
              yes(c->armed), yes(c->released), yes(c->saved.stayConnected), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
              yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
              (unsigned long)logger->room(), logger->marks, logger->ended, logger->waits(), mqttStatus(), s->address);
@@ -98,13 +98,12 @@ static const char *state() {
 static Reply stateReply() { return {200, state(), "application/json"}; }
 
 static Reply sendSequence(const Args &) {
+  static const char *const KIND[] = {"HOLD", "RAMP", "OFF"};
   String out = "[";
-  for (int k = 0; k < c->saved.steps; k++) {
+  for (uint32_t k = 0; k < c->seq.count; k++) {
     char b[48];
-    const Step &q = c->saved.step[k];
-    snprintf(b, sizeof b, q.off() ? "%s[\"OFF\"" : "%s[%.2f", k ? "," : "", q.v);
-    out += b;
-    snprintf(b, sizeof b, ",%.3f,%.0f]", q.i, q.secs);
+    const Step &q = c->seq.step[k];
+    snprintf_P(b, sizeof b, PSTR("%s[\"%s\"," F100 "," F1000 ",%.8g]"), k ? "," : "", KIND[q.kind], X100(q.v), X1000(q.i), q.ms / 1000.0);
     out += b;
   }
   return {200, out + "]", "application/json"};
@@ -147,14 +146,14 @@ static Reply handleScpi(const Args &a) {
 // POST /api/port with on=0|1: allow SCPI over TCP.
 static Reply handlePort(const Args &a) {
   c->saved.scpiPort = a.get("on") == "1";
-  storeSaved(c->saved);
+  storeSaved(*c);
   return stateReply();
 }
 
 // POST /api/stay with on=0|1: stay connected to the supply while nobody uses the board.
 static Reply handleStay(const Args &a) {
   c->saved.stayConnected = a.get("on") == "1";
-  storeSaved(c->saved);
+  storeSaved(*c);
   return stateReply();
 }
 

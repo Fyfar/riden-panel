@@ -2,6 +2,7 @@
 #include "storage.h"
 #include <EEPROM.h>
 #include "saver.h"
+#include "stored.h"
 
 const int WIFI_AT = 256;  // behind the settings, with room for them to grow
 const int PASS_AT = 384, TX_AT = 456, MQTT_AT = 464, ADDRESS_AT = 668, SPOT_AT = 676;
@@ -17,6 +18,7 @@ struct Address {
   uint32_t address = 1;
 };
 static_assert(ADDRESS_AT + sizeof(Address) <= SPOT_AT, "the address would overwrite the place of the network");
+static_assert(SPOT_AT + sizeof(Spot) <= STEPS_AT, "the place of the network would overwrite the steps");
 
 static uint32_t erases;
 uint32_t flashErases() { return erases; }
@@ -32,19 +34,20 @@ template <typename T> static bool put(int at, const T &x) {
   return true;
 }
 
-void loadSaved(Saved &out) {
-  EEPROM.begin(SPOT_AT + sizeof(Spot));
-  Saved s;
-  uint32_t magic = s.magic;
-  EEPROM.get(0, s);
-  if (s.magic == 0x524B3031) s.magic = 0x524B3032, s.scpiPort = false;  // saved before there was a port
-  if (s.magic == 0x524B3032) s.magic = 0x524B3033, s.stopOnCc = false;  // saved before a sequence could stop on CC
-  if (s.magic == 0x524B3033) s.magic = magic, s.stayConnected = false;  // saved when the board was always connected
-  if (s.magic == magic && s.steps && s.steps <= MAX_STEPS) out = s;
+void loadSaved(Control &out) {
+  EEPROM.begin(STEPS_AT + sizeof(Steps));
+  loadStored([](int at, auto &x) { EEPROM.get(at, x); }, [](int at, const auto &x) { put(at, x); }, out.saved, out.seq);
 }
 
-static Saver saver([](const Saved &s) { return put(0, s); });
-void storeSaved(const Saved &s) { saver.store(s); }
+// Both records with one erase.
+static Saver saver([](const Kept &k) {
+  Steps old;
+  EEPROM.get(STEPS_AT, old);
+  if (!memcmp(&old, &k.steps, sizeof old)) return put(SAVED_AT, k.saved);
+  EEPROM.put(SAVED_AT, k.saved);
+  return put(STEPS_AT, k.steps);
+});
+void storeSaved(const Control &c) { saver.store(c); }
 void storeLoop() { saver.tick(); }
 void storeNow() { saver.flush(); }
 

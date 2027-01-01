@@ -11,8 +11,8 @@
 .step .do{display:flex;gap:4px}
 .step.wrong input:first-child{border-color:var(--sline)}.step.wrong b{color:var(--bad)}.why{grid-column:2/-1;margin:0;color:var(--bad);font-size:14px}
 #badfile,#fromfile{padding:8px 12px;border:1px solid var(--bad);border-radius:4px;font-size:14px}#fromfile{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-color:var(--sdim)}
-#badfile p,#fromfile p,#locked{margin:0}#fromfile p{flex:1 1 200px}#badfile ul{margin:4px 0 0;padding-left:18px}
-#editor>.row:last-child{font-size:14px}
+#badfile p,#fromfile p,#locked,#ramps{margin:0}#ramps{font-size:14px}#fromfile p{flex:1 1 200px}#badfile ul{margin:4px 0 0;padding-left:18px}
+#editor>.row:has(#add){font-size:14px}
 @media not all and (pointer:fine){#editor button,#editor select,#editor .step input{min-height:44px}#editor select,#editor .step input{font-size:16px}#editor .do button{min-width:44px}}
 /* beside the controls: only the steps scroll, so the output button stays on the screen */
 @media(min-width:700px){#editor{grid-area:trend;height:0;min-height:100%}#steps{flex:1;overflow-y:auto;min-height:44px}}

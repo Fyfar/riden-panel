@@ -31,7 +31,7 @@ without internet.
 - Sets voltage, current limit and both cutoffs. Type a value, step a digit, or drag the point on the map.
 - Loads and saves the supply's own memories, M1 to M9.
 - Switches the output off by itself after a set time or charge, or when the current drops.
-- Runs sequences of up to 10 voltage and current steps, with pauses where the output is off. At the end the output turns off, stays on
+- Runs sequences of up to 30 voltage and current steps, with slow ramps and pauses where the output is off. At the end the output turns off, stays on
   or the sequence repeats. It can also stop when the supply limits the current (CC).
 - Runs sequences, auto-off and logs on the board, so you can close the page.
 - Says the output is off only after a new reading from the supply shows it. If the supply ignores the command, you see an
@@ -141,8 +141,11 @@ address the setup page showed you.
 - **Auto-off** switches the output off after a time, a charge or when the current drops. It works with
   the page closed.
 - **Sequence** runs your steps one after another. Press **Run at next turn-on**, then the output button. **Off** in a step
-  switches the output off for that time. The next step switches it back on by itself. **Stop at current limit** ends the sequence and
+  switches the output off for that time. The next step switches it back on by itself. **Ramp** goes from the step
+  before to its own voltage and limit within its time, in small changes about a second apart. As the first step and after **Off** it starts
+  from 0 V. **Stop at current limit** ends the sequence and
   switches the output off when the supply limits the current (CC). Each step gets 1.5 seconds to settle first.
+  In a ramp, the current has to stay at the limit for 1.5 seconds.
   - **At the end** the output turns off, unless you choose **Repeat** or **Keep output on**. That one counts for a single run. Without auto-off, only
     the supply's own cutoffs protect an output that stays on once the page is closed.
   - **Log it** records a log that starts and ends with the sequence, also if you close the page before. The button next to it sets the name and how
@@ -154,6 +157,7 @@ address the setup page showed you.
     ```csv
     type,volts,amps,seconds
     hold,5,1,10
+    ramp,12,1,60
     off,,,5
     hold,12,0.5,60
     ```

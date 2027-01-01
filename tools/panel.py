@@ -50,7 +50,8 @@ class Panel:
         self.do(f":OUTP:AUTO:{RULES[k]} {value};{RULES[k]}:STAT {int(on)}")
 
     def steps(self, steps):
-        self.do(":SEQ:LIST " + ",".join(str(x) for q in steps for x in q))
+        """Takes what /api/sequence gives."""
+        self.do(":SEQ:CLE" + "".join(";ADD " + ",".join(str(x) for x in (q if q[0] != "OFF" else (q[0], q[3]))) for q in steps))
 
 SECTORS, SECTOR, HEAD, INDEX = 250, 4096, 32, 64  # INDEX: bytes per sector in the index; of the log in flash, see firmware/src/log.h
 

@@ -7,7 +7,7 @@
 
 class Scpi {
  public:
-  Scpi(Supply &supply, Control &control, void (*store)(const Saved &));
+  Scpi(Supply &supply, Control &control, void (*store)(const Control &));
   ~Scpi() { SCPI_ErrorClear(&ctx); }  // errors nobody asked for still hold their texts
   Scpi(const Scpi &) = delete;
   Scpi &operator=(const Scpi &) = delete;
@@ -20,12 +20,15 @@ class Scpi {
   // For the command functions in scpi.cpp
   Supply &s;
   Control &c;
-  void (*store)(const Saved &);
+  void (*store)(const Control &);
   bool dry = false;       // checking only
   bool remote = false;    // the line has asked for the keypad lock before
   bool fresh = false;     // this line has read the supply since the last change
   int32_t want[FIELDS];   // settings not sent yet
-  Saved checked;          // the sequence as this line would leave it
+  bool keep = false;      // this line has changed something to be kept in flash
+  uint32_t told = 0;      // steps that this line asks for
+  Steps checked;          // the sequence as this line would leave it
+  Steps &plan() { return dry ? checked : c.seq; }
   std::string out;
   void stage(int field, int32_t value);
   bool flush();

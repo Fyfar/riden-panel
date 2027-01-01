@@ -102,18 +102,22 @@ void Control::tick() {
     if (now[k] >= 1) return off(Why(RULE_TIME + k));
   }
 
-  if (step < 0 || resting || !s.regs[R_CC]) ccSince = 0;
+  const bool settled = !ramping() && millis() - stepAt >= SETTLE_MS;
+  if (step < 0 || resting || !s.regs[R_CC] || !(settled || atLimit())) ccSince = 0;
   else if (!ccSince) ccSince = stamp();
-  // Lasting CC counts as well, or steps shorter than the settling would never be caught.
-  if (saved.stopOnCc && ccSince && (millis() - stepAt >= SETTLE_MS || millis() - ccSince >= SETTLE_MS)) return off(SEQUENCE_CC);
-  if (step < 0 || millis() - stepAt < saved.step[step].secs * 1000) return;
+  // Lasting CC at the limit counts as well, or ramps and steps shorter than the settling would never be caught.
+  if (saved.stopOnCc && ccSince && (settled || millis() - ccSince >= SETTLE_MS)) return off(SEQUENCE_CC);
+  if (step < 0) return;
+  bool done = millis() - stepAt >= seq.step[step].ms;
+  if (ramping() && !followRamp(done)) return off(UNCONFIRMED);
+  if (!done) return;
   int next = step + 1;
-  if (next >= saved.steps) {
+  if (next >= int(seq.count)) {
     if (atEnd == STAY_ON && !resting) return stopSequence();  // the output stays on, and auto-off goes on watching it
     if (atEnd != LOOP) return off(FINISHED);
     next = 0;
   }
-  if (saved.step[next].off() ? resting || rest() : resting ? resume(next) : applyStep(next)) {
+  if (seq.step[next].kind == REST ? resting || rest() : resting ? resume(next) : applyStep(next)) {
     step = next;
     stepAt = millis();
   } else off(UNCONFIRMED);
@@ -121,7 +125,7 @@ void Control::tick() {
 
 bool Control::fits(const int32_t (&want)[FIELDS]) const {
   bool starts = want[ON] == 1 && armed && want[VSET] < 0 && want[ISET] < 0;  // a manual setting cancels the sequence
-  return !starts || badStep(saved, want[OVP]) < 0;
+  return !starts || badStep(seq, want[OVP]) < 0;
 }
 
 bool Control::change(const int32_t (&want)[FIELDS]) {
@@ -131,7 +135,10 @@ bool Control::change(const int32_t (&want)[FIELDS]) {
     off(why);
     return false;
   }
-  if (want[VSET] >= 0 || want[ISET] >= 0) stopSequence();  // a manual change takes over
+  if (want[VSET] >= 0 || want[ISET] >= 0) {  // a manual change takes over
+    stopSequence();
+    glide.any = false;
+  }
   auto put = [&](int k) { return want[k] < 0 || s.write(FIELD[k].reg, want[k]); };
   // A cutoff moves before its setpoint when rising and after it when falling, so a live output doesn't trip midway.
   auto pair = [&](int set, int cut, uint16_t oldCut) {
@@ -189,18 +196,19 @@ bool Control::saveMemory(int n) {
   return true;
 }
 
-int Control::badStep(const Saved &all, int32_t cut) const {
+// A ramp stays between its ends, and the one before it is checked too.
+int Control::badStep(const Steps &all, int32_t cut) const {
   if (cut < 0) cut = s.prot[0];
-  for (int k = 0; k < all.steps; k++) {
+  for (int k = 0; k < int(all.count); k++) {
     const Step &q = all.step[k];
-    if (q.off() && k > 0 && q.secs >= 1) continue;  // the first step is what the press switches on
-    if (!(q.v >= 0 && q.v <= s.acceptVolts() && lround(q.v * 100) < cut && q.i >= 0 && q.i <= MAX_AMPS + 1e-6 && q.secs >= 1))
-      return k;
+    if (q.kind == REST && k > 0 && q.ms >= 1000) continue;  // the first step is what the press switches on
+    if (q.kind == REST || q.v > s.acceptVolts() * 100 + 1e-6 || q.v >= cut || q.i > MAX_AMPS * 1000 + 1e-6 || q.ms < 1000) return k;
   }
   return -1;
 }
 
 bool Control::runSequence(End then) {
+  if (!seq.count) return false;
   atEnd = then;
   runs++;
   if (!s.on()) {
@@ -229,9 +237,50 @@ bool Control::taken(const int32_t (&want)[FIELDS]) {
   return false;
 }
 
-// Lowers the current limit before touching the voltage, and raises it after.
+// Measured with 4 ohm and limits from 3 to 400 mA: at a real limit the current is at most 4 mA below it. CC that means nothing came
+// with at least 12 mA less, but for limits of 10 mA and below, where no current at all would be within the margin. Of 2 mA the supply shows 0.
+bool Control::atLimit() const {
+  const int limit = s.regs[R_ISET], i = s.regs[R_I], margin = limit > 250 ? limit / 50 : 5;
+  return i > 0 && i + margin >= limit;
+}
+
+// A ramp goes on from where the step before it ended. First, also in each round, and after an Off step it starts from 0 V.
+void Control::startOf(int n, uint16_t &v, uint16_t &i) const {
+  const Step &q = seq.step[n], *before = n ? &q - 1 : nullptr;
+  const bool zero = !before || before->kind == REST;
+  v = q.kind == HOLD ? q.v : zero ? 0 : before->v;
+  i = q.kind == HOLD || zero ? q.i : before->i;
+}
+
 bool Control::applyStep(int n) {
-  uint16_t v = lround(saved.step[n].v * 100), i = lround(saved.step[n].i * 1000);
+  uint16_t v, i;
+  startOf(n, v, i);
+  if (!apply(v, i)) return false;
+  glide = Glide();
+  if (seq.step[n].kind == RAMP) glide.any = true, glide.v = glide.seenV = v, glide.i = glide.seenI = i;
+  return true;
+}
+
+// One change a second, by the time since the step began. Each has to show in the next readings, or the output goes off.
+// done: the time is over. Stays true only once the supply has shown the last values.
+bool Control::followRamp(bool &done) {
+  const bool shown = s.regs[R_VSET] == glide.v && s.regs[R_ISET] == glide.i;
+  if (shown) glide.misses = 0, glide.seenV = glide.v, glide.seenI = glide.i;
+  else if (++glide.misses > 3) return false;
+  const Step &q = seq.step[step];
+  const uint32_t t = millis() - stepAt, second = t / 1000;
+  const double part = done ? 1 : double(t) / q.ms;
+  done = done && shown && glide.v == q.v && glide.i == q.i;
+  if (done || (shown && second == glide.second && part < 1)) return true;
+  uint16_t v, i;
+  startOf(step, v, i);
+  glide.v = lround(v + (q.v - v) * part), glide.i = lround(i + (q.i - i) * part), glide.second = second;
+  const bool newV = glide.v != s.regs[R_VSET], newI = glide.i != s.regs[R_ISET], down = glide.i < s.regs[R_ISET];
+  return (!newI || !down || s.write(R_ISET, glide.i)) && (!newV || s.write(R_VSET, glide.v)) && (!newI || down || s.write(R_ISET, glide.i));
+}
+
+// Lowers the current limit before touching the voltage, and raises it after.
+bool Control::apply(uint16_t v, uint16_t i) {
   if (!(i < s.regs[R_ISET] ? s.write(R_ISET, i) && s.write(R_VSET, v) : s.write(R_VSET, v) && s.write(R_ISET, i))) return false;
   int32_t want[FIELDS];
   for (int32_t &w : want) w = -1;
@@ -253,7 +302,7 @@ bool Control::rest() {
 }
 
 bool Control::resume(int n) {
-  if (updating || badStep(saved) >= 0 || !applyStep(n) || !resting) return false;  // the limits may have changed since the start
+  if (updating || badStep(seq) >= 0 || !applyStep(n) || !resting) return false;  // the limits may have changed since the start
   resting = false;
   return s.write(R_ON, 1) && (poll(true) || poll(true) || poll(true)) && !pendingOff;
 }

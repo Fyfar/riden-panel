@@ -4,6 +4,7 @@
 // - Anything unusual switches it off: a restart, a lost link, an unconfirmed change, an update.
 // - A change we refuse ourselves changes nothing.
 #pragma once
+#include <math.h>
 #include "supply.h"
 
 enum { VSET, ISET, OVP, OCP, ON, BOOT, BUZZ, LIGHT, FIELDS };
@@ -15,18 +16,27 @@ enum Why : uint8_t { NONE, RULE_TIME, RULE_CHARGE, RULE_CURRENT, FINISHED, RESTA
 
 enum End : uint8_t { ONCE, LOOP, STAY_ON };  // what follows the last step: off, the first step again, or the output stays on
 
-const uint8_t MAX_STEPS = 10;
-const float STEP_OFF = -1;  // as the voltage of a step: the output is off meanwhile
-struct Step {
-  float v, i, secs;
-  bool off() const { return v < 0; }
+const uint8_t MAX_STEPS = 30;
+enum Kind : uint8_t { HOLD, RAMP, REST };  // RAMP goes to its values within its time. REST: the output is off meanwhile
+struct Step {  // V x100, A x1000, as the supply takes them
+  uint16_t v, i;
+  uint32_t kind : 2, ms : 30;
+  static Step of(Kind kind, double v, double i, double secs) { return {uint16_t(lround(v * 100)), uint16_t(lround(i * 1000)), kind, uint32_t(lround(secs * 1000))}; }
+  static Step hold(double v, double i, double secs) { return of(HOLD, v, i, secs); }
+  static Step ramp(double v, double i, double secs) { return of(RAMP, v, i, secs); }
+  static Step rest(double secs) { return of(REST, 0, 0, secs); }
+};
+static_assert(sizeof(Step) == 8, "they are stored like this, and the page sums them up");
+struct Steps {  // kept in flash
+  uint32_t magic = 0x53455131;
+  uint32_t count = 3;
+  Step step[MAX_STEPS] = {{500, 1000, HOLD, 10000}, {900, 1000, HOLD, 10000}, {1200, 1000, HOLD, 10000}};
+  uint16_t sum() const { return crc16(reinterpret_cast<const uint8_t *>(step), count * sizeof(Step)); }  // tells a page that they have changed
 };
 struct Saved {  // kept in flash
-  uint32_t magic = 0x524B3034;
+  uint32_t magic = 0x524B3035;
   bool ruleOn[RULES] = {false, false, false};
   float ruleVal[RULES] = {60, 2, 0.1};
-  uint8_t steps = 3;
-  Step step[MAX_STEPS] = {{5, 1, 10}, {9, 1, 10}, {12, 1, 10}};
   bool scpiPort = false;  // SCPI over TCP has to be allowed first
   bool stopOnCc = false;  // a running sequence ends, output off, when the supply limits the current
   bool stayConnected = false;  // also while nobody uses the board; the supply's keypad stays locked then
@@ -36,6 +46,7 @@ class Control {
  public:
   explicit Control(Supply &supply) : s(supply) {}
   Saved saved;
+  Steps seq;
   float progress[RULES] = {};  // 0..1
   int8_t step = -1;            // running step, -1 = none
   bool armed = false;          // the sequence is approved and starts with the next switch-on
@@ -54,12 +65,16 @@ class Control {
   bool offPending() const { return pendingOff; }
   void setRule(Rule r, bool on, float value);
   // The first step the supply can't do safely, -1 = all fine. cut: the over-voltage cutoff about to be set, if any.
-  int badStep(const Saved &q, int32_t cut = -1) const;
+  int badStep(const Steps &q, int32_t cut = -1) const;
   bool fits(const int32_t (&want)[FIELDS]) const;  // false: it would start an approved sequence that is no longer safe
   bool saveMemory(int n);             // stores the settings in use as M1..M9
   bool runSequence(End then);  // with the output off it only arms
   bool going(uint32_t run) const { return run == runs && (armed || step >= 0); }  // that run waits or is under way
   void stopSequence() { armed = resting = false; step = -1; }
+  bool ramping() const { return step >= 0 && seq.step[step].kind == RAMP; }
+  // While its voltage rises the supply reports CC although nothing limits. Then only a current at the limit counts.
+  bool atLimit() const;
+  bool setByRamp(uint16_t v, uint16_t i) const { return glide.any && v == glide.seenV && i == glide.seenI; }
   // The supply locks its keypad while anything talks to it (writing R_LOCK is confirmed but ignored) and unlocks it after
   // 4 to 5 s of silence. Nothing here can act meanwhile, so it is refused while a sequence or auto-off is at work.
   bool canRelease() const;
@@ -70,7 +85,7 @@ class Control {
   void wake();  // connects now, unless somebody has disconnected
   volatile uint32_t usedAt = 0;  // stamp() of the last page, script or work, 0 = none. Also set by the HTTP handlers
   bool byUser = false;           // released because somebody asked for it
-  double secondsLeft() const { return step < 0 ? 0 : saved.step[step].secs - (millis() - stepAt) / 1000.0; }
+  double secondsLeft() const { return step < 0 ? 0 : (seq.step[step].ms - double(millis() - stepAt)) / 1000; }
   uint32_t secondsOn() const { return s.on() ? (millis() - onSince) / 1000 : 0; }
 
  private:
@@ -78,7 +93,17 @@ class Control {
   bool wasOn = false, pendingOff = false;
   uint32_t resumedAt = 0, onSince = 0, mahSeen = 0, mahUsed = 0, lowSince = 0, stepAt = 0, ccSince = 0;
   bool poll(bool all = false);
-  bool applyStep(int n);
+  struct Glide {  // the ramp under way
+    bool any = false;
+    uint16_t v = 0, i = 0;          // the values asked for last
+    uint16_t seenV = 0, seenI = 0;  // and the last ones that the supply has shown
+    uint32_t second = 0;            // of the ramp, when they were asked for
+    uint8_t misses = 0;             // readings in a row with other values
+  } glide;
+  bool apply(uint16_t v, uint16_t i);
+  void startOf(int n, uint16_t &v, uint16_t &i) const;  // where step n begins
+  bool applyStep(int n);                                // the beginning of step n
+  bool followRamp(bool &done);
   bool rest();         // switches off for an Off step
   bool resume(int n);  // switches back on after it
   bool seenOff();
