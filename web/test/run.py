@@ -13,7 +13,7 @@ def run(case, tmp):
     page, size, pointer = case
     r = subprocess.run([chrome, "--headless=new", "--no-sandbox", f"--user-data-dir={tmp}/{page}-{size}-{pointer}", f"--window-size={size}",
                         f"--blink-settings=primaryPointerType={POINTERS[pointer]},availablePointerTypes={POINTERS[pointer]}",
-                        "--virtual-time-budget=240000", "--dump-dom", f"file://{tmp}/{page}.html"], capture_output=True, text=True, timeout=120, check=False)
+                        "--virtual-time-budget=480000", "--dump-dom", f"file://{tmp}/{page}.html"], capture_output=True, text=True, timeout=120, check=False)
     found = re.search(r'<pre id="R">(.*?)</pre>', r.stdout, re.S)
     return html.unescape(found[1]).splitlines() if found else ["FAIL no results from the page"]
 

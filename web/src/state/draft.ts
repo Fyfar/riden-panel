@@ -22,6 +22,8 @@ export function setAsk(on: boolean) {
 }
 
 export const want = (k: Key) => draft.value[k] ?? dev.value[k];
+/** The most a field takes now: the voltage has to stay below the cutoff and within what the input allows. */
+export const top = (k: Key) => (k == 'vset' ? Math.max(0, Math.min(FIELD.vset.max, dev.value.vmax, +(want('ovp') - 0.01).toFixed(2))) : FIELD[k].max);
 export const staged = computed(() => KEYS.filter(k => k in draft.value));
 /** It would switch a live output off, so it waits for Apply. */
 const trips = () => !!dev.value.on && want('vset') >= want('ovp');
