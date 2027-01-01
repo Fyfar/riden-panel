@@ -91,9 +91,9 @@ size_t connectPacket(uint8_t *out, size_t size, const Mqtt &m, const char *id) {
 typedef char Name[12];
 static const Name EVENTS[] PROGMEM = {"", "on", "off", "trip", "set", "step", "silent", "keypad", "back", "mark", "dropped", "end", "cc", "cv"};
 static const Name WHY[] PROGMEM = {"", "time", "charge", "current", "finished", "restarted", "link", "unconfirmed", "update", "cc"};
-static const Name ENDS[] PROGMEM = {"", "user", "output", "full", "update", "flash"};
+static const Name ENDS[] PROGMEM = {"", "user", "output", "full", "update", "flash", "sequence"};
 static const Name TRIPS[] PROGMEM = {"", "ovp", "ocp", "other"};
-static_assert(sizeof EVENTS / sizeof *EVENTS == E_CV + 1 && sizeof WHY / sizeof *WHY == SEQUENCE_CC + 1 && sizeof ENDS / sizeof *ENDS == END_FLASH + 1, "a name is missing");
+static_assert(sizeof EVENTS / sizeof *EVENTS == E_CV + 1 && sizeof WHY / sizeof *WHY == SEQUENCE_CC + 1 && sizeof ENDS / sizeof *ENDS == END_SEQUENCE + 1, "a name is missing");
 
 template <size_t N> static const char *name(Name &out, const Name (&names)[N], unsigned k) {
   memcpy_P(out, names[k < N ? k : N - 1], sizeof out);

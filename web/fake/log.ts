@@ -2,7 +2,7 @@
 import { crc16, HEAD, SECTOR, SECTORS, SLOT, SLOTS } from '../src/log';
 
 export const area = new Uint8Array(SECTORS * SECTOR).fill(0xff);
-export const log = { on: false, id: 0, every: 0, start: 0, rows: 0, room: SECTORS * SLOTS, marks: 0, end: 0 };
+export const log = { on: false, id: 0, every: 0, start: 0, rows: 0, room: SECTORS * SLOTS, marks: 0, end: 0, waits: 0 };
 let seq = 0, sector = -1, used = SLOTS, nth = 0, stopWithOutput = false, first = -1;
 
 function put(slot: Uint8Array) {

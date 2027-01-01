@@ -454,6 +454,116 @@ void a_listener_hears_every_slot() {
   TEST_ASSERT_EQUAL(END_USER, end.event.value);
 }
 
+// A log that was asked for with the sequence, with the real rules. The steps: 5 V, off, 12 V, 3 s each.
+struct Run {
+  Supply s;
+  Control c{s};
+  Log log{s, c};
+  Run() {
+    c.saved.steps = 3;
+    for (int k = 0; k < 3; k++) c.saved.step[k] = {k == 1 ? STEP_OFF : k ? 12.f : 5.f, 1, 3};
+    log.begin(), run(2);
+  }
+  void run(double seconds) {
+    for (unsigned long end = now + seconds * 1000; now < end; now += 400) c.tick(), log.watch(), log.save(c.offPending());
+  }
+  void press(int on) {
+    int32_t want[FIELDS];
+    for (auto &w : want) w = -1;
+    want[ON] = on;
+    c.change(want);
+  }
+  void ask(uint32_t every = 1) { TEST_ASSERT_EQUAL_STRING("", log.startWithSequence(every, 1000, "both")); }
+};
+void a_log_starts_and_ends_with_the_sequence() {
+  for (End end : {ONCE, STAY_ON}) {
+    setUp();
+    Run r;
+    TEST_ASSERT_TRUE(*r.log.startWithSequence(1, 1000));  // there is no sequence
+    r.c.runSequence(end);
+    TEST_ASSERT_TRUE(*r.log.startWithSequence(0, 1000) && *r.log.startWithSequence(1, 1000, "12345678901234567890123456789"));
+    r.ask(), r.run(100);
+    TEST_ASSERT_EQUAL(1, r.log.waits());
+    TEST_ASSERT_TRUE(!r.log.running() && !flashOps);
+    r.press(1), r.run(5);
+    TEST_ASSERT_TRUE(r.log.running() && !r.log.waits());
+    TEST_ASSERT_UINT32_WITHIN(2, 1101, r.log.startTime);
+    r.run(25);
+    TEST_ASSERT_FALSE(r.log.running());
+    TEST_ASSERT_EQUAL(END_SEQUENCE, r.log.ended);
+    TEST_ASSERT_EQUAL(end == STAY_ON, reg[R_ON]);
+    TEST_ASSERT_EQUAL_STRING("both", nameOf(r.log, r.log.id).c_str());
+    Read x(r.log, r.log.id);
+    TEST_ASSERT_UINT32_WITHIN(3, 11, x.rows.size());  // three steps and what switching takes
+    TEST_ASSERT_EQUAL_STRING(end == STAY_ON ? "name off step2 on step3 end6" : "name off step2 on step3 off4 end6", x.kinds().c_str());
+    uint32_t id = r.log.id;
+    r.run(30);
+    TEST_ASSERT_EQUAL(id, r.log.id);
+  }
+}
+void a_log_asked_for_during_the_sequence_starts_at_once() {
+  Run r;
+  r.press(1), r.c.runSequence(LOOP), r.run(2), r.ask();
+  TEST_ASSERT_TRUE(r.log.running() && !r.log.waits());
+  TEST_ASSERT_EQUAL(1000, r.log.startTime);
+  r.run(60);
+  TEST_ASSERT_TRUE(r.log.running());
+  while (r.c.step) r.run(.4);  // with the output on
+  r.c.stopSequence(), r.c.runSequence(ONCE), r.ask();  // at once, while the last one is still being saved
+  r.run(4);
+  TEST_ASSERT_TRUE(r.log.running());
+  TEST_ASSERT_EQUAL(2, r.log.id);
+  r.c.runSequence(ONCE), r.run(3);  // again, without a log. It was in its Off step, so it waits
+  TEST_ASSERT_TRUE(!r.log.running() && !r.log.waits() && r.c.armed);
+}
+void a_waiting_log_goes_with_its_sequence() {
+  for (int how = 0; how < 5; how++) {
+    setUp();
+    Run r;
+    r.c.runSequence(ONCE), r.ask();
+    if (how == 0) r.c.stopSequence();
+    if (how == 1) r.press(0);
+    if (how == 2) r.c.runSequence(ONCE);
+    if (how == 3) r.c.stopSequence(), r.c.runSequence(ONCE);  // both before anybody looks
+    if (how == 4) reg[R_ON] = 1;                              // on by the supply itself, which cancels the sequence
+    r.run(2);
+    TEST_ASSERT_EQUAL_MESSAGE(0, r.log.waits(), std::to_string(how).c_str());
+    if (how < 4) r.press(1);
+    r.run(30);
+    TEST_ASSERT_TRUE(!r.log.running() && !r.log.id && !flashOps);
+  }
+}
+void a_log_by_hand_replaces_the_waiting_one() {
+  Run r;
+  r.c.runSequence(ONCE), r.ask(), r.log.start(1, 9, false), r.run(3);
+  TEST_ASSERT_TRUE(*r.log.startWithSequence(1, 1000));
+  r.press(1), r.run(60);
+  TEST_ASSERT_TRUE(r.log.running() && !r.log.waits());  // and doesn't end with the sequence
+  TEST_ASSERT_EQUAL(9, r.log.startTime);
+  r.log.stop(END_USER), r.run(3), r.c.runSequence(ONCE), r.press(1), r.run(3);
+  TEST_ASSERT_FALSE(r.log.running());
+}
+void a_log_with_a_sequence_waits_for_the_output_to_be_off() {
+  Run r;
+  r.c.runSequence(ONCE), r.ask(), r.press(1), r.run(2);
+  ignoreReg = R_ON, r.c.off(NONE), r.run(20);
+  TEST_ASSERT_TRUE(r.c.step == -1 && reg[R_ON] && r.log.running());
+  ignoreReg = -1, r.run(5);
+  TEST_ASSERT_EQUAL(0, reg[R_ON]);
+  TEST_ASSERT_EQUAL(END_SEQUENCE, r.log.ended);
+  std::string all = Read(r.log, r.log.id).kinds();
+  TEST_ASSERT_EQUAL_STRING("off end6", all.substr(all.size() - 8).c_str());
+}
+void a_log_that_fails_leaves_the_sequence_alone() {
+  Run r;
+  flashBad = [](uint32_t) { return true; };
+  r.c.runSequence(ONCE), r.ask(), r.press(1), r.run(6);
+  TEST_ASSERT_TRUE(!r.log.running() && r.c.step >= 0);
+  TEST_ASSERT_EQUAL(END_FLASH, r.log.ended);
+  r.run(20);
+  TEST_ASSERT_EQUAL(FINISHED, r.c.why);
+}
+
 // When the output and the voltage change while the real rules run, with a log every so many seconds or without one.
 static std::string timeline(int what, uint32_t every) {
   setUp();
@@ -476,7 +586,7 @@ static std::string timeline(int what, uint32_t every) {
   if (every) log.start(every, 9, false);
   if (what == 0) c.setRule(BY_TIME, true, 2);
   if (what == 1) c.setRule(BY_CURRENT, true, 0.8);
-  if (what == 2) c.runSequence(true);
+  if (what == 2) c.runSequence(LOOP);
   c.change(press);
   run(100);
   if (what == 3) dead = true, run(20), dead = false;
@@ -539,6 +649,12 @@ int main() {
   RUN_TEST(the_running_log_is_not_deleted);
   RUN_TEST(deleting_waits_and_survives_a_power_cut);
   RUN_TEST(a_listener_hears_every_slot);
+  RUN_TEST(a_log_starts_and_ends_with_the_sequence);
+  RUN_TEST(a_log_asked_for_during_the_sequence_starts_at_once);
+  RUN_TEST(a_waiting_log_goes_with_its_sequence);
+  RUN_TEST(a_log_by_hand_replaces_the_waiting_one);
+  RUN_TEST(a_log_with_a_sequence_waits_for_the_output_to_be_off);
+  RUN_TEST(a_log_that_fails_leaves_the_sequence_alone);
   RUN_TEST(the_page_reads_this_layout);
   RUN_TEST(rules_act_at_the_same_time_with_a_log);
   return UNITY_END();
