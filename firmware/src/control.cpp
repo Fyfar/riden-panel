@@ -6,6 +6,7 @@ const uint32_t LOW_CURRENT_MS = 10000;  // how long the current must stay low
 const uint32_t SETTLE_MS = 1500;        // the supply reports CC for up to 0.8 s while its voltage rises, even without a load
 const uint32_t UNUSED_MS = 30000;       // a page asks twice a second, but not while it is hidden
 const uint32_t LINK_LOST_MS = 5000;     // longer than any run of our own requests
+const uint16_t SMALL_LIMIT = 5;         // mA: up to here a real CC can read 0 A, so the supply's word is taken
 
 double Control::maxOf(int field) const {
   // BOOT is "switch the output on at power-up": it can only be cleared.
@@ -16,6 +17,8 @@ double Control::maxOf(int field) const {
 bool Control::poll(bool all) {
   uint32_t before = resumedAt ? resumedAt : s.lastOk;
   if (!s.poll(all || resumedAt)) return false;
+  // The supply also reports CC while nothing limits. Put right here, so that everything that reads it agrees.
+  s.regs[R_CC] = s.regs[R_CC] && (s.regs[R_ISET] <= SMALL_LIMIT || atLimit());
   resumedAt = 0;
   if (resting && (s.on() || s.regs[R_PROTECT])) {  // not our doing: the sequence ends
     stopSequence();
@@ -103,9 +106,9 @@ void Control::tick() {
   }
 
   const bool settled = !ramping() && millis() - changedAt >= SETTLE_MS;
-  if (step < 0 || resting || !s.regs[R_CC] || !(settled || atLimit())) ccSince = 0;
+  if (step < 0 || resting || !s.regs[R_CC]) ccSince = 0;
   else if (!ccSince) ccSince = stamp();
-  // Lasting CC at the limit counts as well, or ramps and steps shorter than the settling would never be caught.
+  // Lasting CC counts as well, or ramps and steps shorter than the settling would never be caught.
   if (saved.stopOnCc && ccSince && (settled || millis() - ccSince >= SETTLE_MS)) return off(SEQUENCE_CC);
   if (step < 0) return;
   const uint32_t t = millis() - stepAt;

@@ -146,7 +146,7 @@ address the setup page showed you.
   before to its own voltage and limit within its time, in small changes about a second apart. As the first step and after **Off** it starts
   from 0 V. **Stop at current limit** ends the sequence and
   switches the output off when the supply limits the current (CC). Each step gets 1.5 seconds to settle first.
-  In a ramp, the current has to stay at the limit for 1.5 seconds.
+  In a ramp, CC has to last 1.5 seconds. See [Good to know](#good-to-know) for what CC means here.
   - **At the end** the output turns off, unless you choose **Repeat** or **Keep output on**. That one counts for a single run. Without auto-off, only
     the supply's own cutoffs protect an output that stays on once the page is closed.
   - **Log it** records a log that starts and ends with the sequence, also if you close the page before. The button next to it sets the name and how
@@ -213,6 +213,12 @@ Anyone nearby can read the password `ridenpanel` here and control your supply wh
 
 ## Good to know
 
+- The supply also reports CC while nothing limits the current, for example while its voltage rises or at 0 V. The panel
+  shows CC only when the current is at the limit too. What that can't do:
+  - At a limit of 5 mA or less the supply can read 0 A, so the panel takes its CC as it is. It can be false, and
+    **Stop at current limit** then ends a sequence for nothing.
+  - At limits up to about 15 mA, a short false CC can still show while the voltage rises.
+  - Checked with resistive loads up to 1 A. Higher limits and capacitive loads are not checked.
 - The panel shows about two readings a second, because the supply's connection is slow.
 - Settings has the board's Wi-Fi transmit power, under **Advanced**. If too little cuts it off, it goes back to full power after 3 minutes.
 - SCPI over the network is off until you allow it in Settings, under **Advanced**.

@@ -223,7 +223,7 @@ void sequence_stop_on_cc() {
   TEST_ASSERT_EQUAL(before + 1, stored);
   REFUSED("SEQ:CCST OFF;:FOO", "-113,");
   DO("SEQ:LIST 3,1,5;RUN;:OUTP ON");
-  reg[R_CC] = 1, r.run(3);
+  reg[R_I] = 1000, reg[R_CC] = 1, r.run(3);
   ASK("OUTP?;OUTP:OFF:REAS?;:SEQ:STAT?;CCST?", "0;CC;IDLE;1\n");
 }
 void waiting_sequence_beyond_new_limits() {

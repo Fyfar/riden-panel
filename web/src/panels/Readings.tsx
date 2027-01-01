@@ -1,5 +1,5 @@
 import type { Dev } from '../api';
-import { fmt, hms } from '../format';
+import { fmt, hms, smallLimit } from '../format';
 import { dev, link, released, seen } from '../state/supply';
 import { t } from '../text/en';
 import '../styles/readings.css';
@@ -12,7 +12,7 @@ function state(d: Dev): [mode: string, look: string, say: string] {
   if (d.protect) return [t.mode.tripped, 'trip', t.say.tripped(trip(d))];
   if (!d.on && d.seq[0] >= 0) return [t.mode.off, '', t.say.rest];
   if (!d.on) return [t.mode.off, '', (t.say.why[d.why] ?? '') + t.say.off];
-  if (d.cc) return [t.mode.cc, 'cc', t.say.cc(fmt('iset', d.iset))];
+  if (d.cc) return [t.mode.cc, 'cc', smallLimit(d.iset) ? t.say.ccSmall : t.say.cc(fmt('iset', d.iset))];
   const low = d.vset > d.vmax - 1 && d.v < d.vset - 0.1;
   return [t.mode.cv, 'cv', low ? t.say.low(fmt('vset', d.vset), d.v.toFixed(2)) : t.say.cv(fmt('vset', d.vset), Math.max(0, d.iset - d.i).toFixed(1))];
 }

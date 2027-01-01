@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { FIELD, fmt, type Key } from '../format';
+import { FIELD, fmt, smallLimit, type Key } from '../format';
 import { ask, blocked, commit, draft, sending, stage, staged, top, undo, waiting, want } from '../state/draft';
 import { dev, seen } from '../state/supply';
 import { t } from '../text/en';
@@ -101,6 +101,12 @@ function atTop() {
   return want('ovp') <= d.vmax ? t.set.belowCutoff(fmt('vset', most)) : t.set.byInput(fmt('vset', most));
 }
 
+/** What to know about the values as they stand, while there is no problem. */
+function hint(show: boolean) {
+  if (seen.value && smallLimit(want('iset'))) return t.set.smallLimit;
+  return atTop() || (seen.value && !show && (ask.value ? t.set.asks : t.set.atOnce));
+}
+
 function Bar() {
   const d = dev.value, show = waiting.value;
   const problem = !seen.value ? '' : blocked() ? t.set.blocked(d.vin.toFixed(2), d.vmax.toFixed(2))
@@ -109,7 +115,7 @@ function Bar() {
     : staged.value.map(k => `${fmt(k, draft.value[k]!)} ${FIELD[k].unit}`).join(', ');
   return <div id="bar" class={show ? 'dirty' : ''}>
     <p id="warn" role="alert" class={problem ? 'bad' : ''}>{problem}</p>
-    <p id="note">{!problem && (atTop() || (seen.value && !show && (ask.value ? t.set.asks : t.set.atOnce)))}</p>
+    <p id="note">{!problem && hint(show)}</p>
     <Act class="pri" id="apply" hidden={!show} disabled={blocked()} busy={sending.value} act={commit}>{(d.on ? t.set.applyLive : t.set.apply) + what}</Act>
     <button id="undo" hidden={!show} onClick={undo}>{t.set.undo}</button>
   </div>;

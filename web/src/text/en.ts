@@ -36,6 +36,7 @@ export const t = {
     off: 'Output is off.',
     rest: 'Output is off for this step. The sequence goes on by itself and may switch it back on.',
     cc: (x: string) => `Holding current at ${x} A. The load wants more, so the voltage has dropped.`,
+    ccSmall: 'The supply reports CC. At a limit of 5 mA or less this may be false.',
     low: (set: string, v: string) => `The input is too low for ${set} V, so the output stays at ${v} V.`,
     cv: (x: string, room: string) => `Holding voltage at ${x} V. The load can take ${room} A more before the limit.`,
   },
@@ -58,6 +59,7 @@ export const t = {
     apply: 'Apply: ', applyLive: 'Apply to live output: ', changes: (n: number) => `${n} changes`, undo: 'Undo',
     blocked: (vin: string, max: string) => `With ${vin} V in, the voltage can be set to ${max} V at most.`,
     byInput: (max: string) => `The voltage can be set to ${max} V at most with this input voltage.`,
+    smallLimit: 'At a limit of 5 mA or less, CC may show although nothing limits the current.',
     belowCutoff: (max: string) => `The voltage can be set to ${max} V at most, to stay below the over-voltage cutoff.`,
     ovpLow: 'The over-voltage cutoff is not above the voltage, so the output would switch off at once.',
     ocpLow: 'The over-current cutoff is below the limit, so the output switches off instead of limiting current.',
@@ -76,6 +78,7 @@ export const t = {
   seq: {
     run: 'Run at next turn-on', runLive: 'Run on live output', runZero: 'Run live from 0 V', none: 'There are no steps.', stop: 'Stop', cancel: 'Cancel', edit: 'Edit', add: 'Add step', cc: 'Stop at current limit',
     ccHint: 'Ends the sequence and turns the output off when the supply limits the current',
+    ccSmall: 'A step has a limit of 5 mA or less, where a false CC can end the sequence.',
     atEnd: 'At the end', ends: ['Turn off', 'Repeat', 'Keep output on'],
     then: ['Then the output turns off.', 'Then it starts again at step 1.',
       "Then the output stays on. Without auto-off, only the supply's own cutoffs protect it once the page is closed."],
