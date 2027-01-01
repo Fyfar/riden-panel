@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { FIELD, fmt, type Key } from '../format';
-import { ask, blocked, commit, draft, sending, stage, staged, undo, waiting, want } from '../state/draft';
+import { ask, blocked, commit, draft, sending, stage, staged, top, undo, waiting, want } from '../state/draft';
 import { dev, seen } from '../state/supply';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
@@ -54,9 +54,12 @@ function Digits({ k, place }: { k: Key; place: number }) {
 }
 
 function Setpoint({ k }: { k: Key }) {
-  const { unit, digits, max } = FIELD[k], name = t.set[k];
+  const { unit, digits } = FIELD[k], max = top(k), name = t.set[k];
   const place = useSignal(unit == 'V' ? 1 : 0.1), typing = useSignal<{ text: string; select: boolean } | null>(null);
-  const bump = (n: number) => stage({ [k]: want(k) + n * place.value });
+  const bump = (n: number) => {
+    const x = want(k), most = top(k);
+    if (n < 0 || x < most) stage({ [k]: Math.min(most, x + n * place.value) }); // + never lowers a value that is already above
+  };
   const pick = (n: number) => { place.value = +Math.min(unit == 'V' ? 10 : 1, Math.max(10 ** -digits, place.value * n)).toFixed(3); };
   const type = (text?: string) => { typing.value = { text: text ?? fmt(k, want(k)), select: text == null }; };
   const keys: Record<string, () => void> = {
@@ -80,12 +83,20 @@ function Setpoint({ k }: { k: Key }) {
         {typing.value ? <Typed name={name} {...typing.value} done={text => {
           typing.value = null;
           const x = parseFloat((text ?? '').replace(',', '.'));
-          if (x >= 0) stage({ [k]: x });
+          const most = top(k);
+          if (x >= 0) stage({ [k]: Math.min(most, x) }, x > most ? 'preset' : undefined); // not what was typed, so a live output asks first
         }} /> : <Digits k={k} place={place.value} />}
       </div>
       <Hold label={t.set.raise(name)} act={() => bump(1)}>+</Hold>
     </div>
   </div>;
+}
+
+/** Why + goes no further. */
+function atTop() {
+  const d = dev.value, most = top('vset');
+  if (!seen.value || want('vset') < most) return '';
+  return want('ovp') <= d.vmax ? t.set.belowCutoff(fmt('vset', most)) : t.set.blocked(d.vin.toFixed(2), d.vmax.toFixed(2));
 }
 
 function Bar() {
@@ -95,7 +106,7 @@ function Bar() {
   const what = staged.value.length > 2 ? t.set.changes(staged.value.length)
     : staged.value.map(k => `${fmt(k, draft.value[k]!)} ${FIELD[k].unit}`).join(', ');
   return <div id="bar" class={show ? 'dirty' : ''}>
-    <p id="warn" role="alert" class={problem ? 'bad' : ''}>{problem || (seen.value && !show ? (ask.value ? t.set.asks : t.set.atOnce) : '')}</p>
+    <p id="warn" role="alert" class={problem ? 'bad' : ''}>{problem || atTop() || (seen.value && !show ? (ask.value ? t.set.asks : t.set.atOnce) : '')}</p>
     <Act class="pri" id="apply" hidden={!show} disabled={blocked()} busy={sending.value} act={commit}>{(d.on ? t.set.applyLive : t.set.apply) + what}</Act>
     <button id="undo" hidden={!show} onClick={undo}>{t.set.undo}</button>
   </div>;

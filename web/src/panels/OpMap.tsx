@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
 import { quart } from '../format';
-import { draft, release, stage, want } from '../state/draft';
+import { draft, release, stage, top, want } from '../state/draft';
 import { NONE } from '../rows';
 import { dev, hist, seen } from '../state/supply';
 import { t } from '../text/en';
@@ -21,7 +21,7 @@ export function OpMap() {
     if (!drag.value) return;
     const r = ref.current!.getBoundingClientRect();
     const v = ((e.clientX - r.left - LEFT) / (W - LEFT - RIGHT)) * maxV, i = ((H - BOTTOM - (e.clientY - r.top)) / (H - BOTTOM - TOP)) * maxI;
-    stage({ vset: Math.min(dev.value.vmax, Math.round(Math.min(v, maxV) * 10) / 10), iset: Math.round(Math.min(i, maxI) * 20) / 20 }, 'drag');
+    stage({ vset: Math.min(top('vset'), Math.round(Math.min(v, maxV) * 10) / 10), iset: Math.round(Math.min(i, maxI) * 20) / 20 }, 'drag');
   }
   function drop() {
     if (!drag.value) return;

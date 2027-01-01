@@ -3,7 +3,7 @@ import { api, Refused, scpi } from '../src/api';
 import { crc32, imageVersion, newer } from '../src/update';
 import { CC, columns, csv, figures, inside, KEYPAD, labels, marks, move, nearest, NONE, ON, places, row, unpack, type Kind } from '../src/rows';
 import { fmt, hms, nice, num, quart } from '../src/format';
-import { commit, draft, held, setAsk, stage, undo, waiting } from '../src/state/draft';
+import { commit, draft, held, setAsk, stage, top, undo, waiting } from '../src/state/draft';
 import { connect, dev, error, hist } from '../src/state/supply';
 
 let sent: string[], reply: () => Response;
@@ -66,6 +66,13 @@ test('impossible or tripping values are never sent on their own', () => {
   setAsk(true);
   stage({ vset: 6 });
   expect([sent, waiting.value]).toEqual([[], true]);
+});
+test('the voltage stops below the cutoff and at what the input allows', () => {
+  const most = (over: object) => (dev.value = state(over), top('vset'));
+  expect([most({ ovp: 12 }), most({ ovp: 21 }), most({ ovp: 62, vmax: 60 }), most({ ovp: 0 })]).toEqual([11.99, 19.03, 60, 0]);
+  dev.value = state({ ovp: 21, vmax: 60 });
+  stage({ ovp: 15 }, 'drag'); // a cutoff not applied yet counts
+  expect(top('vset')).toBe(14.99);
 });
 test('dragging sends nothing', () => {
   stage({ vset: 6 }, 'drag');

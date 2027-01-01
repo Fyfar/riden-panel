@@ -55,6 +55,7 @@ export const t = {
     type: 'Type value', lower: (name: string) => `Lower ${name}`, raise: (name: string) => `Raise ${name}`,
     apply: 'Apply: ', applyLive: 'Apply to live output: ', changes: (n: number) => `${n} changes`, undo: 'Undo',
     blocked: (vin: string, max: string) => `With ${vin} V in, the voltage can be set to ${max} V at most.`,
+    belowCutoff: (max: string) => `The voltage can be set to ${max} V at most, to stay below the over-voltage cutoff.`,
     ovpLow: 'The over-voltage cutoff is not above the voltage, so the output would switch off at once.',
     ocpLow: 'The over-current cutoff is below the limit, so the output switches off instead of limiting current.',
     boot: 'The supply is set to switch its output on at power-up. Clear that in Settings.',
