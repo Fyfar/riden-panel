@@ -159,12 +159,18 @@ void sequence_step_by_step() {
   REFUSED("SEQ:CLE", "-221,");
   REFUSED("SEQ:ADD OFF,5", "-221,");
   TEST_ASSERT_EQUAL(0, onWrites);
-  DO("SEQ:STOP");
+  DO("SEQ:STOP;CCST OFF");
+  DO("SEQ:RUN");
+  ASK("SEQ:STOP;ADD OFF,5;COUN?", "4\n");  // stopped earlier in the same line
+  DO("SEQ:CLE;ADD HOLD,5,1,10;ADD RAMP,12,0.5,60;ADD OFF,5");
   REFUSED("SEQ:CLE;ADD HOLD,1,1,1;ADD HOLD,99,1,1", "-222,");  // all of a line or nothing
   ASK("SEQ:COUN?", "3\n");
   REFUSED("SEQ:CLE;RUN", "-221,");
   ASK("SEQ:CLE;ADD HOLD,1,1,1.5;COUN?", "1\n");
   ASK("SEQ:STEP?", "HOLD,1.00,1.000,1.5\n");
+  ASK("SEQ:LIST?", "1.00,1.000,1.5\n");
+  for (const char *line : {"SEQ:RUN;CLE", "SEQ:RUN;ADD OFF,5", "SEQ:RUN;LIST 1,1,1"}) REFUSED(line, "-221,");
+  ASK("SEQ:STAT?", "IDLE\n");
 }
 void thirty_steps() {
   Rig r;

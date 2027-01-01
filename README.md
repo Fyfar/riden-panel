@@ -136,7 +136,8 @@ address the setup page showed you.
 ## Use it
 
 - **Set the voltage and current limit**, or pick a memory from M1 to M9. Changes apply at once, also while the output is on.
-  Only a memory and a drag of the operating point wait for **Apply** then. Settings can make every change wait.
+  Only a memory, a drag of the operating point and a typed value above the maximum, which becomes the maximum, wait for
+  **Apply** then. Settings can make every change wait.
 - **Press the big button** to switch the output on or off. It shows a spinner until the supply has answered.
 - **Auto-off** switches the output off after a time, a charge or when the current drops. It works with
   the page closed.

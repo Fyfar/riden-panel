@@ -143,16 +143,9 @@ static Reply handleScpi(const Args &a) {
   return {200, out.c_str()};
 }
 
-// POST /api/port with on=0|1: allow SCPI over TCP.
-static Reply handlePort(const Args &a) {
-  c->saved.scpiPort = a.get("on") == "1";
-  storeSaved(*c);
-  return stateReply();
-}
-
-// POST /api/stay with on=0|1: stay connected to the supply while nobody uses the board.
-static Reply handleStay(const Args &a) {
-  c->saved.stayConnected = a.get("on") == "1";
+// POST /api/port (allow SCPI over TCP) and /api/stay (stay connected to the supply while nobody uses the board) with on=0|1.
+template <bool Saved::*FLAG> static Reply handleFlag(const Args &a) {
+  c->saved.*FLAG = a.get("on") == "1";
   storeSaved(*c);
   return stateReply();
 }
@@ -248,6 +241,11 @@ static Reply handleMqtt(const Args &a) {
   return sendMqtt(a);
 }
 
+static void sendFresh(AsyncWebServerRequest *r, AsyncWebServerResponse *res) {
+  res->addHeader("Cache-Control", "no-store");
+  r->send(res);
+}
+
 // The first bytes of some sectors, one after the other. See log.h for what is in them.
 static void sendSectors(AsyncWebServerRequest *r, uint32_t first, uint32_t count, uint32_t bytes) {
   auto *res = r->beginResponse("application/octet-stream", count * bytes, [=](uint8_t *out, size_t room, size_t at) {
@@ -261,8 +259,7 @@ static void sendSectors(AsyncWebServerRequest *r, uint32_t first, uint32_t count
     }
     return done;
   });
-  res->addHeader("Cache-Control", "no-store");
-  r->send(res);
+  sendFresh(r, res);
 }
 
 // GET /api/log/data with sector and count.
@@ -281,8 +278,7 @@ static void sendHistory(AsyncWebServerRequest *r) {
     memcpy(out, (const uint8_t *)ring + from, n);
     return n;
   });
-  res->addHeader("Cache-Control", "no-store");
-  r->send(res);
+  sendFresh(r, res);
 }
 
 static void sendPage(AsyncWebServerRequest *r) {
@@ -295,9 +291,7 @@ static void sendPage(AsyncWebServerRequest *r) {
 }
 
 static void answer(AsyncWebServerRequest *r, int code, const char *type, const char *body) {
-  auto *res = r->beginResponse(code, type, body);
-  res->addHeader("Cache-Control", "no-store");
-  r->send(res);
+  sendFresh(r, r->beginResponse(code, type, body));
 }
 
 // Only the real command counts: any website can load our GET addresses with a cmd of its choice.
@@ -378,9 +372,9 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
   web.on("/api/log/delete", HTTP_POST, post<deleteLog>);
   web.on("/api/mqtt", HTTP_GET, get<sendMqtt>);
   web.on("/api/mqtt", HTTP_POST, post<handleMqtt>);
-  web.on("/api/port", HTTP_POST, post<handlePort>);
+  web.on("/api/port", HTTP_POST, post<handleFlag<&Saved::scpiPort>>);
   web.on("/api/address", HTTP_POST, post<handleAddress>);
-  web.on("/api/stay", HTTP_POST, post<handleStay>);
+  web.on("/api/stay", HTTP_POST, post<handleFlag<&Saved::stayConnected>>);
   web.on("/scpi", HTTP_POST, post<handleScpi>);
   web.on("/api/tx", HTTP_POST, post<handleTx>);
   web.on("/api/setup-password", HTTP_POST, post<handleSetupPass>);

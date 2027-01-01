@@ -14,8 +14,11 @@ static uint8_t sumOf(LogSlot slot) {
   return crc16(reinterpret_cast<const uint8_t *>(&slot), sizeof slot);
 }
 
+// On a smaller chip the addresses start again from 0, where the program is.
+static bool tooSmall() { return flashSize() < LOG_AT + LOG_SECTORS * Log::SECTOR; }
+
 void Log::begin() {
-  if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return;
+  if (tooSmall()) return;
   for (uint32_t n = 0; n < LOG_SECTORS; n++) {
     LogHead h;
     if (!flashRead(LOG_AT + n * SECTOR, &h, sizeof h) || (h.magic != MAGIC && h.magic != DELETED) || h.sum != sumOf(h) || h.seq <= lastSeq) continue;
@@ -30,8 +33,7 @@ const char *Log::unfit(uint32_t seconds, const char *name) const {
   if (strlen(name) > 2 * sizeof LogSlot().name) return "the name can have 28 bytes";
   for (const char *x = name; *x; x++)
     if (uint8_t(*x) < ' ') return "the name must be one line of text";
-  // On a smaller chip the addresses start again from 0, where the program is.
-  if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return "logging needs a board with 4 MB of flash";
+  if (tooSmall()) return "logging needs a board with 4 MB of flash";
   return "";
 }
 
@@ -52,7 +54,7 @@ const char *Log::start(uint32_t seconds, uint32_t time, bool with, const char *n
   now = LogSlot(), count = 0, sum[0] = sum[1] = 0;  // the last log may have ended within a row
   seen = s.lastOk;
   was = c.released ? L_NONE | L_KEYPAD : !s.online() ? L_NONE : s.on() ? L_ON : 0;  // without L_CC, so a log that starts in CC says so
-  wasV = s.regs[R_VSET], wasI = s.regs[R_ISET], wasTrip = s.regs[R_PROTECT], wasStep = c.step, wasResting = c.resting;
+  wasV = s.regs[R_VSET], wasI = s.regs[R_ISET], wasTrip = s.regs[R_PROTECT], wasStep = c.step, wasBegun = c.begun, wasResting = c.resting;
   for (size_t at = 0; at < length; at += sizeof LogSlot().name) {
     LogSlot part;
     part.kind = 0x80 | E_NAME;
@@ -85,7 +87,7 @@ void Log::follow() {
 }
 
 void Log::remove(uint32_t log) {
-  if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return;
+  if (tooSmall()) return;
   while (removing) clean();
   removing = true, removeId = log, removeAt = 0;
 }
@@ -165,9 +167,10 @@ void Log::compare(uint8_t is) {
   if (trip && trip != wasTrip) event(E_TRIP, trip);
   else if (on != wasOn) event(on ? E_ON : E_OFF, on ? 0 : c.why);
   if (on && ((is ^ (wasOn ? was : 0)) & L_CC)) event(is & L_CC ? E_CC : E_CV);
-  if (c.step >= 0 && c.step != wasStep) event(E_STEP, c.step + 1);
+  const bool again = c.ramping() && c.begun != wasBegun;  // a single ramp repeats and falls back to 0 V
+  if (c.step >= 0 && (c.step != wasStep || again)) event(E_STEP, c.step + 1);
   else if ((v != wasV || i != wasI) && !c.setByRamp(v, i)) event(E_SET);  // a ramp is one event, however long
-  was = is, wasV = v, wasI = i, wasTrip = trip, wasStep = c.step;
+  was = is, wasV = v, wasI = i, wasTrip = trip, wasStep = c.step, wasBegun = c.begun;
   if ((wasOn || wasResting) && !on && !c.resting && withOutput) stop(END_OUTPUT);  // an Off step of a sequence is not the end
   wasResting = c.resting;
 }
@@ -225,7 +228,7 @@ void Log::watch() {
 
 // The only way to write to the log's flash.
 bool Log::write(uint32_t from, const void *data, uint32_t n) {
-  if (!active || sector >= LOG_SECTORS || from + n > SECTOR || flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return false;
+  if (!active || sector >= LOG_SECTORS || from + n > SECTOR || tooSmall()) return false;
   uint32_t at = LOG_AT + sector * SECTOR + from, back[4];
   if (!flashWrite(at, data, n)) return false;
   for (uint32_t k = 0; k < n; k += sizeof back)
@@ -236,7 +239,7 @@ bool Log::write(uint32_t from, const void *data, uint32_t n) {
 // The first step erases, the second writes the head.
 bool Log::open() {
   uint32_t at = LOG_AT + sector * SECTOR;
-  if (!active || sector >= LOG_SECTORS || flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return false;
+  if (!active || sector >= LOG_SECTORS || tooSmall()) return false;
   if (!used) {
     tried++;
     erases++;

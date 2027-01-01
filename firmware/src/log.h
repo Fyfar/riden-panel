@@ -84,6 +84,7 @@ class Log {
   uint8_t was = 0;
   uint16_t wasV = 0, wasI = 0, wasTrip = 0, dropped = 0, budget = 0;
   int8_t wasStep = -1;
+  uint8_t wasBegun = 0;
   bool wasResting = false;
 
   const char *unfit(uint32_t every, const char *name) const;

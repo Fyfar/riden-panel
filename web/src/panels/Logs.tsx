@@ -54,8 +54,14 @@ function Form() {
 
 /** The button that opens the form for a new log. Gone while one is running. */
 export function StartLog() {
-  const { on } = dev.value.log;
-  useEffect(() => { loadLogs().catch(() => {}); }, [on]);
+  const { on, id } = dev.value.log;
+  useEffect(() => {
+    const load = () => { loadLogs().catch(() => {}); };
+    load();
+    if (!on) return;
+    const later = setTimeout(load, 1500); // the first sector of a new log is there by then
+    return () => clearTimeout(later);
+  }, [on, id]);
   return on ? null : <><button type="button" id="logopen" disabled={!link.value.ok} popovertarget="lognew">{t.log.start}</button><Form /></>;
 }
 

@@ -102,25 +102,35 @@ void Control::tick() {
     if (now[k] >= 1) return off(Why(RULE_TIME + k));
   }
 
-  const bool settled = !ramping() && millis() - stepAt >= SETTLE_MS;
+  const bool settled = !ramping() && millis() - changedAt >= SETTLE_MS;
   if (step < 0 || resting || !s.regs[R_CC] || !(settled || atLimit())) ccSince = 0;
   else if (!ccSince) ccSince = stamp();
   // Lasting CC at the limit counts as well, or ramps and steps shorter than the settling would never be caught.
   if (saved.stopOnCc && ccSince && (settled || millis() - ccSince >= SETTLE_MS)) return off(SEQUENCE_CC);
   if (step < 0) return;
-  bool done = millis() - stepAt >= seq.step[step].ms;
-  if (ramping() && !followRamp(done)) return off(UNCONFIRMED);
-  if (!done) return;
+  const uint32_t t = millis() - stepAt;
+  bool done = t >= seq.step[step].ms;
+  if (ramping() && !followRamp(t, done)) return off(UNCONFIRMED);
+  if (done) nextStep();
+}
+
+void Control::nextStep() {
+  const uint32_t end = stepAt + seq.step[step].ms;
   int next = step + 1;
   if (next >= int(seq.count)) {
     if (atEnd == STAY_ON && !resting) return stopSequence();  // the output stays on, and auto-off goes on watching it
     if (atEnd != LOOP) return off(FINISHED);
     next = 0;
   }
-  if (seq.step[next].kind == REST ? resting || rest() : resting ? resume(next) : applyStep(next)) {
-    step = next;
-    stepAt = millis();
-  } else off(UNCONFIRMED);
+  bool ok;
+  if (seq.step[next].kind == REST) ok = resting || rest();
+  else if (resting) ok = resume(next);
+  else ok = applyStep(next);
+  if (!ok) return off(UNCONFIRMED);
+  // Changing a step takes about a second. Counted from the plan, or a long sequence would end minutes late. But a step
+  // that would lose more than half of its time to that gets all of it.
+  const bool late = millis() - end > seq.step[next].ms / 2;
+  begin(next, late ? millis() : end);
 }
 
 bool Control::fits(const int32_t (&want)[FIELDS]) const {
@@ -166,10 +176,7 @@ bool Control::change(const int32_t (&want)[FIELDS]) {
     return false;
   }
   if (want[ON] == 0) why = NONE;
-  if (sequence && s.on()) {
-    step = 0;
-    stepAt = millis();
-  }
+  if (sequence && s.on()) begin(0, millis());
   return true;
 }
 
@@ -219,8 +226,7 @@ bool Control::runSequence(End then) {
     off(UNCONFIRMED);
     return false;
   }
-  step = 0;
-  stepAt = millis();
+  begin(0, millis());
   poll(true);
   return true;
 }
@@ -255,38 +261,36 @@ void Control::startOf(int n, uint16_t &v, uint16_t &i) const {
 bool Control::applyStep(int n) {
   uint16_t v, i;
   startOf(n, v, i);
-  if (!apply(v, i)) return false;
+  int32_t want[FIELDS];
+  for (int32_t &w : want) w = -1;
+  want[VSET] = v, want[ISET] = i;
+  if (!send(v, i) || !taken(want)) return false;
   glide = Glide();
   if (seq.step[n].kind == RAMP) glide.any = true, glide.v = glide.seenV = v, glide.i = glide.seenI = i;
   return true;
 }
 
 // One change a second, by the time since the step began. Each has to show in the next readings, or the output goes off.
-// done: the time is over. Stays true only once the supply has shown the last values.
-bool Control::followRamp(bool &done) {
+// t: the time since then. done: it is over. Stays true only once the supply has shown the last values.
+bool Control::followRamp(uint32_t t, bool &done) {
   const bool shown = s.regs[R_VSET] == glide.v && s.regs[R_ISET] == glide.i;
   if (shown) glide.misses = 0, glide.seenV = glide.v, glide.seenI = glide.i;
   else if (++glide.misses > 3) return false;
   const Step &q = seq.step[step];
-  const uint32_t t = millis() - stepAt, second = t / 1000;
+  const uint32_t second = t / 1000;
   const double part = done ? 1 : double(t) / q.ms;
   done = done && shown && glide.v == q.v && glide.i == q.i;
   if (done || (shown && second == glide.second && part < 1)) return true;
   uint16_t v, i;
   startOf(step, v, i);
   glide.v = lround(v + (q.v - v) * part), glide.i = lround(i + (q.i - i) * part), glide.second = second;
-  const bool newV = glide.v != s.regs[R_VSET], newI = glide.i != s.regs[R_ISET], down = glide.i < s.regs[R_ISET];
-  return (!newI || !down || s.write(R_ISET, glide.i)) && (!newV || s.write(R_VSET, glide.v)) && (!newI || down || s.write(R_ISET, glide.i));
+  return send(glide.v, glide.i);
 }
 
-// Lowers the current limit before touching the voltage, and raises it after.
-bool Control::apply(uint16_t v, uint16_t i) {
-  if (!(i < s.regs[R_ISET] ? s.write(R_ISET, i) && s.write(R_VSET, v) : s.write(R_VSET, v) && s.write(R_ISET, i))) return false;
-  int32_t want[FIELDS];
-  for (int32_t &w : want) w = -1;
-  want[VSET] = v;
-  want[ISET] = i;
-  return taken(want);
+// Writes only what differs. A lower current limit goes before the voltage, a higher one after it.
+bool Control::send(uint16_t v, uint16_t i) {
+  const uint16_t old = s.regs[R_ISET];
+  return (i >= old || s.write(R_ISET, i)) && (v == s.regs[R_VSET] || s.write(R_VSET, v)) && (i <= old || s.write(R_ISET, i));
 }
 
 // wasOn stays set, so that auto-off counts on over the pause.

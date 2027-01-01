@@ -1,6 +1,6 @@
 import type { StepKind, Step } from './api';
 import { num } from './format';
-import { LIMITS, MOST, off } from './steps';
+import { KINDS, LIMITS, MOST, off } from './steps';
 
 // A sequence as a CSV file: type,volts,amps,seconds.
 const COLUMNS = ['type', 'volts', 'amps', 'seconds'];
@@ -23,7 +23,7 @@ function value(text: string, what: number): number | 'range' | 'digits' {
 /** One row with its cells in the order of COLUMNS. before: the step above it, if there is one. */
 function step([type, ...fields]: string[], line: number, before?: Step): { q: Step; bad: Mistake[] } {
   const kind = type.toUpperCase() as StepKind, rest = kind == 'OFF';
-  if (!['HOLD', 'RAMP', 'OFF'].includes(kind)) return { q: ['OFF', 0, 0, 0], bad: [{ line, kind: 'type', text: type }] };
+  if (!KINDS.includes(kind)) return { q: ['OFF', 0, 0, 0], bad: [{ line, kind: 'type', text: type }] };
   const values = fields.map((f, what) => (rest && what < 2 ? 0 : value(f, what)));
   const bad = values.flatMap((v, what): Mistake[] => (typeof v == 'string' ? [{ line, kind: v, what }] : []));
   if (rest && !before) bad.unshift({ line, kind: 'first' });

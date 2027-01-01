@@ -4,6 +4,8 @@ import { crc32, imageVersion, newer } from '../src/update';
 import { CC, columns, csv, figures, inside, KEYPAD, labels, marks, move, nearest, NONE, ON, places, row, unpack, type Kind } from '../src/rows';
 import { fmt, hms, nice, num, quart } from '../src/format';
 import { commit, draft, held, setAsk, stage, top, undo, waiting } from '../src/state/draft';
+import { total } from '../src/steps';
+import { t } from '../src/text/en';
 import { connect, dev, error, hist } from '../src/state/supply';
 
 let sent: string[], reply: () => Response;
@@ -37,6 +39,10 @@ test('a change goes out at once, as SCPI', async () => {
   stage({ vset: 6.004, iset: 1.5 });
   await settle();
   expect(sent).toEqual([':VOLT 6;:CURR 1.5']);
+});
+test('times are free of rounding noise', () => {
+  expect(t.seq.time(total([['HOLD', 5, 1, 90.1], ['OFF', 0, 0, 1.5]]))).toBe('1 min 31.6 s');
+  expect(t.seq.time(90.1)).toBe('1 min 30.1 s');
 });
 test('what the supply already has is not a change', () => {
   stage({ vset: 5 });

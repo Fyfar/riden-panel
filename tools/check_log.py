@@ -30,9 +30,13 @@ ok("other websites refused", all(p.post("/api/log/" + x, headers={}, every=1, ti
 ok("mark without a log refused", p.post("/api/log/mark")[0] == 409)
 ok("wrong sectors refused", all(raw(p, "/api/log/data" + q)[0] == 400 for q in ("", "?sector=250&count=1", "?sector=249&count=2", "?sector=-1&count=1", "?sector=0&count=0", "?sector=0&count=2147483647")))
 ok("a log for a sequence that isn't there refused", p.post("/api/log/start", every=1, time=now, sequence=1)[0] == 400)
-p.do("SEQ:RUN")  # only waits for the output, which stays off
+# Only waits for the output, which stays off. The board's own steps, because loading others would erase flash, which is counted below.
+runs = p.scpi("SEQ:RUN")[0] == 200
 try:
-    ok("it waits with the sequence", p.post("/api/log/start", every=7, time=now, sequence=1)[0] == 200 and p.state()["log"]["waits"] == 7)
+    if not runs:
+        print("SKIPPED: a log with a sequence. The board has no steps, or they don't fit its cutoff and input")
+    else:
+        ok("it waits with the sequence", p.post("/api/log/start", every=7, time=now, sequence=1)[0] == 200 and p.state()["log"]["waits"] == 7)
 finally:
     p.do("SEQ:STOP")
 time.sleep(1)

@@ -28,6 +28,7 @@ class Scpi {
   bool keep = false;      // this line has changed something to be kept in flash
   uint32_t told = 0;      // steps that this line asks for
   Steps checked;          // the sequence as this line would leave it
+  bool busy = false;      // while checking: a sequence would wait or run at this point of the line
   Steps &plan() { return dry ? checked : c.seq; }
   std::string out;
   void stage(int field, int32_t value);

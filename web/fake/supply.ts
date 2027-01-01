@@ -68,7 +68,6 @@ function run(line:string){
     if(k){const x=+arg;if(k=='vset'&&x>19.03)return no(-222,'voltage must be 0 to 19.03');todo.push(()=>{if(k=='vset'||k=='iset'){seq=-1;armed=false}D[k]=x})}
     else if(name=='OUTP')arg=='ON'?on=true:todo.push(()=>{D.on=0;released=false;seq=-1;armed=false;why=0});
     else if(auto_){const r=RULE.indexOf(auto_[1]);todo.push(()=>{auto[r][auto_[2]?0:1]=+arg;low=0})}
-    else if(name=='SEQ:LIST'){const a=arg.split(',');if(armed||seq>=0)return no(-221,'stop the sequence first');todo.push(()=>{steps=[];while(a.length){const [v,i,s]=a.splice(0,3);steps.push(v=='OFF'?['OFF',0,0,+s]:['HOLD',+v,+i,+s])}})}
     else if(name=='SEQ:CLE'||name=='SEQ:ADD'){const [kind,...x]=arg.split(','),q=[kind as StepKind,...(kind=='OFF'?[0,0,+x[0]]:x.map(Number))] as Step;if(armed||seq>=0)return no(-221,'stop the sequence first');todo.push(()=>{steps=name=='SEQ:CLE'?[]:[...steps,q]})}
     else if(name=='SEQ:RUN'&&!steps.length)return no(-221,'the sequence has no steps');
     else if(name=='SEQ:RUN')todo.push(()=>{end=['ONCE','LOOP','KEEP'].indexOf(arg);asked=null;L.log.waits=0;if(ofRun)L.stop(6);if(D.on)go(0);else{seq=-1;armed=true}});

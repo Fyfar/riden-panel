@@ -72,8 +72,10 @@ function accept(s: Dev) {
 
 const refresh = async () => (await api('state')).json() as Promise<Dev>;
 
+export const explain = (e: Error) => t.error[e instanceof Refused ? 'refused' : 'unsure'](e.message);
+
 /** Counts as busy meanwhile. Shows what went wrong and returns whether it worked. */
-export async function act(run: () => Promise<Dev>) {
+async function act(run: () => Promise<Dev>) {
   busy++;
   runs++;
   error.value = '';
@@ -81,8 +83,7 @@ export async function act(run: () => Promise<Dev>) {
   try {
     s = await run();
   } catch (e) {
-    const text = (e as Error).message;
-    error.value = e instanceof Refused ? t.error.refused(text) : t.error.unsure(text);
+    error.value = explain(e as Error);
     return false;
   } finally {
     busy--;
@@ -103,16 +104,19 @@ const SCPI = { vset: 'VOLT', iset: 'CURR', ovp: 'VOLT:PROT', ocp: 'CURR:PROT', b
 export const send = (set: Partial<Record<Key | 'buzz' | 'boot' | 'light', number>>) =>
   tell(Object.entries(set).map(([k, x]) => `:${SCPI[k as keyof typeof SCPI]} ${x}`).join(';'));
 
-export const allowPort = (on: boolean) => act(async () => (await api('port', { on: on ? '1' : '0' })).json());
+/** For the board itself. It answers with its new state. */
+export const post = (path: string, form = {}) => act(async () => (await api(path, form)).json());
 
-export const stayConnected = (on: boolean) => act(async () => (await api('stay', { on: on ? '1' : '0' })).json());
+export const allowPort = (on: boolean) => post('port', { on: on ? '1' : '0' });
 
-export const setAddress = (x: string) => act(async () => (await api('address', { address: x })).json());
+export const stayConnected = (on: boolean) => post('stay', { on: on ? '1' : '0' });
 
-export const openSetup = () => act(async () => (await api('setup', {})).json());
+export const setAddress = (x: string) => post('address', { address: x });
 
-export const setTx = (dbm: string) => act(async () => (await api('tx', { dbm })).json());
-export const setSetupPass = (pass: string) => act(async () => (await api('setup-password', { pass })).json());
+export const openSetup = () => post('setup');
+
+export const setTx = (dbm: string) => post('tx', { dbm });
+export const setSetupPass = (pass: string) => post('setup-password', { pass });
 
 let reading: Promise<void> | undefined;
 /** If it fails, the next reading of the state tries again. */

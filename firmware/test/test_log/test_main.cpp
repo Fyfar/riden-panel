@@ -579,6 +579,11 @@ void a_ramp_is_one_event() {
   want[VSET] = 700, r.c.change(want), r.run(3);  // but a change by hand in the middle is
   std::string all = Read(r.log, r.log.id).kinds();
   TEST_ASSERT_EQUAL_STRING("step2 set", all.substr(all.size() - 9).c_str());
+  setUp();
+  Run q;
+  q.c.seq.count = 1, q.c.seq.step[0] = Step::ramp(12, 1, 10);
+  q.c.runSequence(LOOP), q.ask(), q.press(1), q.run(25), q.log.stop(END_USER), q.run(3);
+  TEST_ASSERT_EQUAL_STRING("name step1 step1 end1", Read(q.log, q.log.id).kinds().c_str());  // rounds 2 and 3, each falls back to 0 V
 }
 
 // When the output and the voltage change while the real rules run, with a log every so many seconds or without one.

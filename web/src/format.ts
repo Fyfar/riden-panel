@@ -8,6 +8,9 @@ export const FIELD: Record<Key, { unit: 'V' | 'A'; digits: number; max: number }
 export const KEYS = Object.keys(FIELD) as Key[];
 export const fmt = (k: Key, x: number) => x.toFixed(FIELD[k].digits);
 
+/** x within the limits, with so many digits after the point. */
+export const fit = (x: number, { min = 0, max, digits }: { min?: number; max: number; digits: number }) => +Math.min(max, Math.max(min, x)).toFixed(digits);
+
 export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 const scale = (steps: number[]) => (x: number) => {

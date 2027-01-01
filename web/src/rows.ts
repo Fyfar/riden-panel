@@ -97,6 +97,9 @@ export const tone = (k: Kind) => (k == 'ovp' || k == 'ocp' || k == 'trip' ? 'bad
 /** n: number of the mark or step, or why the output went off. set: the settings, now: the reading at that time, volts and amps. */
 export interface Mark { t: number; kind: Kind; n?: number; set?: [number, number]; now?: [number, number] }
 
+/** By the supply's number of the protection. */
+export const tripped = (n: number): Kind => (['ovp', 'ocp'] as Kind[])[n - 1] ?? 'trip';
+
 function silence(before: number, is: number): Kind[] {
   if (!(is & NONE)) return before & NONE ? ['back'] : [];
   return before & NONE && !((is ^ before) & KEYPAD) ? [] : [is & KEYPAD ? 'keypad' : 'silent'];
@@ -104,7 +107,7 @@ function silence(before: number, is: number): Kind[] {
 /** What the output did between two rows with readings. */
 function output(was: number, is: number): Kind[] {
   const trip = is >> TRIP;
-  if (trip && trip != was >> TRIP) return [(['ovp', 'ocp'] as Kind[])[trip - 1] ?? 'trip'];
+  if (trip && trip != was >> TRIP) return [tripped(trip)];
   return (was ^ is) & ON ? [is & ON ? 'on' : 'off'] : [];
 }
 /** A switch-on starts in CV unless it says otherwise. */

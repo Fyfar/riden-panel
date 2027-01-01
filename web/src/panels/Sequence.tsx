@@ -4,15 +4,20 @@ import { fmt } from '../format';
 import { undo } from '../state/draft';
 import { logRuns, logSequence } from '../state/logs';
 import { atEnd, editing, ENDS, imported, kept } from '../state/steps';
-import { dev, error, steps, stepsRead, tell } from '../state/supply';
-import { fromZero, highest, problem, total } from '../steps';
+import { dev, error, loadSteps, reread, steps, stepsRead, tell } from '../state/supply';
+import { fromZero, highest, problem, sum, total } from '../steps';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
 import { Preview } from '../ui/Preview';
 import { LogFields, roomFor, useLogForm } from './Logs';
 
 async function run(log: { every: number; text: string; wrong: string } | null) {
-  if (!await kept()) return; // the last edit may still be on its way
+  if (!await kept() || !await reread()) return; // the last edit may still be on its way
+  if (sum(steps.value) != dev.value.seq[5]) { // an edit was refused, or a script has changed them
+    loadSteps();
+    error.value = t.error.steps;
+    return;
+  }
   const bad = steps.value.findIndex(q => problem(q, dev.value));
   if (bad >= 0) error.value = t.error.step(bad + 1);
   else if (log?.wrong) error.value = log.wrong;
