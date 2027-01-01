@@ -1,0 +1,11 @@
+# Monthly, one pull request for each. PlatformIO's libraries and the versions in run steps are updated by hand.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: monthly }
+    groups: { page: { patterns: ["*"] } }
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/setup]
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ["*"] } }

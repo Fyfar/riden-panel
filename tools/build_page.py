@@ -12,7 +12,7 @@ sources += [f for d in ("src", "fonts") for f in (web / d).rglob("*") if f.is_fi
 if not page.exists() or page.stat().st_mtime < max(f.stat().st_mtime for f in sources):
     npm = shutil.which("npm")
     if not npm:
-        sys.exit("Building the page needs Node.js 22 or newer: https://nodejs.org")
+        sys.exit("Building the page needs Node.js 22.12 or newer: https://nodejs.org")
     if not (web / "node_modules").exists():
         subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=web, check=True)
     subprocess.run([npm, "run", "--silent", "build", "--", "--logLevel", "warn"], cwd=web, check=True)
