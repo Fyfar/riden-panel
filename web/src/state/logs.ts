@@ -85,7 +85,7 @@ export async function follow() {
 const command = (path: string, form = {}) => act(async () => (await api(`log/${path}`, form)).json());
 const start = (every: number, name: string, how: object) => command('start', { every: String(every), time: String(Math.floor(Date.now() / 1000)), name, ...how });
 export async function startLog(every: number, output: boolean, name: string) {
-  if (await start(every, name, { output: output ? '1' : '0' })) setTimeout(() => loadLogs().catch(() => {}), 1500); // its first sector is there by then
+  await start(every, name, { output: output ? '1' : '0' });
 }
 /** For the sequence that waits or runs now. It is not held up if this fails. */
 export async function logSequence(every: number, name: string) {

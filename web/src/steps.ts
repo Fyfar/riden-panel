@@ -4,7 +4,7 @@ import { crc16 } from './log';
 /** The rules for the steps of a sequence. No DOM here, tested in steps.test.ts. */
 export const MOST = 30; // as the board
 /** Highest value and digits after the point: volts, amps, seconds. */
-export const LIMITS = [{ min: 0, max: 60, digits: 2 }, { min: 0, max: 6.1, digits: 3 }, { min: 1, max: 86400, digits: 0 }] as const;
+export const LIMITS = [{ min: 0, max: 60, digits: 2 }, { min: 0, max: 6.1, digits: 3 }, { min: 1, max: 86400, digits: 3 }] as const;
 
 export const off = (q: Step) => q[0] == 'OFF';
 /** The first step is what the press switches on, so it can't be Off. */
@@ -48,7 +48,7 @@ export function sum(all: Step[]) {
 export const problem = (q: Step, { ovp, vmax }: { ovp: number; vmax: number }) =>
   (off(q) ? undefined : q[1] > vmax ? 'supply' : q[1] >= ovp ? 'cutoff' : undefined);
 
-export const total = (all: Step[]) => all.reduce((sum, q) => sum + q[3], 0);
+export const total = (all: Step[]) => +all.reduce((sum, q) => sum + q[3], 0).toFixed(3);
 export const highest = (all: Step[], what: 1 | 2 = 1) => Math.max(0, ...all.map(q => q[what]));
 
 /** The part of the width that each step gets in a drawing: by its time, but never too little to see. */

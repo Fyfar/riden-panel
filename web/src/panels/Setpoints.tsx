@@ -58,7 +58,9 @@ function Setpoint({ k }: { k: Key }) {
   const place = useSignal(unit == 'V' ? 1 : 0.1), typing = useSignal<{ text: string; select: boolean } | null>(null);
   const bump = (n: number) => {
     const x = want(k), most = top(k);
-    if (n < 0 || x < most) stage({ [k]: Math.min(most, x + n * place.value) }); // + never lowers a value that is already above
+    // A value above the maximum stays there on +, and − lowers it by one step only, or a live output would drop by volts.
+    if (n < 0) stage({ [k]: x + n * place.value });
+    else if (x < most) stage({ [k]: Math.min(most, x + n * place.value) });
   };
   const pick = (n: number) => { place.value = +Math.min(unit == 'V' ? 10 : 1, Math.max(10 ** -digits, place.value * n)).toFixed(3); };
   const type = (text?: string) => { typing.value = { text: text ?? fmt(k, want(k)), select: text == null }; };
@@ -96,7 +98,7 @@ function Setpoint({ k }: { k: Key }) {
 function atTop() {
   const d = dev.value, most = top('vset');
   if (!seen.value || want('vset') < most) return '';
-  return want('ovp') <= d.vmax ? t.set.belowCutoff(fmt('vset', most)) : t.set.blocked(d.vin.toFixed(2), d.vmax.toFixed(2));
+  return want('ovp') <= d.vmax ? t.set.belowCutoff(fmt('vset', most)) : t.set.byInput(fmt('vset', most));
 }
 
 function Bar() {
@@ -106,7 +108,8 @@ function Bar() {
   const what = staged.value.length > 2 ? t.set.changes(staged.value.length)
     : staged.value.map(k => `${fmt(k, draft.value[k]!)} ${FIELD[k].unit}`).join(', ');
   return <div id="bar" class={show ? 'dirty' : ''}>
-    <p id="warn" role="alert" class={problem ? 'bad' : ''}>{problem || atTop() || (seen.value && !show ? (ask.value ? t.set.asks : t.set.atOnce) : '')}</p>
+    <p id="warn" role="alert" class={problem ? 'bad' : ''}>{problem}</p>
+    <p id="note">{!problem && (atTop() || (seen.value && !show && (ask.value ? t.set.asks : t.set.atOnce)))}</p>
     <Act class="pri" id="apply" hidden={!show} disabled={blocked()} busy={sending.value} act={commit}>{(d.on ? t.set.applyLive : t.set.apply) + what}</Act>
     <button id="undo" hidden={!show} onClick={undo}>{t.set.undo}</button>
   </div>;

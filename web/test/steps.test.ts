@@ -62,7 +62,7 @@ test('mistakes are named, nothing is corrected', () => {
   expect(bad('hold,5,7,0', 'jump,5,1,1', 'hold,-1,x,')).toEqual({ mistakes: [
     { line: 2, kind: 'range', what: 1 }, { line: 2, kind: 'range', what: 2 }, { line: 3, kind: 'type', text: 'jump' },
     { line: 4, kind: 'range', what: 0 }, { line: 4, kind: 'range', what: 1 }, { line: 4, kind: 'range', what: 2 }] });
-  expect(bad('hold,5.005,1,1.5')).toEqual({ mistakes: [{ line: 2, kind: 'digits', what: 0 }, { line: 2, kind: 'digits', what: 2 }] });
+  expect(bad('hold,5.005,1,1.0005')).toEqual({ mistakes: [{ line: 2, kind: 'digits', what: 0 }, { line: 2, kind: 'digits', what: 2 }] });
   expect(bad('off,,,5', 'hold,5,1,1')).toEqual({ mistakes: [{ line: 2, kind: 'first' }] });
   expect(bad(...Array(MOST + 1).fill('hold,5,1,1'))).toEqual({ wrong: 'many' });
   expect(bad()).toEqual({ wrong: 'empty' });

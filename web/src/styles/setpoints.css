@@ -15,7 +15,7 @@
 @media(pointer:fine){.small .spin>button{min-height:34px}}.small .lab{font-size:14px}
 #bar{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;min-height:44px}
 #bar .pri{flex:1}
-#warn{margin:0;font-size:15px;color:var(--dim)}#warn.bad{color:var(--bad);font-weight:600}#bar.dirty #warn{flex:1 0 100%}#warn:empty{display:none}
+#warn,#note{margin:0;font-size:15px;color:var(--dim)}#warn.bad{color:var(--bad);font-weight:600}#bar.dirty :is(#warn,#note){flex:1 0 100%}#warn:empty,#note:empty{display:none}
 @media(max-width:699px){
  #bar.dirty{position:sticky;bottom:88px;z-index:1;background:var(--pane);padding-block:6px}
 }

@@ -13,6 +13,7 @@ export const t = {
     close: 'Close',
     rule: 'Auto-off needs a number above zero.',
     step: (n: number) => `Not started: step ${n} is above the over-voltage cutoff or what the supply can deliver.`,
+    steps: 'Not started: the board has other steps than this page showed. Check them, then run again.',
   },
   header: { input: 'Input', temperature: 'Temperature', off: 'Switch output off', connect: 'Connect', disconnect: 'Disconnect', settings: 'Settings' },
   read: {
@@ -55,6 +56,7 @@ export const t = {
     type: 'Type value', lower: (name: string) => `Lower ${name}`, raise: (name: string) => `Raise ${name}`,
     apply: 'Apply: ', applyLive: 'Apply to live output: ', changes: (n: number) => `${n} changes`, undo: 'Undo',
     blocked: (vin: string, max: string) => `With ${vin} V in, the voltage can be set to ${max} V at most.`,
+    byInput: (max: string) => `The voltage can be set to ${max} V at most with this input voltage.`,
     belowCutoff: (max: string) => `The voltage can be set to ${max} V at most, to stay below the over-voltage cutoff.`,
     ovpLow: 'The over-voltage cutoff is not above the voltage, so the output would switch off at once.',
     ocpLow: 'The over-current cutoff is below the limit, so the output switches off instead of limiting current.',
@@ -80,7 +82,7 @@ export const t = {
     logRuns: 'A log is running already.', notLogged: 'The sequence is set, but it will not be logged.',
     now: (n: number, all: number) => `Step ${n} of ${all}.`,
     sum: (n: number, time: string, volts: number) => `${n == 1 ? '1 step' : `${n} steps`}, ${time}, up to ${volts} V.`,
-    time: (s: number) => [[Math.floor(s / 3600), 'h'], [Math.floor(s / 60) % 60, 'min'], [s % 60, 's']].filter(x => x[0]).map(x => x.join(' ')).join(' '),
+    time: (s: number) => [[Math.floor(s / 3600), 'h'], [Math.floor(s / 60) % 60, 'min'], [+(s % 60).toFixed(3), 's']].filter(x => x[0]).map(x => x.join(' ')).join(' '),
     waits: 'A file waits in the editor. Accept or discard it before you run.',
     title: 'Edit sequence', import: 'Import', export: 'Export', done: 'Done', volts: 'Voltage', amps: 'Current limit',
     kinds: { HOLD: 'Hold', RAMP: 'Ramp', OFF: 'Off' }, output: 'Output off', copy: 'Copy', full: (n: number) => `${n} steps is the most.`,
@@ -95,7 +97,7 @@ export const t = {
     mistakes: 'Nothing was imported:', more: (n: number) => `and ${n} more`,
     mistake: (m: Mistake) => `Line ${m.line}: ${m.kind == 'type' ? `"${m.text.slice(0, 20)}" is not hold, ramp or off`
       : m.kind == 'first' ? "the first step can't be off" : m.kind == 'range' ? `${QUANTITIES[m.what]} must be ${['0 to 60', '0 to 6.1', '1 to 86400'][m.what]}`
-      : `${QUANTITIES[m.what]} must have ${['at most 2 digits after the point', 'at most 3 digits after the point', 'no digits after the point'][m.what]}`}`,
+      : `${QUANTITIES[m.what]} must have ${['at most 2 digits after the point', 'at most 3 digits after the point', 'at most 3 digits after the point'][m.what]}`}`,
   },
   map: { title: 'Operating point', hint: 'Drag the corner to set', label: 'Voltage and current map with the operating point and limits', cutoff: 'cutoff' },
   log: {
