@@ -14,8 +14,11 @@ static uint8_t sumOf(LogSlot slot) {
   return crc16(reinterpret_cast<const uint8_t *>(&slot), sizeof slot);
 }
 
+// On a smaller chip the addresses start again from 0, where the program is.
+static bool tooSmall() { return flashSize() < LOG_AT + LOG_SECTORS * Log::SECTOR; }
+
 void Log::begin() {
-  if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return;
+  if (tooSmall()) return;
   for (uint32_t n = 0; n < LOG_SECTORS; n++) {
     LogHead h;
     if (!flashRead(LOG_AT + n * SECTOR, &h, sizeof h) || (h.magic != MAGIC && h.magic != DELETED) || h.sum != sumOf(h) || h.seq <= lastSeq) continue;
@@ -30,8 +33,7 @@ const char *Log::unfit(uint32_t seconds, const char *name) const {
   if (strlen(name) > 2 * sizeof LogSlot().name) return "the name can have 28 bytes";
   for (const char *x = name; *x; x++)
     if (uint8_t(*x) < ' ') return "the name must be one line of text";
-  // On a smaller chip the addresses start again from 0, where the program is.
-  if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return "logging needs a board with 4 MB of flash";
+  if (tooSmall()) return "logging needs a board with 4 MB of flash";
   return "";
 }
 
@@ -85,7 +87,7 @@ void Log::follow() {
 }
 
 void Log::remove(uint32_t log) {
-  if (flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return;
+  if (tooSmall()) return;
   while (removing) clean();
   removing = true, removeId = log, removeAt = 0;
 }
@@ -226,7 +228,7 @@ void Log::watch() {
 
 // The only way to write to the log's flash.
 bool Log::write(uint32_t from, const void *data, uint32_t n) {
-  if (!active || sector >= LOG_SECTORS || from + n > SECTOR || flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return false;
+  if (!active || sector >= LOG_SECTORS || from + n > SECTOR || tooSmall()) return false;
   uint32_t at = LOG_AT + sector * SECTOR + from, back[4];
   if (!flashWrite(at, data, n)) return false;
   for (uint32_t k = 0; k < n; k += sizeof back)
@@ -237,7 +239,7 @@ bool Log::write(uint32_t from, const void *data, uint32_t n) {
 // The first step erases, the second writes the head.
 bool Log::open() {
   uint32_t at = LOG_AT + sector * SECTOR;
-  if (!active || sector >= LOG_SECTORS || flashSize() < LOG_AT + LOG_SECTORS * SECTOR) return false;
+  if (!active || sector >= LOG_SECTORS || tooSmall()) return false;
   if (!used) {
     tried++;
     erases++;

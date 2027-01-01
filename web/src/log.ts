@@ -1,5 +1,5 @@
 // Reads the board's logs. firmware/src/log.h describes the layout.
-import { CC, KEYPAD, NONE, ON, type Kind, type Mark, type Row } from './rows';
+import { CC, KEYPAD, NONE, ON, tripped, type Kind, type Mark, type Row } from './rows';
 
 export const SECTORS = 250, SECTOR = 4096, HEAD = 32, SLOT = 16, SLOTS = (SECTOR - HEAD) / SLOT;
 /** Bytes per sector in the index: its head and the two slots that can hold a name. */
@@ -81,8 +81,8 @@ const EVENT: (Kind | undefined)[] = [, 'on', 'off', 'trip', 'set', 'step', 'sile
 const END = 11;
 
 function event(d: DataView, start: number): Mark {
-  const n = d.getUint16(2, true), kind = EVENT[d.getUint8(0) & 0x7f] ?? 'trip', trip = kind == 'trip' ? (['ovp', 'ocp'] as Kind[])[n - 1] : undefined;
-  return { t: start + d.getUint32(4, true) * 1000, kind: trip ?? kind, n, set: [d.getUint16(8, true) / 100, d.getUint16(10, true) / 1000], now: [d.getUint16(12, true) / 100, d.getUint16(14, true) / 1000] };
+  const n = d.getUint16(2, true), kind = EVENT[d.getUint8(0) & 0x7f] ?? 'trip';
+  return { t: start + d.getUint32(4, true) * 1000, kind: kind == 'trip' ? tripped(n) : kind, n, set: [d.getUint16(8, true) / 100, d.getUint16(10, true) / 1000], now: [d.getUint16(12, true) / 100, d.getUint16(14, true) / 1000] };
 }
 
 function reading(d: DataView, t: number): Row {

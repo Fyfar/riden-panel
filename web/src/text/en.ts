@@ -1,3 +1,4 @@
+import { LIMITS } from '../steps';
 import type { Mistake } from '../stepsfile';
 // Every text on the page. Another language is another file with the same shape.
 const QUANTITIES = ['volts', 'amps', 'seconds'];
@@ -96,8 +97,8 @@ export const t = {
     wrong: { file: 'This is not a sequence file. Its first line has to be type,volts,amps,seconds.', empty: 'The file has no steps.', many: 'The file has too many steps. 30 is the most.' },
     mistakes: 'Nothing was imported:', more: (n: number) => `and ${n} more`,
     mistake: (m: Mistake) => `Line ${m.line}: ${m.kind == 'type' ? `"${m.text.slice(0, 20)}" is not hold, ramp or off`
-      : m.kind == 'first' ? "the first step can't be off" : m.kind == 'range' ? `${QUANTITIES[m.what]} must be ${['0 to 60', '0 to 6.1', '1 to 86400'][m.what]}`
-      : `${QUANTITIES[m.what]} must have ${['at most 2 digits after the point', 'at most 3 digits after the point', 'at most 3 digits after the point'][m.what]}`}`,
+      : m.kind == 'first' ? "the first step can't be off" : m.kind == 'range' ? `${QUANTITIES[m.what]} must be ${LIMITS[m.what].min} to ${LIMITS[m.what].max}`
+      : `${QUANTITIES[m.what]} must have at most ${LIMITS[m.what].digits} digits after the point`}`,
   },
   map: { title: 'Operating point', hint: 'Drag the corner to set', label: 'Voltage and current map with the operating point and limits', cutoff: 'cutoff' },
   log: {

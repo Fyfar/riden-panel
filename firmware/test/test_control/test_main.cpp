@@ -579,9 +579,10 @@ void another_address() {
   TEST_ASSERT_EQUAL(on, onWrites);
 }
 
-static Kept inFlash;
+static struct Kept { Saved saved; Steps steps; } inFlash;
 static int saves;
-static bool save(const Kept &k) {
+static bool save(const Control &c) {
+  const Kept k = {c.saved, c.seq};
   if (!memcmp(&k, &inFlash, sizeof k)) return false;
   inFlash = k;
   return ++saves;

@@ -3,27 +3,23 @@
 #pragma once
 #include "control.h"
 
-struct Kept { Saved saved; Steps steps; };
-
 class Saver {
  public:
-  explicit Saver(bool (*write)(const Kept &)) : write(write) {}  // write: false when there was nothing new to save
+  explicit Saver(bool (*write)(const Control &)) : write(write) {}  // write: false when there was nothing new to save
   void store(const Control &c) {
-    latest = {c.saved, c.seq};
-    waiting = true;
+    waiting = &c;
     tick();
   }
   void tick() {
     if (!savedAt || millis() - savedAt >= 60000) flush();
   }
   void flush() {  // now, before a restart
-    if (waiting && write(latest)) savedAt = stamp();
-    waiting = false;
+    if (waiting && write(*waiting)) savedAt = stamp();
+    waiting = nullptr;
   }
 
  private:
-  bool (*write)(const Kept &);
-  Kept latest;
-  bool waiting = false;
+  bool (*write)(const Control &);
+  const Control *waiting = nullptr;  // has something to save
   uint32_t savedAt = 0;
 };

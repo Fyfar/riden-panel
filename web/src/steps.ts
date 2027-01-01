@@ -1,10 +1,13 @@
 import type { StepKind, Step } from './api';
+import { FIELD } from './format';
 import { crc16 } from './log';
 
 /** The rules for the steps of a sequence. No DOM here, tested in steps.test.ts. */
 export const MOST = 30; // as the board
 /** Highest value and digits after the point: volts, amps, seconds. */
-export const LIMITS = [{ min: 0, max: 60, digits: 2 }, { min: 0, max: 6.1, digits: 3 }, { min: 1, max: 86400, digits: 3 }] as const;
+export const LIMITS = [{ min: 0, ...FIELD.vset }, { min: 0, ...FIELD.iset }, { min: 1, max: 86400, digits: 3 }];
+/** In the board's order. */
+export const KINDS: StepKind[] = ['HOLD', 'RAMP', 'OFF'];
 
 export const off = (q: Step) => q[0] == 'OFF';
 /** The first step is what the press switches on, so it can't be Off. */
@@ -35,11 +38,11 @@ export const startOf = (all: Step[], n: number, what: 1 | 2) => (all[n][0] != 'R
 
 /** The checksum of the steps as the board has them in its memory, see Steps::sum() in control.h. */
 export function sum(all: Step[]) {
-  const d = new DataView(new ArrayBuffer(all.length * 8)), kinds: StepKind[] = ['HOLD', 'RAMP', 'OFF'];
+  const d = new DataView(new ArrayBuffer(all.length * 8));
   all.forEach(([kind, v, i, secs], n) => {
     d.setUint16(n * 8, Math.round(v * 100), true);
     d.setUint16(n * 8 + 2, Math.round(i * 1000), true);
-    d.setUint32(n * 8 + 4, Math.round(secs * 1000) * 4 + kinds.indexOf(kind), true);
+    d.setUint32(n * 8 + 4, Math.round(secs * 1000) * 4 + KINDS.indexOf(kind), true);
   });
   return crc16(new Uint8Array(d.buffer));
 }

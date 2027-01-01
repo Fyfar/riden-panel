@@ -1,7 +1,6 @@
 import { signal } from '@preact/signals';
-import { api, Refused, type Mqtt } from '../api';
-import { error, reread } from './supply';
-import { t } from '../text/en';
+import { api, type Mqtt } from '../api';
+import { error, explain, reread } from './supply';
 
 /** A broker was saved on this page, so its try is of interest. */
 export const tried = signal(false);
@@ -25,8 +24,7 @@ export async function saveMqtt(form: Record<string, string>) {
     await reread();
     return true;
   } catch (e) {
-    const text = (e as Error).message;
-    error.value = e instanceof Refused ? t.error.refused(text) : t.error.unsure(text);
+    error.value = explain(e as Error);
     return false;
   }
 }

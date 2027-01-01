@@ -1,6 +1,6 @@
 // Settings changed on the page but not yet taken by the supply.
 import { computed, effect, signal } from '@preact/signals';
-import { FIELD, fmt, KEYS, type Key } from '../format';
+import { FIELD, fit, fmt, KEYS, type Key } from '../format';
 import { dev, send } from './supply';
 
 type Draft = Partial<Record<Key, number>>;
@@ -37,7 +37,7 @@ const same = (k: Key, x: number) => x === +fmt(k, dev.value[k]);
 export function stage(set: Draft, how?: 'preset' | 'drag') {
   const next = { ...draft.value };
   for (const k of Object.keys(set) as Key[]) {
-    const x = +Math.min(FIELD[k].max, Math.max(0, set[k]!)).toFixed(FIELD[k].digits);
+    const x = fit(set[k]!, FIELD[k]);
     if (same(k, x)) delete next[k];
     else next[k] = x;
   }

@@ -261,7 +261,10 @@ void Control::startOf(int n, uint16_t &v, uint16_t &i) const {
 bool Control::applyStep(int n) {
   uint16_t v, i;
   startOf(n, v, i);
-  if (!apply(v, i)) return false;
+  int32_t want[FIELDS];
+  for (int32_t &w : want) w = -1;
+  want[VSET] = v, want[ISET] = i;
+  if (!send(v, i) || !taken(want)) return false;
   glide = Glide();
   if (seq.step[n].kind == RAMP) glide.any = true, glide.v = glide.seenV = v, glide.i = glide.seenI = i;
   return true;
@@ -281,20 +284,13 @@ bool Control::followRamp(uint32_t t, bool &done) {
   uint16_t v, i;
   startOf(step, v, i);
   glide.v = lround(v + (q.v - v) * part), glide.i = lround(i + (q.i - i) * part), glide.second = second;
-  const bool newV = glide.v != s.regs[R_VSET], newI = glide.i != s.regs[R_ISET], down = glide.i < s.regs[R_ISET];
-  if (newI && down && !s.write(R_ISET, glide.i)) return false;  // a lower limit goes first, a higher one last
-  if (newV && !s.write(R_VSET, glide.v)) return false;
-  return !newI || down || s.write(R_ISET, glide.i);
+  return send(glide.v, glide.i);
 }
 
-// Lowers the current limit before touching the voltage, and raises it after.
-bool Control::apply(uint16_t v, uint16_t i) {
-  if (!(i < s.regs[R_ISET] ? s.write(R_ISET, i) && s.write(R_VSET, v) : s.write(R_VSET, v) && s.write(R_ISET, i))) return false;
-  int32_t want[FIELDS];
-  for (int32_t &w : want) w = -1;
-  want[VSET] = v;
-  want[ISET] = i;
-  return taken(want);
+// Writes only what differs. A lower current limit goes before the voltage, a higher one after it.
+bool Control::send(uint16_t v, uint16_t i) {
+  const uint16_t old = s.regs[R_ISET];
+  return (i >= old || s.write(R_ISET, i)) && (v == s.regs[R_VSET] || s.write(R_VSET, v)) && (i <= old || s.write(R_ISET, i));
 }
 
 // wasOn stays set, so that auto-off counts on over the pause.

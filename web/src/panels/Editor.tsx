@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { StepKind, Step } from '../api';
-import { num } from '../format';
+import { fit, num } from '../format';
 import { accept, imported, editing, keep, pick, refused } from '../state/steps';
 import { dev, link, steps, stepsRead } from '../state/supply';
-import { canShift, fromZero, insert, LIMITS, MOST, off, problem, remove, set, setKind, shift, total, valid } from '../steps';
+import { canShift, fromZero, insert, KINDS, LIMITS, MOST, off, problem, remove, set, setKind, shift, total, valid } from '../steps';
 import { write } from '../stepsfile';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
@@ -23,15 +23,15 @@ const focus = (id: string) => setTimeout(() => { // after the row is there
 function Row({ all, n, locked }: { all: Step[]; n: number; locked: boolean }) {
   const q = all[n], rest = off(q), why = problem(q, dev.value);
   function edit(what: number, text: string) {
-    const x = num(text), { min, digits } = LIMITS[what], max = what ? LIMITS[what].max : dev.value.vmax;
-    if (x >= 0) change(set(all, n, what + 1, +Math.min(max, Math.max(min, x)).toFixed(digits)));
+    const x = num(text), limits = what ? LIMITS[what] : { ...LIMITS[0], max: dev.value.vmax };
+    if (x >= 0) change(set(all, n, what + 1, fit(x, limits)));
   }
   const mover = (by: number, id: string) => <button type="button" id={`${id}${n}`} aria-label={t.seq.shift(n + 1, by)} disabled={locked || !canShift(all, n, by)}
     onClick={() => { change(shift(all, n, by)); focus(`${id}${n + by}`); }}>{by < 0 ? '↑' : '↓'}</button>;
   return <li class={why ? 'step wrong' : 'step'}>
     <b>{n + 1}</b>
     <select aria-label={t.seq.type(n + 1)} disabled={locked} value={q[0]} onChange={e => change(setKind(all, n, e.currentTarget.value as StepKind))}>
-      {(['HOLD', 'RAMP', 'OFF'] as const).map(k => <option key={k} value={k} disabled={k == 'OFF' && !n}>{t.seq.kinds[k]}</option>)}
+      {KINDS.map(k => <option key={k} value={k} disabled={k == 'OFF' && !n}>{t.seq.kinds[k]}</option>)}
     </select>
     {rest && <span class="rest dim">{t.seq.output}</span>}
     {([0, 1, 2] as const).map(j => (!rest || j == 2) && <label key={j}><Field id={`q${n}-${j}`} aria-label={t.seq.field(n + 1, j)} disabled={locked} value={q[j + 1] as number} commit={text => edit(j, text)} /><span aria-hidden="true">{'VAs'[j]}</span></label>)}

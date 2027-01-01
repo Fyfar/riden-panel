@@ -23,11 +23,18 @@ static_assert(SPOT_AT + sizeof(Spot) <= STEPS_AT, "the place of the network woul
 static uint32_t erases;
 uint32_t flashErases() { return erases; }
 
+template <typename T> static bool kept(int at, const T &x) { return !memcmp(EEPROM.getConstDataPtr() + at, &x, sizeof x); }
+
+// x: with its first values. False when nothing valid is stored, and then x means nothing.
+template <typename T> static bool load(int at, T &x) {
+  const uint32_t magic = x.magic;
+  EEPROM.get(at, x);
+  return x.magic == magic;
+}
+
 // The only place that writes to flash, apart from an update. False when nothing has changed.
 template <typename T> static bool put(int at, const T &x) {
-  T old;
-  EEPROM.get(at, old);
-  if (!memcmp(&old, &x, sizeof x)) return false;
+  if (kept(at, x)) return false;
   EEPROM.put(at, x);
   if (!EEPROM.commit()) EEPROM.commit();  // once more, or it would be lost at the next restart
   erases++;
@@ -40,12 +47,10 @@ void loadSaved(Control &out) {
 }
 
 // Both records with one erase.
-static Saver saver([](const Kept &k) {
-  Steps old;
-  EEPROM.get(STEPS_AT, old);
-  if (!memcmp(&old, &k.steps, sizeof old)) return put(SAVED_AT, k.saved);
-  EEPROM.put(SAVED_AT, k.saved);
-  return put(STEPS_AT, k.steps);
+static Saver saver([](const Control &c) {
+  if (kept(STEPS_AT, c.seq)) return put(SAVED_AT, c.saved);
+  EEPROM.put(SAVED_AT, c.saved);
+  return put(STEPS_AT, c.seq);
 });
 void storeSaved(const Control &c) { saver.store(c); }
 void storeLoop() { saver.tick(); }
@@ -53,27 +58,21 @@ void storeNow() { saver.flush(); }
 
 void loadTxPower(TxPower &out) {
   TxPower t;
-  uint32_t magic = t.magic;
-  EEPROM.get(TX_AT, t);
-  if (t.magic == magic) out = t;
+  if (load(TX_AT, t)) out = t;
 }
 
 void storeTxPower(const TxPower &t) { put(TX_AT, t); }
 
 void loadSetupPass(SetupPass &out) {
   SetupPass p;
-  uint32_t magic = p.magic;
-  EEPROM.get(PASS_AT, p);
-  if (p.magic == magic && !p.pass[63] && strlen(p.pass) >= 8) out = p;
+  if (load(PASS_AT, p) && !p.pass[63] && strlen(p.pass) >= 8) out = p;
 }
 
 void storeSetupPass(const SetupPass &p) { put(PASS_AT, p); }
 
 uint8_t loadAddress() {
   Address a;
-  uint32_t magic = a.magic;
-  EEPROM.get(ADDRESS_AT, a);
-  return a.magic == magic && a.address >= 1 && a.address <= MAX_ADDRESS ? a.address : 1;
+  return load(ADDRESS_AT, a) && a.address >= 1 && a.address <= MAX_ADDRESS ? a.address : 1;
 }
 
 void storeAddress(uint8_t address) {
@@ -84,18 +83,14 @@ void storeAddress(uint8_t address) {
 
 void loadMqtt(Mqtt &out) {
   Mqtt m;
-  uint32_t magic = m.magic;
-  EEPROM.get(MQTT_AT, m);
-  if (m.magic == magic && !m.host[63] && !m.user[32] && !m.pass[64] && !m.prefix[35]) out = m;
+  if (load(MQTT_AT, m) && !m.host[63] && !m.user[32] && !m.pass[64] && !m.prefix[35]) out = m;
 }
 
 void storeMqtt(const Mqtt &m) { put(MQTT_AT, m); }
 
 bool loadSpot(Spot &out) {
   Spot p;
-  uint32_t magic = p.magic;
-  EEPROM.get(SPOT_AT, p);
-  if (p.magic != magic || p.channel < 1 || p.channel > 13) return false;
+  if (!load(SPOT_AT, p) || p.channel < 1 || p.channel > 13) return false;
   out = p;
   return true;
 }
@@ -104,9 +99,7 @@ void storeSpot(const Spot &p) { put(SPOT_AT, p); }
 
 bool loadWifi(Wifi &out) {
   Wifi w;
-  uint32_t magic = w.magic;
-  EEPROM.get(WIFI_AT, w);
-  if (w.magic != magic || w.ssid[32] || w.pass[64]) return false;
+  if (!load(WIFI_AT, w) || w.ssid[32] || w.pass[64]) return false;
   out = w;
   return true;
 }

@@ -103,7 +103,7 @@ class Control {
     uint32_t second = 0;            // of the ramp, when they were asked for
     uint8_t misses = 0;             // readings in a row with other values
   } glide;
-  bool apply(uint16_t v, uint16_t i);
+  bool send(uint16_t v, uint16_t i);
   void startOf(int n, uint16_t &v, uint16_t &i) const;  // where step n begins
   bool applyStep(int n);                                // the beginning of step n
   void begin(int n, uint32_t at) { step = n, stepAt = at, changedAt = millis(), begun++; }
