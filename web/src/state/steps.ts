@@ -1,7 +1,8 @@
 import { effect, signal } from '@preact/signals';
 import type { Step } from '../api';
+import { off } from '../steps';
 import { read, type Content } from '../stepsfile';
-import { dev, loadSteps, steps, tell } from './supply';
+import { dev, loadSteps, saving, steps, tell } from './supply';
 
 /** The editor is open, in place of the chart. */
 export const editing = signal(false);
@@ -13,21 +14,21 @@ export const refused = signal<Exclude<Content, { steps: Step[] }> | null>(null);
 export const atEnd = signal(0);
 export const ENDS = ['ONCE', 'LOOP', 'KEEP'];
 
-export const list = () => `:SEQ:LIST ${steps.value.flat().join()}`;
+/** All steps in one line, so the board takes all of them or none. */
+const list = () => `:SEQ:CLE${steps.value.map(q => `;ADD ${off(q) ? `OFF,${q[3]}` : q.join()}`).join('')}`;
 let last: Promise<unknown> = Promise.resolve(), edits = 0;
-/** When the last edit has reached the board. */
-export const kept = () => last;
+/** Whether the edits under way have reached the board. */
+export const kept = async () => !saving.value || !!await last;
 
 /** The board keeps every edit, one after the other. That starts nothing. */
 export function keep(next: Step[]) {
   const mine = ++edits;
   steps.value = next;
+  saving.value++;
   const done = last.then(async () => {
     const ok = await tell(list());
-    if (!ok && mine == edits) { // show what the board has
-      steps.value = [];
-      loadSteps();
-    }
+    saving.value--;
+    if (!ok && mine == edits) loadSteps(); // show what the board has
     return ok;
   });
   last = done;

@@ -460,8 +460,8 @@ struct Run {
   Control c{s};
   Log log{s, c};
   Run() {
-    c.saved.steps = 3;
-    for (int k = 0; k < 3; k++) c.saved.step[k] = {k == 1 ? STEP_OFF : k ? 12.f : 5.f, 1, 3};
+    c.seq.count = 3;
+    for (int k = 0; k < 3; k++) c.seq.step[k] = k == 1 ? Step::rest(3) : Step::hold(k ? 12 : 5, 1, 3);
     log.begin(), run(2);
   }
   void run(double seconds) {
@@ -564,6 +564,23 @@ void a_log_that_fails_leaves_the_sequence_alone() {
   TEST_ASSERT_EQUAL(FINISHED, r.c.why);
 }
 
+void a_ramp_is_one_event() {
+  Run r;
+  r.c.seq.count = 2, r.c.seq.step[0] = Step::hold(5, 1, 3), r.c.seq.step[1] = Step::ramp(12, 2, 600);
+  r.c.runSequence(STAY_ON), r.ask(), r.press(1);
+  while (r.c.step < 1) r.run(.4);
+  for (int k = 0; k < 400; k++) reg[R_CC] = k % 2, r.run(.8);  // as it reports while the voltage rises
+  reg[R_CC] = 0, r.run(400);
+  TEST_ASSERT_FALSE(r.log.running());
+  TEST_ASSERT_EQUAL_STRING("name step2 end6", Read(r.log, r.log.id).kinds().substr(0, 99).c_str());
+  r.log.start(1, 9, false), r.c.runSequence(LOOP), r.run(30);
+  int32_t want[FIELDS];
+  for (auto &w : want) w = -1;
+  want[VSET] = 700, r.c.change(want), r.run(3);  // but a change by hand in the middle is
+  std::string all = Read(r.log, r.log.id).kinds();
+  TEST_ASSERT_EQUAL_STRING("step2 set", all.substr(all.size() - 9).c_str());
+}
+
 // When the output and the voltage change while the real rules run, with a log every so many seconds or without one.
 static std::string timeline(int what, uint32_t every) {
   setUp();
@@ -655,6 +672,7 @@ int main() {
   RUN_TEST(a_log_by_hand_replaces_the_waiting_one);
   RUN_TEST(a_log_with_a_sequence_waits_for_the_output_to_be_off);
   RUN_TEST(a_log_that_fails_leaves_the_sequence_alone);
+  RUN_TEST(a_ramp_is_one_event);
   RUN_TEST(the_page_reads_this_layout);
   RUN_TEST(rules_act_at_the_same_time_with_a_log);
   return UNITY_END();

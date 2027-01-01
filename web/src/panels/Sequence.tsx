@@ -3,20 +3,20 @@ import { useEffect } from 'preact/hooks';
 import { fmt } from '../format';
 import { undo } from '../state/draft';
 import { logRuns, logSequence } from '../state/logs';
-import { atEnd, editing, ENDS, imported, kept, list } from '../state/steps';
-import { dev, error, steps, tell } from '../state/supply';
-import { highest, problem, total } from '../steps';
+import { atEnd, editing, ENDS, imported, kept } from '../state/steps';
+import { dev, error, steps, stepsRead, tell } from '../state/supply';
+import { fromZero, highest, problem, total } from '../steps';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
 import { Preview } from '../ui/Preview';
 import { LogFields, roomFor, useLogForm } from './Logs';
 
 async function run(log: { every: number; text: string; wrong: string } | null) {
-  await kept(); // the last edit may still be on its way
+  if (!await kept()) return; // the last edit may still be on its way
   const bad = steps.value.findIndex(q => problem(q, dev.value));
   if (bad >= 0) error.value = t.error.step(bad + 1);
   else if (log?.wrong) error.value = log.wrong;
-  else if (await tell(`${list()};RUN ${ENDS[atEnd.value]}`)) {
+  else if (await tell(`:SEQ:RUN ${ENDS[atEnd.value]}`)) {
     undo();
     if (log && !logRuns()) await logSequence(log.every, log.text);
   }
@@ -44,11 +44,12 @@ export function Sequence() {
   return <>
     {all.length > 0 && <>
       <p id="then">{now >= 0 ? t.seq.now(now + 1, all.length) : t.seq.sum(all.length, t.seq.time(total(all)), +fmt('vset', highest(all)))} <span class="dim">{waits ? t.seq.waits : ending()}</span></p>
-      <Preview all={all} of={0} now={now} label={t.seq.volts} />
+      <Preview all={all} of={1} now={now} label={t.seq.volts} />
     </>}
+    {stepsRead.value && !all.length && <p id="then">{waits ? t.seq.waits : t.seq.none}</p>}
     <div class="foot">
-      <Act id="run" class="pri" disabled={!locked && (!all.length || waits)} act={() => (locked ? tell(':SEQ:STOP') : run(wanted.value ? form : null))}>{d.armed ? t.seq.cancel : locked ? t.seq.stop : d.on ? t.seq.runLive : t.seq.run}</Act>
-      <button id="edit" type="button" disabled={now >= 0 || !all.length} aria-expanded={editing.value} onClick={() => { editing.value = true; }}>{t.seq.edit}</button>
+      <Act id="run" class="pri" disabled={!locked && (!all.length || waits)} act={() => (locked ? tell(':SEQ:STOP') : run(wanted.value ? form : null))}>{d.armed ? t.seq.cancel : locked ? t.seq.stop : d.on ? (fromZero(all, 0) ? t.seq.runZero : t.seq.runLive) : t.seq.run}</Act>
+      <button id="edit" type="button" disabled={now >= 0 || !stepsRead.value} aria-expanded={editing.value} onClick={() => { editing.value = true; }}>{t.seq.edit}</button>
       <label class="row">{t.seq.atEnd} <select id="atend" value={atEnd.value} disabled={locked} onChange={e => { atEnd.value = +e.currentTarget.value; }}>{t.seq.ends.map((x, n) => <option key={n} value={n}>{x}</option>)}</select></label>
       <label class="row" title={t.seq.ccHint}><input type="checkbox" id="ccstop" checked={!!d.seq[3]} onChange={e => stopOnCc(e.currentTarget)} /> {t.seq.cc}</label>
       <LogIt wanted={wanted} form={form} locked={locked} />

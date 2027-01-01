@@ -53,7 +53,7 @@ export function start(every: number, time: number, output: boolean, name = '') {
   }
 }
 /** id 0: all but the running one. */
-export function remove(id: number) {
+export function erase(id: number) {
   for (let k = 0; k < SECTORS; k++) {
     const d = new DataView(area.buffer, k * SECTOR, HEAD), of = d.getUint32(8, true) - d.getUint16(22, true);
     if (d.getUint32(0, true) == 0x32474c52 && (!id || of == id) && !(log.on && of == log.id)) d.setUint32(0, 0x00474c52, true);

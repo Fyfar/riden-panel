@@ -1,8 +1,10 @@
 // The output rules, tested against a simulated supply: pio test -e native
 #include "../sim.h"
+#include <algorithm>
 #include <string>
 #include "../../src/history.h"
 #include "../../src/saver.h"
+#include "../../src/stored.h"
 
 struct Rig {
   Supply s;
@@ -228,7 +230,7 @@ void sequence_can_keep_the_output_on() {
 }
 void sequence_that_keeps_on_stays_off_after_an_off_step() {
   Rig r;
-  r.c.saved.steps = 2, r.c.saved.step[1].v = STEP_OFF;
+  r.c.seq.count = 2, r.c.seq.step[1].kind = REST;
   r.run(1), r.c.runSequence(STAY_ON), r.set(ON, 1), r.run(60);
   OFF(FINISHED);
   TEST_ASSERT_EQUAL(-1, r.c.step);
@@ -258,13 +260,13 @@ void sequence_failing_step_switches_off() {
 void sequence_unsafe_after_approval_is_refused() {
   Rig r;
   r.run(1), r.c.runSequence(ONCE), r.set(OVP, 10);
-  TEST_ASSERT_EQUAL(2, r.c.badStep(r.c.saved));
+  TEST_ASSERT_EQUAL(2, r.c.badStep(r.c.seq));
   TEST_ASSERT_FALSE(r.set(ON, 1));
   TEST_ASSERT_EQUAL(0, onWrites);
   TEST_ASSERT_TRUE(r.c.armed);
 }
 static void offInTheMiddle(Rig &r, End end) {
-  r.c.saved.step[1].v = STEP_OFF;  // 5 V, off, 12 V, each for 10 s
+  r.c.seq.step[1].kind = REST;  // 5 V, off, 12 V, each for 10 s
   r.run(1), r.c.runSequence(end), r.set(ON, 1), r.run(13);
   TEST_ASSERT_EQUAL(0, reg[R_ON]);
   TEST_ASSERT_TRUE(r.c.resting);
@@ -285,7 +287,7 @@ void off_step_switches_off_and_back_on() {
 }
 void off_step_last_and_repeated() {
   Rig r;
-  r.c.saved.steps = 2, r.c.saved.step[1].v = STEP_OFF;
+  r.c.seq.count = 2, r.c.seq.step[1].kind = REST;
   r.run(1), r.c.runSequence(LOOP), r.set(ON, 1), r.run(90);
   TEST_ASSERT_TRUE(r.c.step >= 0);
   TEST_ASSERT_GREATER_THAN(3, onWrites);
@@ -321,7 +323,7 @@ void switching_on_in_an_off_step_ends_the_sequence() {
 }
 void off_step_that_does_not_go_off_ends_the_sequence() {
   Rig r;
-  r.c.saved.step[1].v = STEP_OFF;
+  r.c.seq.step[1].kind = REST;
   r.run(1), r.c.runSequence(LOOP), r.set(ON, 1);
   ignoreReg = R_ON, r.run(15);
   TEST_ASSERT_EQUAL(-1, r.c.step);
@@ -339,7 +341,7 @@ void off_step_keeps_auto_off_counting() {
   setUp();
   Rig q;
   q.c.setRule(BY_CHARGE, true, 0.5), q.c.setRule(BY_CURRENT, true, 0.1);
-  q.c.saved.step[1].secs = 20;
+  q.c.seq.step[1].ms = 20000;
   reg[R_MAH + 1] = 700;
   offInTheMiddle(q, ONCE);
   reg[R_I] = 0, q.run(12);  // no current in an Off step is no reason to stop
@@ -385,9 +387,11 @@ void sequence_stop_on_cc_lets_a_step_settle() {
   setUp();
   Rig q;
   q.c.saved.stopOnCc = true;
-  for (Step &x : q.c.saved.step) x.secs = 1;
+  for (Step &x : q.c.seq.step) x.ms = 1000;
   q.run(1), q.c.runSequence(LOOP), q.set(ON, 1);
-  reg[R_CC] = 1, q.run(6);
+  reg[R_CC] = 1, q.run(6);  // at half the limit: the voltage only rises all the time
+  TEST_ASSERT_TRUE(q.c.step >= 0);
+  reg[R_I] = 996, q.run(3);
   TEST_ASSERT_EQUAL(SEQUENCE_CC, q.c.why);
 }
 void voltage_limits() {
@@ -488,7 +492,7 @@ void silent_half_a_minute_after_the_page() {
 void work_under_way_keeps_the_connection() {
   Used r;
   r.page = true, r.go(2);
-  r.c.saved.steps = 3, r.c.saved.step[0] = {5, 1, 60}, r.c.saved.step[1] = {STEP_OFF, 0, 60}, r.c.saved.step[2] = {6, 1, 60};
+  r.c.seq.count = 3, r.c.seq.step[0] = Step::hold(5, 1, 60), r.c.seq.step[1] = Step::rest(60), r.c.seq.step[2] = Step::hold(6, 1, 60);
   r.c.runSequence(ONCE), r.page = false;
   r.go(300);
   TEST_ASSERT_TRUE(!r.c.released && r.c.armed);
@@ -521,7 +525,7 @@ void work_under_way_keeps_the_connection() {
   TEST_ASSERT_FALSE(l.c.released);
 
   Used e;  // a repeated sequence never ends
-  e.page = true, e.go(2), e.c.saved.steps = 1, e.c.saved.step[0] = {5, 1, 10}, e.c.runSequence(LOOP), e.set(ON, 1), e.page = false, e.go(3600);
+  e.page = true, e.go(2), e.c.seq.count = 1, e.c.seq.step[0] = Step::hold(5, 1, 10), e.c.runSequence(LOOP), e.set(ON, 1), e.page = false, e.go(3600);
   TEST_ASSERT_TRUE(!e.c.released && e.c.step == 0);
 }
 void disconnected_by_hand_stays_so() {
@@ -575,33 +579,217 @@ void another_address() {
   TEST_ASSERT_EQUAL(on, onWrites);
 }
 
-static Saved inFlash;
+static Kept inFlash;
 static int saves;
-static bool save(const Saved &s) {
-  if (!memcmp(&s, &inFlash, sizeof s)) return false;
-  inFlash = s;
+static bool save(const Kept &k) {
+  if (!memcmp(&k, &inFlash, sizeof k)) return false;
+  inFlash = k;
   return ++saves;
 }
 void settings_are_saved_once_a_minute() {
   Saver q(save);
-  Saved s;
-  saves = 0, inFlash = s;
-  q.store(s);  // nothing new, so the next change still goes at once
+  Rig r;
+  Saved &s = r.c.saved;
+  saves = 0, inFlash = {r.c.saved, r.c.seq};
+  q.store(r.c);  // nothing new, so the next change still goes at once
   TEST_ASSERT_EQUAL(0, saves);
   now = 0u - 300000;  // millis() starts again halfway
   for (int k = 1; k <= 600; k++, now = uint32_t(now + 1000)) {
     s.ruleVal[BY_TIME] = k;
-    q.store(s), q.tick();
+    q.store(r.c), q.tick();
     if (k == 1) TEST_ASSERT_EQUAL(1, saves);
   }
   TEST_ASSERT_LESS_OR_EQUAL(11, saves);
   now += 60000, q.tick();
   TEST_ASSERT_LESS_OR_EQUAL(11, saves);
-  TEST_ASSERT_EQUAL_FLOAT(600, inFlash.ruleVal[BY_TIME]);
-  s.ruleVal[BY_TIME] = 7, q.store(s);
-  TEST_ASSERT_EQUAL_FLOAT(600, inFlash.ruleVal[BY_TIME]);
+  TEST_ASSERT_EQUAL_FLOAT(600, inFlash.saved.ruleVal[BY_TIME]);
+  s.ruleVal[BY_TIME] = 7, r.c.seq.count = 1, q.store(r.c);
+  TEST_ASSERT_EQUAL_FLOAT(600, inFlash.saved.ruleVal[BY_TIME]);
   q.flush();  // a restart is coming
-  TEST_ASSERT_EQUAL_FLOAT(7, inFlash.ruleVal[BY_TIME]);
+  TEST_ASSERT_EQUAL_FLOAT(7, inFlash.saved.ruleVal[BY_TIME]);
+  TEST_ASSERT_EQUAL(1, inFlash.steps.count);
+}
+
+static uint8_t eeprom[1024];
+static std::string eepromWrites;
+static void boot(Control &c) {
+  loadStored([](int at, auto &x) { memcpy(static_cast<void *>(&x), eeprom + at, sizeof x); },
+             [](int at, const auto &x) { memcpy(eeprom + at, &x, sizeof x), eepromWrites += std::to_string(at) + " "; }, c.saved, c.seq);
+}
+void steps_of_older_versions_are_kept() {
+  for (uint32_t version : {0x524B3031, 0x524B3032, 0x524B3033, 0x524B3034}) {
+    OldSaved old;
+    memset(static_cast<void *>(&old), 0, sizeof old);
+    old.magic = version, old.ruleOn[BY_CHARGE] = true, old.ruleVal[BY_TIME] = 60, old.ruleVal[BY_CHARGE] = 1.5, old.ruleVal[BY_CURRENT] = .1;
+    old.scpiPort = old.stopOnCc = old.stayConnected = true;
+    old.steps = 7;
+    for (int k = 0; k < 7; k++) old.step[k] = {k == 3 ? -1 : 3.3f + k, 0.057f, 10.f + k};
+    memset(eeprom, 0xFF, sizeof eeprom), memcpy(eeprom, &old, sizeof old), eepromWrites.clear();
+    Rig a;
+    boot(a.c);
+    TEST_ASSERT_EQUAL_STRING("688 ", eepromWrites.c_str());  // the steps, before anything else
+    TEST_ASSERT_EQUAL(version > 0x524B3031, a.c.saved.scpiPort);
+    TEST_ASSERT_EQUAL(version > 0x524B3032, a.c.saved.stopOnCc);
+    TEST_ASSERT_EQUAL(version > 0x524B3033, a.c.saved.stayConnected);
+    a.c.saved.ruleVal[BY_TIME] = 5;  // another setting is changed and the board restarted
+    memcpy(eeprom + SAVED_AT, &a.c.saved, sizeof a.c.saved);
+    Rig b;
+    boot(b.c);
+    TEST_ASSERT_EQUAL_STRING("688 ", eepromWrites.c_str());
+    TEST_ASSERT_TRUE(b.c.saved.ruleOn[BY_CHARGE] && b.c.saved.ruleVal[BY_TIME] == 5 && b.c.saved.ruleVal[BY_CHARGE] == 1.5f);
+    TEST_ASSERT_EQUAL(7, b.c.seq.count);
+    for (int k = 0; k < 7; k++) {
+      Step want = k == 3 ? Step::rest(13) : Step::hold(3.3 + k, 0.057, 10 + k);
+      TEST_ASSERT_EQUAL_MEMORY(&want, &b.c.seq.step[k], sizeof want);
+    }
+  }
+}
+void no_steps_are_kept_too_and_rubbish_is_not() {
+  Rig a;
+  a.c.seq.count = 0;
+  memset(eeprom, 0xFF, sizeof eeprom);
+  memcpy(eeprom + SAVED_AT, &a.c.saved, sizeof a.c.saved), memcpy(eeprom + STEPS_AT, &a.c.seq, sizeof a.c.seq);
+  Rig b;
+  boot(b.c);
+  TEST_ASSERT_EQUAL(0, b.c.seq.count);
+  for (int how = 0; how < 3; how++) {
+    Steps bad;
+    if (how == 0) bad.count = 31;
+    if (how == 1) bad.step[0].kind = REST;
+    if (how == 2) bad.step[2].kind = 3;
+    memcpy(eeprom + STEPS_AT, &bad, sizeof bad);
+    Rig q;
+    boot(q.c);
+    TEST_ASSERT_TRUE(q.c.seq.count == 3 && q.c.seq.step[2].v == 1200 && q.c.seq.step[2].kind == HOLD);
+  }
+  memset(eeprom, 0xFF, sizeof eeprom);
+  Rig fresh;
+  boot(fresh.c);
+  TEST_ASSERT_EQUAL(3, fresh.c.seq.count);
+}
+
+static void steps(Rig &r, std::initializer_list<Step> all) {
+  r.c.seq.count = 0;
+  for (const Step &q : all) r.c.seq.step[r.c.seq.count++] = q;
+}
+void the_page_has_the_same_checksum() {  // the same steps and numbers as in steps.test.ts
+  Rig r;
+  steps(r, {});
+  TEST_ASSERT_EQUAL(65535, r.c.seq.sum());
+  steps(r, {Step::hold(5, 1, 10), Step::ramp(12.34, .057, 86400), Step::rest(1.5)});
+  TEST_ASSERT_EQUAL(49748, r.c.seq.sum());
+}
+void a_ramp_goes_from_the_step_before() {
+  Rig r;
+  steps(r, {Step::hold(5, 1, 5), Step::ramp(12, 2, 60), Step::hold(3, 1, 20)});
+  r.run(1), r.c.runSequence(ONCE), r.set(ON, 1);
+  while (r.c.step < 1) r.run(.4);
+  TEST_ASSERT_EQUAL(500, reg[R_VSET]);
+  unsigned long began = now;
+  int changes = 0, last = 500;
+  while (r.c.step == 1) {
+    r.run(.4);
+    if (r.c.step != 1) break;
+    double part = std::min(1.0, (now - began) / 60000.0);
+    TEST_ASSERT_INT_WITHIN(25, 500 + 700 * part, reg[R_VSET]);  // a second is 12
+    TEST_ASSERT_INT_WITHIN(35, 1000 + 1000 * part, reg[R_ISET]);
+    TEST_ASSERT_GREATER_OR_EQUAL(last, reg[R_VSET]);
+    changes += reg[R_VSET] != last, last = reg[R_VSET];
+  }
+  TEST_ASSERT_INT_WITHIN(4, 59, changes);
+  TEST_ASSERT_EQUAL(1200, last);
+  TEST_ASSERT_UINT32_WITHIN(3000, 61000, now - began);
+  TEST_ASSERT_EQUAL(300, reg[R_VSET]);
+  r.run(25);
+  OFF(FINISHED);
+}
+void a_ramp_starts_from_zero_where_nothing_was_before() {
+  Rig r;
+  steps(r, {Step::ramp(6, 1, 6), Step::rest(3), Step::ramp(4, .5, 4)});
+  r.run(1), r.c.runSequence(LOOP);
+  TEST_ASSERT_TRUE(r.set(ON, 1));
+  for (int round = 0; round < 2; round++) {
+    TEST_ASSERT_LESS_THAN(60, reg[R_VSET]);
+    TEST_ASSERT_EQUAL(1000, reg[R_ISET]);
+    while (!r.c.step) r.run(.4);
+    while (r.c.step == 1) r.run(.4);
+    TEST_ASSERT_LESS_THAN(60, reg[R_VSET]);
+    TEST_ASSERT_TRUE(reg[R_ON] && reg[R_ISET] == 500);
+    while (r.c.step == 2) r.run(.4);
+  }
+  r.c.stopSequence(), r.set(VSET, 9);
+  r.c.runSequence(ONCE);  // on a live output too
+  TEST_ASSERT_LESS_THAN(60, reg[R_VSET]);
+  setUp();
+  Rig k;
+  steps(k, {Step::hold(5, 1, 2), Step::ramp(2, .2, 5)});
+  k.run(1), k.c.runSequence(STAY_ON), k.set(ON, 1), k.run(20);
+  TEST_ASSERT_TRUE(reg[R_ON] && reg[R_VSET] == 200 && reg[R_ISET] == 200 && k.c.step == -1);
+}
+void a_ramp_that_is_not_taken_switches_off() {
+  for (int which : {int(R_VSET), int(R_ISET)})
+    for (bool ignored : {true, false}) {
+      setUp();
+      Rig r;
+      steps(r, {Step::hold(5, 1, 2), Step::ramp(12, 2, 60)});
+      r.run(1), r.c.runSequence(ONCE), r.set(ON, 1), r.run(15);
+      TEST_ASSERT_TRUE(reg[R_ON] && r.c.step == 1);
+      (ignored ? ignoreReg : badReg) = which, r.run(5);
+      OFF(UNCONFIRMED);
+    }
+  setUp();
+  Rig r;  // a change that arrives late is no reason
+  steps(r, {Step::hold(5, 1, 2), Step::ramp(12, 2, 30)});
+  r.run(1), r.c.runSequence(ONCE), r.set(ON, 1), r.run(10);
+  ignoreReg = R_VSET, r.run(.9), ignoreReg = -1, r.run(3);
+  TEST_ASSERT_TRUE(reg[R_ON] && r.c.step == 1);
+}
+void off_and_manual_changes_work_during_a_ramp() {
+  Rig r;
+  steps(r, {Step::ramp(12, 1, 60)});
+  r.run(1), r.c.runSequence(LOOP), r.set(ON, 1), r.run(20);
+  asked = offAt = 0;
+  TEST_ASSERT_TRUE(r.set(ON, 0));
+  TEST_ASSERT_EQUAL(1, offAt);
+  r.run(60);
+  OFF(NONE);
+  TEST_ASSERT_EQUAL(1, onWrites);
+  r.c.runSequence(ONCE), r.set(ON, 1), r.run(20), r.set(VSET, 7), r.run(60);
+  TEST_ASSERT_TRUE(reg[R_ON] && reg[R_VSET] == 700 && r.c.step == -1);
+}
+void ramps_beyond_the_limits_do_not_start() {
+  Rig r;
+  steps(r, {Step::hold(5, 1, 2), Step::ramp(16, 1, 60)});
+  r.run(1);
+  TEST_ASSERT_EQUAL(1, r.c.badStep(r.c.seq));
+  r.c.runSequence(ONCE);
+  TEST_ASSERT_FALSE(r.set(ON, 1));
+  TEST_ASSERT_EQUAL(0, onWrites);
+  r.c.stopSequence(), r.c.seq.count = 0;
+  TEST_ASSERT_FALSE(r.c.runSequence(ONCE));
+  TEST_ASSERT_FALSE(r.c.armed);
+}
+// limit, current, whether that is the limit: as measured with 4 ohm on 2027-01-01, and with about 4 ohm the day before.
+void only_a_current_at_the_limit_counts_while_the_voltage_rises() {
+  const struct { uint16_t limit, i; bool real; } SEEN[] = {{200, 199, true}, {100, 100, true}, {50, 46, true}, {30, 26, true}, {20, 17, true}, {10, 7, true}, {5, 2, true},
+      {400, 396, true}, {400, 376, false}, {1000, 790, false}, {512, 0, false}, {100, 8, false}, {20, 8, false}, {10, 0, false}, {5, 0, false}, {2, 0, false}};
+  for (auto &q : SEEN) {
+    setUp();
+    Rig r;
+    r.c.saved.stopOnCc = true;
+    steps(r, {Step::ramp(5, q.limit / 1000.0, 60)});
+    reg[R_I] = q.i, reg[R_CC] = 1;
+    r.run(1), r.c.runSequence(ONCE), r.set(ON, 1), r.run(10);
+    TEST_ASSERT_EQUAL_MESSAGE(!q.real, reg[R_ON], std::to_string(q.limit).c_str());
+    TEST_ASSERT_EQUAL(q.real ? SEQUENCE_CC : NONE, r.c.why);
+  }
+  setUp();
+  Rig r;  // a moment at the limit is not enough
+  r.c.saved.stopOnCc = true;
+  steps(r, {Step::ramp(5, 1, 60)});
+  r.run(1), r.c.runSequence(ONCE), r.set(ON, 1);
+  for (int k = 0; k < 10; k++) reg[R_I] = 1000, reg[R_CC] = 1, r.run(.8), reg[R_CC] = 0, r.run(.4);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
 }
 void chart_readings() {
   Rig r;
@@ -671,6 +859,15 @@ int main() {
   RUN_TEST(a_silent_supply_is_not_left_alone);
   RUN_TEST(another_address);
   RUN_TEST(settings_are_saved_once_a_minute);
+  RUN_TEST(steps_of_older_versions_are_kept);
+  RUN_TEST(no_steps_are_kept_too_and_rubbish_is_not);
+  RUN_TEST(the_page_has_the_same_checksum);
+  RUN_TEST(a_ramp_goes_from_the_step_before);
+  RUN_TEST(a_ramp_starts_from_zero_where_nothing_was_before);
+  RUN_TEST(a_ramp_that_is_not_taken_switches_off);
+  RUN_TEST(off_and_manual_changes_work_during_a_ramp);
+  RUN_TEST(ramps_beyond_the_limits_do_not_start);
+  RUN_TEST(only_a_current_at_the_limit_counts_while_the_voltage_rises);
   RUN_TEST(chart_readings);
   return UNITY_END();
 }

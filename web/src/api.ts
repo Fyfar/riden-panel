@@ -8,8 +8,8 @@ export interface Dev {
   boot: number; buzz: number; light: number;
   /** Auto-off by time, charge and current: on, value, progress 0 to 1. */
   auto: [number, number, number][];
-  /** Running step or -1, number of steps, seconds left, whether it stops on CC, what comes at the end: 0 off, 1 repeat, 2 the output stays on. */
-  seq: [number, number, number, number, number];
+  /** Running step or -1, number of steps, seconds left, whether it stops on CC, what comes at the end: 0 off, 1 repeat, 2 the output stays on, checksum of the steps. */
+  seq: [number, number, number, number, number, number];
   /** released: the board is disconnected from the supply. stay: it stays connected while nobody uses it. */
   armed: boolean; released: boolean; stay: boolean; online: boolean; port: boolean;
   /** Name of the setup network while it is open. */
@@ -32,8 +32,10 @@ export interface Dev {
 }
 /** GET /api/mqtt. No host: off. The password itself never leaves the board. */
 export interface Mqtt { host: string; port: number; user: string; pass: boolean; prefix: string }
-/** Volts, amps, seconds. With OFF the output is off for that time and the amps mean nothing. */
-export type Step = [number | 'OFF', number, number];
+/** A ramp goes to its values within its time. */
+export type StepKind = 'HOLD' | 'RAMP' | 'OFF';
+/** StepKind, volts, amps, seconds. With OFF the output is off for that time, and volts and amps are 0. */
+export type Step = [StepKind, number, number, number];
 /** Volts, amps and the two cutoffs. */
 export type Slot = [number, number, number, number];
 

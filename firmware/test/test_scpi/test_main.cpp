@@ -7,7 +7,7 @@ static int stored;
 struct Rig {
   Supply s;
   Control c{s};
-  Scpi p{s, c, [](const Saved &) { stored++; }};
+  Scpi p{s, c, [](const Control &) { stored++; }};
   Rig() { c.tick(); }
   void run(double seconds) {
     for (unsigned long end = now + seconds * 1000; now < end; now += 400) c.tick();
@@ -128,6 +128,63 @@ void sequence() {
   ASK("SEQ:STAT?;:VOLT?", "2;4.00\n");
   DO("SEQ:STOP");
   ASK("SEQ:STAT?;:OUTP?", "IDLE;1\n");
+}
+void sequence_step_by_step() {
+  Rig r;
+  int before = stored;
+  DO("SEQ:CLE");
+  ASK("SEQ:COUN?", "0\n");
+  ASK("SEQ:STEP?", "\n");
+  ASK("SEQ:LIST?", "\n");
+  REFUSED("SEQ:RUN", "-221,");
+  REFUSED("SEQ:ADD OFF,5", "-224,");
+  DO("SEQ:ADD HOLD,5,1,10");
+  DO("SEQ:ADD ramp,12 V,500 mA,60 s");
+  REFUSED("SEQ:ADD HOLD,61,1,10", "-222,");
+  REFUSED("SEQ:ADD HOLD,5.005,1,10", "-222,");
+  REFUSED("SEQ:ADD HOLD,5,0.0005,10", "-222,");
+  REFUSED("SEQ:ADD HOLD,5,1", "-109,");
+  REFUSED("SEQ:ADD OFF,5,1", "-108,");
+  REFUSED("SEQ:ADD OFF,0", "-222,");
+  REFUSED("SEQ:ADD JUMP,5,1,1", "-224,");
+  DO("SEQ:ADD OFF,5");
+  ASK("SEQ:COUN?", "3\n");
+  ASK("SEQ:STEP?", "HOLD,5.00,1.000,10;RAMP,12.00,0.500,60;OFF,5\n");
+  ASK("SEQ:STEP? 2", "RAMP,12.00,0.500,60\n");
+  REFUSED("SEQ:STEP? 4", "-222,");
+  REFUSED("SEQ:STEP? 0", "-222,");
+  REFUSED("SEQ:LIST?", "-221,");
+  TEST_ASSERT_EQUAL(before + 4, stored);
+  ASK("SEQ:RUN;STAT?", "WAIT\n");
+  REFUSED("SEQ:CLE", "-221,");
+  REFUSED("SEQ:ADD OFF,5", "-221,");
+  TEST_ASSERT_EQUAL(0, onWrites);
+  DO("SEQ:STOP");
+  REFUSED("SEQ:CLE;ADD HOLD,1,1,1;ADD HOLD,99,1,1", "-222,");  // all of a line or nothing
+  ASK("SEQ:COUN?", "3\n");
+  REFUSED("SEQ:CLE;RUN", "-221,");
+  ASK("SEQ:CLE;ADD HOLD,1,1,1.5;COUN?", "1\n");
+  ASK("SEQ:STEP?", "HOLD,1.00,1.000,1.5\n");
+}
+void thirty_steps() {
+  Rig r;
+  int before = stored;
+  std::string line = ":SEQ:CLE", want;
+  for (int k = 0; k < 30; k++) line += ";ADD RAMP,15.25,6.100,86400", want += (k ? ";" : "") + std::string("RAMP,15.25,6.100,86400");
+  TEST_ASSERT_LESS_THAN(950, line.size());  // a request of the page has 1000 characters
+  DO(line.c_str());
+  TEST_ASSERT_EQUAL(before + 1, stored);
+  std::string got = r.p.run("SEQ:STEP?");
+  TEST_ASSERT_EQUAL_STRING((want + "\n").c_str(), got.c_str());
+  TEST_ASSERT_LESS_THAN(1000, got.size());  // what port 5025 can send at once
+  REFUSED("SEQ:ADD HOLD,1,1,1", "-223,");
+  REFUSED("SEQ:STEP?;STEP? 1", "-223,");  // or a line full of these would use up the memory
+  ASK("SEQ:STEP? 1;COUN?", "RAMP,15.25,6.100,86400;30\n");
+  DO("SEQ:LIST 1,1,1,2,1,1");
+  std::string many = "SEQ:LIST?";
+  for (int k = 0; k < 15; k++) many += ";LIST?";
+  REFUSED(many.c_str(), "-223,");
+  ASK("SEQ:COUN?", "2\n");
 }
 void sequence_ends() {
   Rig r;
@@ -293,6 +350,8 @@ int main() {
   RUN_TEST(readings);
   RUN_TEST(auto_off);
   RUN_TEST(sequence);
+  RUN_TEST(sequence_step_by_step);
+  RUN_TEST(thirty_steps);
   RUN_TEST(sequence_ends);
   RUN_TEST(sequence_with_off);
   RUN_TEST(sequence_stop_on_cc);

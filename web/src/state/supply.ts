@@ -2,11 +2,12 @@ import { batch, signal } from '@preact/signals';
 import { api, Refused, scpi, type Dev, type Slot, type Step } from '../api';
 import type { Key } from '../format';
 import { CC, KEYPAD, NONE, ON, row, TRIP, unpack, type Row } from '../rows';
+import { sum } from '../steps';
 import { t } from '../text/en';
 
 export const dev = signal<Dev>({
   on: 0, vset: 0, iset: 0, ovp: 0, ocp: 0, v: 0, i: 0, p: 0, cc: 0, protect: 0, why: 0, vin: 0, vmax: 60, temp: 0,
-  ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0, 0],
+  ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0, 0, 0],
   armed: false, released: false, stay: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
   log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0, waits: 0 }, mqtt: 0, addr: 1,
 });
@@ -24,6 +25,10 @@ export const hist = signal<Row[]>([]);
 export const rate = signal(0);
 export const slots = signal<Slot[]>([]);
 export const steps = signal<Step[]>([]);
+/** The steps have been read, so none means that the board has none. */
+export const stepsRead = signal(false);
+/** Edits of the steps on their way to the board. */
+export const saving = signal(0);
 
 let busy = 0, runs = 0; // commands under way, and all so far: readings from before them must not be shown after them
 let opened = false;     // whether the board has answered this page
@@ -62,6 +67,7 @@ function accept(s: Dev) {
     record((s.on && ON) | (s.cc && CC) | Math.min(s.protect, 3) << TRIP, s);
   });
   if (first) loadSteps().then(loadSlots);
+  else if (!saving.value && (!stepsRead.value || sum(steps.value) != s.seq[5])) loadSteps(); // a script has changed them
 }
 
 const refresh = async () => (await api('state')).json() as Promise<Dev>;
@@ -108,13 +114,18 @@ export const openSetup = () => act(async () => (await api('setup', {})).json());
 export const setTx = (dbm: string) => act(async () => (await api('tx', { dbm })).json());
 export const setSetupPass = (pass: string) => act(async () => (await api('setup-password', { pass })).json());
 
-export async function loadSteps() {
+let reading: Promise<void> | undefined;
+/** If it fails, the next reading of the state tries again. */
+export const loadSteps = () => (reading ??= (async () => {
   try {
-    if (!steps.value.length) steps.value = await (await api('sequence')).json();
-  } catch {
-    setTimeout(loadSteps, 3000); // the tab stays empty until then, or an edit would replace what the board has
+    const all = await (await api('sequence')).json();
+    if (saving.value) return; // an edit made meanwhile counts
+    steps.value = all;
+    stepsRead.value = true;
+  } catch { /* see above */ } finally {
+    reading = undefined;
   }
-}
+})());
 
 /** Whether M1 to M9 could be read; undefined until tried. */
 export const slotsOk = signal<boolean | undefined>(undefined);

@@ -40,7 +40,7 @@ export const t = {
   output: {
     title: 'Output', waiting: 'Waiting for the supply', unknown: 'Output state not known', on: 'Output is on', turnOn: 'Turn output on',
     values: (v: string, i: string) => `${v} V, limited to ${i} A`,
-    sequence: (n: number, v?: number | string, i?: number) => `Runs ${n} step${n > 1 ? 's' : ''}, first ${v} V, ${i} A`,
+    sequence: (n: number, v?: number, i?: number, ramp?: boolean) => `Runs ${n} step${n > 1 ? 's' : ''}, first ${ramp ? '0 to ' : ''}${v} V, ${i} A`,
     step: (n: number, all: number, left: number) => `Step ${n} of ${all}, ${left} s left. Press to turn off`,
     resting: 'Off for this step',
     rest: (n: number, all: number, left: number) => `Step ${n} of ${all}, ${left} s left. Press to stop the sequence`,
@@ -71,7 +71,7 @@ export const t = {
     hint: 'Whichever comes first. Works with the page closed, but not if you turn the output on at the supply while disconnected.',
   },
   seq: {
-    run: 'Run at next turn-on', runLive: 'Run on live output', stop: 'Stop', cancel: 'Cancel', edit: 'Edit', add: 'Add step', cc: 'Stop at current limit',
+    run: 'Run at next turn-on', runLive: 'Run on live output', runZero: 'Run live from 0 V', none: 'There are no steps.', stop: 'Stop', cancel: 'Cancel', edit: 'Edit', add: 'Add step', cc: 'Stop at current limit',
     ccHint: 'Ends the sequence and turns the output off when the supply limits the current',
     atEnd: 'At the end', ends: ['Turn off', 'Repeat', 'Keep output on'],
     then: ['Then the output turns off.', 'Then it starts again at step 1.',
@@ -83,15 +83,17 @@ export const t = {
     time: (s: number) => [[Math.floor(s / 3600), 'h'], [Math.floor(s / 60) % 60, 'min'], [s % 60, 's']].filter(x => x[0]).map(x => x.join(' ')).join(' '),
     waits: 'A file waits in the editor. Accept or discard it before you run.',
     title: 'Edit sequence', import: 'Import', export: 'Export', done: 'Done', volts: 'Voltage', amps: 'Current limit',
-    hold: 'Hold', off: 'Off', output: 'Output off', copy: 'Copy', full: (n: number) => `${n} steps is the most.`,
+    kinds: { HOLD: 'Hold', RAMP: 'Ramp', OFF: 'Off' }, output: 'Output off', copy: 'Copy', full: (n: number) => `${n} steps is the most.`,
     type: (n: number) => `Step ${n} type`, field: (n: number, what: number) => `Step ${n} ${QUANTITIES[what]}`,
     copyOf: (n: number) => `Copy step ${n} below it`, remove: (n: number) => `Remove step ${n}`, shift: (n: number, by: number) => `Move step ${n} ${by < 0 ? 'up' : 'down'}`,
     cannot: { cutoff: (x: number) => `Not below the over-voltage cutoff of ${x} V, so the sequence can't run.`, supply: (x: number) => `The supply can deliver ${x} V at most now.` },
+    ramps: 'A ramp goes to its values in small changes, about one a second. As step 1 and after Off it starts from 0 V.',
+    low: 'Auto-off by low current can end it while the voltage is still low.',
     locked: 'The sequence waits for the next turn-on. Press Cancel to change its steps.', away: 'Connect to the supply to change the steps.',
     fromFile: (n: number, old: number) => `${n == 1 ? '1 step' : `${n} steps`} from the file. The board still has its ${old}.`, accept: 'Accept', discard: 'Discard',
-    wrong: { file: 'This is not a sequence file. Its first line has to be type,volts,amps,seconds.', empty: 'The file has no steps.', many: 'The file has too many steps. 10 is the most.' },
+    wrong: { file: 'This is not a sequence file. Its first line has to be type,volts,amps,seconds.', empty: 'The file has no steps.', many: 'The file has too many steps. 30 is the most.' },
     mistakes: 'Nothing was imported:', more: (n: number) => `and ${n} more`,
-    mistake: (m: Mistake) => `Line ${m.line}: ${m.kind == 'type' ? `this version can't do "${m.text.slice(0, 20)}", only hold and off`
+    mistake: (m: Mistake) => `Line ${m.line}: ${m.kind == 'type' ? `"${m.text.slice(0, 20)}" is not hold, ramp or off`
       : m.kind == 'first' ? "the first step can't be off" : m.kind == 'range' ? `${QUANTITIES[m.what]} must be ${['0 to 60', '0 to 6.1', '1 to 86400'][m.what]}`
       : `${QUANTITIES[m.what]} must have ${['at most 2 digits after the point', 'at most 3 digits after the point', 'no digits after the point'][m.what]}`}`,
   },
