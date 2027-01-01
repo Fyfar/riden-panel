@@ -51,6 +51,7 @@ class Control {
   int8_t step = -1;            // running step, -1 = none
   bool armed = false;          // the sequence is approved and starts with the next switch-on
   End atEnd = ONCE;            // chosen for each run, never stored
+  uint8_t begun = 0;           // rises with every step that begins, so that a log sees a single step repeat
   uint32_t runs = 0;           // rises with every approval, so that a log knows which run it belongs to
   bool resting = false;        // the output is off for an Off step of the running sequence
   bool released = false;       // silent, so the supply unlocks its keypad
@@ -91,7 +92,9 @@ class Control {
  private:
   Supply &s;
   bool wasOn = false, pendingOff = false;
-  uint32_t resumedAt = 0, onSince = 0, mahSeen = 0, mahUsed = 0, lowSince = 0, stepAt = 0, ccSince = 0;
+  uint32_t resumedAt = 0, onSince = 0, mahSeen = 0, mahUsed = 0, lowSince = 0, ccSince = 0;
+  uint32_t stepAt = 0;     // when the running step began by the plan
+  uint32_t changedAt = 0;  // and when the supply really had its values
   bool poll(bool all = false);
   struct Glide {  // the ramp under way
     bool any = false;
@@ -103,7 +106,9 @@ class Control {
   bool apply(uint16_t v, uint16_t i);
   void startOf(int n, uint16_t &v, uint16_t &i) const;  // where step n begins
   bool applyStep(int n);                                // the beginning of step n
-  bool followRamp(bool &done);
+  void begin(int n, uint32_t at) { step = n, stepAt = at, changedAt = millis(), begun++; }
+  void nextStep();
+  bool followRamp(uint32_t t, bool &done);
   bool rest();         // switches off for an Off step
   bool resume(int n);  // switches back on after it
   bool seenOff();

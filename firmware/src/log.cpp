@@ -52,7 +52,7 @@ const char *Log::start(uint32_t seconds, uint32_t time, bool with, const char *n
   now = LogSlot(), count = 0, sum[0] = sum[1] = 0;  // the last log may have ended within a row
   seen = s.lastOk;
   was = c.released ? L_NONE | L_KEYPAD : !s.online() ? L_NONE : s.on() ? L_ON : 0;  // without L_CC, so a log that starts in CC says so
-  wasV = s.regs[R_VSET], wasI = s.regs[R_ISET], wasTrip = s.regs[R_PROTECT], wasStep = c.step, wasResting = c.resting;
+  wasV = s.regs[R_VSET], wasI = s.regs[R_ISET], wasTrip = s.regs[R_PROTECT], wasStep = c.step, wasBegun = c.begun, wasResting = c.resting;
   for (size_t at = 0; at < length; at += sizeof LogSlot().name) {
     LogSlot part;
     part.kind = 0x80 | E_NAME;
@@ -165,9 +165,10 @@ void Log::compare(uint8_t is) {
   if (trip && trip != wasTrip) event(E_TRIP, trip);
   else if (on != wasOn) event(on ? E_ON : E_OFF, on ? 0 : c.why);
   if (on && ((is ^ (wasOn ? was : 0)) & L_CC)) event(is & L_CC ? E_CC : E_CV);
-  if (c.step >= 0 && c.step != wasStep) event(E_STEP, c.step + 1);
+  const bool again = c.ramping() && c.begun != wasBegun;  // a single ramp repeats and falls back to 0 V
+  if (c.step >= 0 && (c.step != wasStep || again)) event(E_STEP, c.step + 1);
   else if ((v != wasV || i != wasI) && !c.setByRamp(v, i)) event(E_SET);  // a ramp is one event, however long
-  was = is, wasV = v, wasI = i, wasTrip = trip, wasStep = c.step;
+  was = is, wasV = v, wasI = i, wasTrip = trip, wasStep = c.step, wasBegun = c.begun;
   if ((wasOn || wasResting) && !on && !c.resting && withOutput) stop(END_OUTPUT);  // an Off step of a sequence is not the end
   wasResting = c.resting;
 }

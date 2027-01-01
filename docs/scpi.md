@@ -80,7 +80,7 @@ Changes work at once. To spare the board's flash they are saved at most once a m
 | `SEQuence:ADD OFF,<s>` | keeps the output off for that time. Not as the first step |
 | `SEQuence:COUNt?` | the number of steps |
 | `SEQuence:STEP? [n]` | all steps, or step n, as `SEQ:ADD` takes them: `HOLD,5.00,1.000,10;RAMP,12.00,1.000,60;OFF,5`. One line can ask for 30 steps at most |
-| `SEQuence:LIST <V>,<A>,<s>[,<V>,<A>,<s>...]`, `?` | all steps in one line, without ramps. `OFF` as the voltage keeps the output off for that time: `SEQ:LIST 5,1,10,OFF,0,5`. `SEQ:LIST?` is refused when there is a ramp |
+| `SEQuence:LIST <V>,<A>,<s>[,<V>,<A>,<s>...]`, `?` | all steps in one line, without ramps. `OFF` as the voltage keeps the output off for that time: `SEQ:LIST 5,1,10,OFF,0,5`. A line has 400 characters at most, so use `SEQ:ADD` for a long sequence. `SEQ:LIST?` is refused when there is a ramp |
 | `SEQuence:RUN [ONCE\|LOOP\|KEEP]` | with the output off it waits for `OUTP ON`. After the last step the output goes off (`ONCE`, also without a word), the sequence starts again (`LOOP`), or the output stays on with the last values (`KEEP`; after a last `OFF` step it stays off). With `KEEP` auto-off goes on working. Without it, only the supply's own cutoffs protect once the board has disconnected |
 | `SEQuence:CCSTop ON\|OFF`, `?` | on: when the supply limits the current (CC) in a running sequence, the output goes off and the sequence ends. The first 1.5 s of a step don't count, because the supply reports CC for a moment whenever its voltage rises. In a ramp and in that time, only a current that stays at the limit for 1.5 s counts. Kept, also works during a run |
 | `SEQuence:STOP` | stops, the output stays as it is |
@@ -99,6 +99,9 @@ SEQ:COUN?          answers 3
 SEQ:RUN
 OUTP ON
 ```
+
+Changing to the next step takes about a second, which is part of that step's time, so a long sequence ends on time. Steps of one or
+two seconds may take longer than set.
 
 A refused step is missing and the others stay, so `SEQ:COUN?` shows whether one is. Steps can't be changed while a sequence waits
 or runs: send `SEQ:STOP` first. [`examples/sequence.py`](../examples/sequence.py) does all this with a CSV file from the page's **Export**.

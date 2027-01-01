@@ -233,7 +233,7 @@ template <int R> static scpi_result_t ruleOnQ(scpi_t *x) {
 
 // ---------- sequence
 static bool editable(Scpi &p) {
-  if (!p.c.armed && p.c.step < 0) return true;
+  if (!(p.dry ? p.busy : p.c.armed || p.c.step >= 0)) return true;
   p.error(SCPI_ERROR_SETTINGS_CONFLICT, "stop the sequence first");
   return false;
 }
@@ -281,7 +281,7 @@ static scpi_result_t stepsQ(scpi_t *x) {
     const Step &p = n.step[k];
     if (p.kind == REST) SCPI_ResultCharacters(x, "OFF", 3);
     else say(x, "%.2f", p.v / 100.0);
-    say(x, "%.3f", p.i / 1000.0), say(x, "%.0f", p.ms / 1000.0);
+    say(x, "%.3f", p.i / 1000.0), say(x, "%.8g", p.ms / 1000.0);
   }
   if (!n.count) SCPI_ResultCharacters(x, "", 0);
   return SCPI_RES_OK;
@@ -363,6 +363,7 @@ static scpi_result_t runSteps(scpi_t *x) {
     snprintf(b, sizeof b, "step %d is beyond what the supply can do or its over-voltage cutoff", bad + 1);
     return p.error(SCPI_ERROR_SETTINGS_CONFLICT, b);
   }
+  p.busy = true;
   ACT(x);
   q.fresh = false;
   if (q.c.runSequence(End(end))) return SCPI_RES_OK;
@@ -370,6 +371,7 @@ static scpi_result_t runSteps(scpi_t *x) {
   return q.error(SCPI_ERROR_HARDWARE_ERROR, "the supply did not take the change, the output is switched off");
 }
 static scpi_result_t stopSteps(scpi_t *x) {
+  self(x).busy = false;
   ACT(x);
   q.c.stopSequence();
   return SCPI_RES_OK;
@@ -428,6 +430,7 @@ static scpi_result_t lockQ(scpi_t *x) {  // as of the last reading
 }
 static scpi_result_t reset(scpi_t *x) {  // output off, sequence and auto-off cleared; the settings stay
   self(x).stage(ON, 0);
+  self(x).busy = false;
   ACT(x);
   q.c.stopSequence();
   for (int r = 0; r < RULES; r++) q.c.setRule(Rule(r), false, q.c.saved.ruleVal[r]);
@@ -536,6 +539,7 @@ Scpi::Scpi(Supply &supply, Control &control, void (*store)(const Control &)) : s
 std::string Scpi::run(const std::string &line) {
   refused = failed = remote = fresh = keep = false;
   checked = c.seq;
+  busy = c.armed || c.step >= 0;
   told = 0;
   out.clear();
   for (int32_t &w : want) w = -1;

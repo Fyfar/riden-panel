@@ -358,7 +358,7 @@ void sequence_stops_on_cc_only_if_asked() {
   Rig r;
   r.run(1), reg[R_CC] = 1, r.c.runSequence(LOOP), r.set(ON, 1), r.run(60);
   TEST_ASSERT_TRUE(r.c.step >= 0);
-  r.c.saved.stopOnCc = true, r.run(1);  // also while it runs
+  r.c.saved.stopOnCc = true, r.run(3);  // also while it runs, once the step has settled
   OFF(SEQUENCE_CC);
   TEST_ASSERT_EQUAL(-1, r.c.step);
   r.run(60);
@@ -679,6 +679,28 @@ void the_page_has_the_same_checksum() {  // the same steps and numbers as in ste
   steps(r, {Step::hold(5, 1, 10), Step::ramp(12.34, .057, 86400), Step::rest(1.5)});
   TEST_ASSERT_EQUAL(49748, r.c.seq.sum());
 }
+void a_long_sequence_keeps_to_its_time() {
+  for (Kind kind : {HOLD, RAMP, REST}) {
+    setUp();
+    Rig r;
+    r.c.seq.count = 30;
+    for (int k = 0; k < 30; k++) r.c.seq.step[k] = k % 2 ? Step::of(kind, 6, 1, 10) : Step::hold(5, 1, 10);
+    r.run(1), r.c.runSequence(ONCE), r.set(ON, 1);
+    const unsigned long began = now;
+    while (r.c.step >= 0) r.run(.4);
+    TEST_ASSERT_INT_WITHIN(3000, 300000, now - began);
+    OFF(FINISHED);
+  }
+  setUp();
+  Rig q;  // too short to make up for the changes: each step still gets its time
+  steps(q, {Step::hold(5, 1, 1), Step::hold(6, 1, 1), Step::hold(7, 1, 1)});
+  q.run(1), q.c.runSequence(ONCE), q.set(ON, 1);
+  for (int k = 0; k < 3; k++) {
+    const unsigned long began = now;
+    while (q.c.step == k) q.run(.4);
+    TEST_ASSERT_GREATER_OR_EQUAL(1000, now - began);
+  }
+}
 void a_ramp_goes_from_the_step_before() {
   Rig r;
   steps(r, {Step::hold(5, 1, 5), Step::ramp(12, 2, 60), Step::hold(3, 1, 20)});
@@ -862,6 +884,7 @@ int main() {
   RUN_TEST(steps_of_older_versions_are_kept);
   RUN_TEST(no_steps_are_kept_too_and_rubbish_is_not);
   RUN_TEST(the_page_has_the_same_checksum);
+  RUN_TEST(a_long_sequence_keeps_to_its_time);
   RUN_TEST(a_ramp_goes_from_the_step_before);
   RUN_TEST(a_ramp_starts_from_zero_where_nothing_was_before);
   RUN_TEST(a_ramp_that_is_not_taken_switches_off);
