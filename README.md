@@ -7,7 +7,7 @@ serves this page to your computer, tablet or phone. No app, no account, no cloud
 [![Release](https://img.shields.io/github/v/release/Fyfar/riden-panel?include_prereleases&label=release)](https://github.com/Fyfar/riden-panel/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](./LICENSE)
 ![Supplies: RK6006, RD6006, RD6012, RD6018, RD6024, RD6030](https://img.shields.io/badge/supplies-RK6006%20·%20RD6006%20·%20RD6012%20·%20RD6018%20·%20RD6024%20·%20RD6030-f59e0b)
-![Boards: ESP8266, ESP32-C3](https://img.shields.io/badge/boards-ESP8266%20·%20ESP32--C3-3b82f6)
+![Boards: ESP8266, ESP32-C3, ESP32-S3](https://img.shields.io/badge/boards-ESP8266%20·%20ESP32--C3%20·%20ESP32--S3-3b82f6)
 
 ![Riden Panel in a browser: output button, voltage and current settings, presets and an operating point map on the left, large live readings and a trend chart with markers on the right, here with simulated values](./images/panel.png)
 
@@ -49,10 +49,11 @@ The RD6012P, the RD6012H and unknown models can only be switched off. DPS and DP
 |---|---|
 | **ESP8266** with 4 MB of flash: NodeMCU, Wemos D1 mini | Tested with a NodeMCU |
 | **ESP32-C3** with 4 MB of flash: C3 SuperMini and similar | Should work, tested only in an emulator |
+| **ESP32-S3** with 4 MB of flash or more: S3 DevKitC-1, S3 SuperMini and similar | Should work, tested only in an emulator |
 
-Other chips, such as the ESP32, ESP32-S3 or ESP32-C6, don't work with it.
+Other chips, such as the first ESP32 or the ESP32-C6, don't work with it, and neither do S3 boards with octal flash (WROOM-2).
 
-With an ESP32-C3, **try it on the desk first**, over USB: connect it to your Wi-Fi, open the page, install an update and switch your router off and on. Without a supply
+With an ESP32-C3 or ESP32-S3, **try it on the desk first**, over USB: connect it to your Wi-Fi, open the page, install an update and switch your router off and on. Without a supply
 the page says that it isn't answering. Once the board is inside, you can't reach its USB. It starts with low transmit power, because some
 small boards can't connect with more. If the signal is weak, raise it in Settings, under **Advanced**.
 
@@ -69,7 +70,7 @@ Connect the board over USB, open the **[installer](https://fyfar.github.io/riden
 Unplug USB. Disconnect the supply from its input power and from everything on its output, then open it. The board takes the place of the
 Bluetooth module (RK6006) or the Wi-Fi module (RD models):
 
-| Pin of the module | ESP8266 | ESP32-C3 |
+| Pin of the module | ESP8266 | ESP32-C3, ESP32-S3 |
 |---|---|---|
 | Tx (the supply's Rx) | D4 | 4 |
 | Rx (the supply's Tx) | D7 | 3 |

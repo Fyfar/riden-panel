@@ -38,10 +38,10 @@ git clone https://github.com/Fyfar/riden-panel.git && cd riden-panel
 pio run -t upload
 ```
 
-This is for an ESP8266. For an ESP32-C3 it is `pio run -e esp32c3 -t upload`. If that misses `intelhex`, install it with
-`pip` in the Python that PlatformIO uses. Everything that differs between the two is in `firmware/src/board.h`.
+This is for an ESP8266. For an ESP32-C3 it is `pio run -e esp32c3 -t upload`, for an ESP32-S3 `-e esp32s3`. If that misses `intelhex`, install it with
+`pip` in the Python that PlatformIO uses. What differs between the chips is in `firmware/src/board.h`.
 
-`pio run` alone leaves the file for **Update from a file** in `.pio/build/esp8266/firmware.bin`, and with `-e esp32c3` in `.pio/build/esp32c3/`. If you have a `secrets.h`,
+`pio run` alone leaves the file for **Update from a file** in `.pio/build/esp8266/firmware.bin`, and with `-e esp32c3` or `-e esp32s3` in the folder of that name. If you have a `secrets.h`,
 that file contains your passwords, so don't share it.
 
 ## Working on the page
@@ -57,8 +57,8 @@ Run these in `web/`, after `npm ci`:
 GitHub runs these for every pull request, and all of them have to pass before it can be merged. No hardware is needed.
 
 - `pio test -e native`: output rules and commands
-- `pio check -e esp8266 -e esp32c3 --skip-packages`: code quality of the firmware (cppcheck)
-- `pio run -e esp8266 -e esp32c3`: has to build without warnings
+- `pio check -e esp8266 -e esp32c3 -e esp32s3 --skip-packages`: code quality of the firmware (cppcheck)
+- `pio run -e esp8266 -e esp32c3 -e esp32s3`: has to build without warnings
 - `npm test` in `web/`: types and logic of the page
 - `npx fallow` in `web/`: unused code, duplicates and functions that have grown too complex
 - `python3 web/test/run.py`: the whole page in headless Chrome

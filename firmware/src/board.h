@@ -78,7 +78,7 @@ inline bool sendAll(WiFiClient &c, const char *data, size_t n) { return int(n) <
 inline void cutOff(WiFiClient &c) { c.abort(); }
 inline void noticeLoss(WiFiClient &c) { c.keepAlive(15, 5, 3); }
 
-#elif defined ARDUINO  // ESP32-C3
+#elif defined ARDUINO  // ESP32-C3 and ESP32-S3
 #include <Arduino.h>
 #include <ESPmDNS.h>
 #include <Update.h>
@@ -90,11 +90,18 @@ inline void noticeLoss(WiFiClient &c) { c.keepAlive(15, 5, 3); }
 #include <lwip/priv/tcp_priv.h>
 #include <lwip/sockets.h>
 #include <lwip/tcpip.h>
-#if !CONFIG_IDF_TARGET_ESP32C3
-#error "With two cores Turn isn't enough, see Answer in http.cpp"
-#endif
 
+#if CONFIG_IDF_TARGET_ESP32C3
 #define CHIP "esp32c3"
+#elif CONFIG_IDF_TARGET_ESP32S3
+#define CHIP "esp32s3"
+// With two cores Turn alone isn't enough, see Answer in http.cpp: the main program must not run while the network's task is at work.
+#if CONFIG_ASYNC_TCP_RUNNING_CORE != ARDUINO_RUNNING_CORE
+#error "AsyncTCP has to run on the same core as the main program"
+#endif
+#else
+#error "Only the ESP8266, ESP32-C3 and ESP32-S3 are supported"
+#endif
 
 // Here the network's callbacks run in a task of their own and could come in between anywhere. So the main program keeps this lock and lets go
 // only in giveWay(), and a callback that touches anything of ours takes it first. Then it is as on an ESP8266.
