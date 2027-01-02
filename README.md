@@ -16,7 +16,7 @@ serves this page to your computer, tablet or phone. No app, no account, no cloud
 - **Read it from across the room.** Large voltage, current and power, and a chart of the last 30 minutes that you can zoom and measure.
 - **Let it work alone.** Auto-off by time, charge or falling current. Sequences of up to 30 steps with ramps and pauses. Both run on the
   board, so you can close the page.
-- **Keep the data.** Logs for hours or days on the board, saved as CSV or sent to MQTT, for example to Home Assistant.
+- **Keep the data.** Logs for hours or days on the board, saved as CSV or sent to your MQTT broker.
 - **Set it quickly.** Type a value, step a digit, drag the operating point or pick one of the supply's memories.
 - **Script it.** [SCPI commands](docs/scpi.md) over the network, for Python and lab software.
 - **Trust what it shows.** It says the output is off only after the supply has confirmed it.
