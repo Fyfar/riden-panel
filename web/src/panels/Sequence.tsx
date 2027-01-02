@@ -1,6 +1,6 @@
 import { useSignal, type Signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { fmt, smallLimit } from '../format';
+import { fmt, smallest, smallLimit } from '../format';
 import { undo } from '../state/draft';
 import { logRuns, logSequence } from '../state/logs';
 import { atEnd, editing, ENDS, imported, kept } from '../state/steps';
@@ -59,6 +59,6 @@ export function Sequence() {
       <label class="row" title={t.seq.ccHint}><input type="checkbox" id="ccstop" checked={!!d.seq[3]} onChange={e => stopOnCc(e.currentTarget)} /> {t.seq.cc}</label>
       <LogIt wanted={wanted} form={form} locked={locked} />
     </div>
-    {!!d.seq[3] && all.some(q => !off(q) && smallLimit(q[2])) && <p id="ccsmall" class="dim">{t.seq.ccSmall}</p>}
+    {!!d.seq[3] && all.some(q => !off(q) && smallLimit(q[2])) && <p id="ccsmall" class="dim">{t.seq.ccSmall(smallest())}</p>}
   </>;
 }

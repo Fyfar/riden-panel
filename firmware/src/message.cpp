@@ -114,13 +114,13 @@ static void event(Packet &p, const LogSlot &slot) {
           X100(slot.event.vset), X1000(slot.event.iset), X100(slot.event.v), X1000(slot.event.i));
 }
 
-static void reading(Packet &p, const LogSlot &slot) {
+static void reading(Packet &p, const LogSlot &slot, unsigned unit) {
   auto &r = slot.row;
   const char *mode = slot.kind & L_KEYPAD ? "keypad" : slot.kind & L_NONE ? "none" : !(slot.kind & L_ON) ? "off" : slot.kind & L_CC ? "CC" : "CV";
   p.print(PSTR(",\"mode\":\"%s\""), mode);
   if (!(slot.kind & L_NONE))
     p.print(PSTR(",\"v\":" F100 ",\"vmin\":" F100 ",\"vmax\":" F100 ",\"i\":" F1000 ",\"imin\":" F1000 ",\"imax\":" F1000 ",\"iavg\":" F1000 ",\"pavg\":" F100),
-            X100(r.v), X100(r.vmin), X100(r.vmax), X1000(r.i), X1000(r.imin), X1000(r.imax), X1000(r.iavg), X100(r.pavg));
+            X100(r.v), X100(r.vmin), X100(r.vmax), X1000(r.i * unit), X1000(r.imin * unit), X1000(r.imax * unit), X1000(r.iavg * unit), X100(r.pavg * unit));
   p.byte('}');
 }
 
@@ -136,6 +136,6 @@ size_t slotPacket(uint8_t *out, size_t size, const char *prefix, const LogSlot &
   if (!isEvent) p.print(PSTR(",\"row\":%lu"), (unsigned long)row);
   p.print(PSTR(",\"time\":%lu"), log.startTime + after);
   if (isEvent) event(p, slot);
-  else reading(p, slot);
+  else reading(p, slot, log.unit);
   return p.finish(0x30);  // sent once, not kept by the broker
 }

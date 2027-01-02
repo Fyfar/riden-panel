@@ -132,9 +132,11 @@ test('versions', () => {
 test('firmware files', () => {
   const bytes = (s: string) => new TextEncoder().encode(s), image = (s: string) => new Uint8Array([0xe9, ...bytes(s)]);
   expect(crc32(bytes('123456789'))).toBe(0x0376e6e7); // the published check value of CRC-32/MPEG-2
-  expect(imageVersion(image('..riden-panel:esp8266:1.2.0:..'))).toBe('1.2.0');
-  expect(imageVersion(image('..riden-panel:esp32c3:1.2.0:..'))).toBe(null);
-  expect(imageVersion(bytes('riden-panel:esp8266:1.2.0:'))).toBe(null);
+  expect(imageVersion(image('..riden-panel:esp8266:1.2.0:..'), 'esp8266')).toBe('1.2.0');
+  expect(imageVersion(image('..riden-panel:esp32c3:1.2.0:..'), 'esp32c3')).toBe('1.2.0');
+  expect(imageVersion(image('..riden-panel:esp32c3:1.2.0:..'), 'esp8266')).toBe(null);
+  expect(imageVersion(image('..riden-panel:esp8266:1.2.0:..'), 'esp32c3')).toBe(null);
+  expect(imageVersion(bytes('riden-panel:esp8266:1.2.0:'), 'esp8266')).toBe(null);
 });
 test('errors from the board', async () => {
   reply = () => new Response('-240,"Hardware error;did not take it"\n', { status: 502 });
@@ -158,6 +160,7 @@ test('a busy board: reads and connecting wait, other commands do not', async () 
 const kinds = (rows: Parameters<typeof marks>[0]) => marks(rows).map(m => `${m.t / 1000} ${m.kind}`);
 test('readings from the board', () => {
   expect(unpack(5, 6200 | 0x6000, 6200 | 2 << 13)).toEqual(row(5, ON | CC | 32, 62, 6.2));
+  expect(unpack(5, 1000, 3010, 10)).toEqual(row(5, 0, 10, 30.1)); // of a supply with more than 8 A
   expect([unpack(5, 0xffff, 0).f, unpack(5, 0xffff, 1).f]).toEqual([NONE, NONE | KEYPAD]);
 });
 test('figures: averages by time, both ends cut, gaps and silence counted', () => {

@@ -101,5 +101,5 @@ void setUp() {
   memset(reg, 0, sizeof reg);
   badReplies = 0, replyBytes = 999, replyDamaged = false;
   simAddress = 1, dead = readsFail = false, loseReplies = onWrites = asked = offAt = 0, badReg = ignoreReg = -1;
-  reg[R_VIN] = 2008, reg[R_VSET] = 500, reg[R_ISET] = 1000, reg[R_OVP] = 1600, reg[R_OCP] = 3000, reg[R_I] = 500;
+  reg[R_ID] = 60066, reg[R_VIN] = 2008, reg[R_VSET] = 500, reg[R_ISET] = 1000, reg[R_OVP] = 1600, reg[R_OCP] = 3000, reg[R_I] = 500;
 }

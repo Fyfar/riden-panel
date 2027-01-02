@@ -4,7 +4,7 @@ addEventListener('error',e=>L.push('FAIL error '+e.message));addEventListener('u
 const dg=q=>document.querySelector('[data-k='+q+'] .dig'),key=(k,q)=>dg(q).dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));
 const type=async(q,v)=>{key('9',q);await W(20);const f=dg(q).querySelector('input');f.value=v;f.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await W(20)};
 const vs=()=>$('vs').textContent,chg=(e,v)=>{e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));return W(20)};
-try{await W(1200);{const shape=x=>Array.isArray(x)?x.map(shape):x&&typeof x=='object'?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:1).map(([k,y])=>[k,shape(y)])):typeof x,{model,heap,reset,...real}=STATE,sent=await(await fetch('/api/state')).json();ok('the simulated board answers like the real one',JSON.stringify(shape(sent))==JSON.stringify(shape(real)))}await chg($('load'),'res');{const box=e=>e.getBoundingClientRect();
+try{await W(1200);{const shape=x=>Array.isArray(x)?x.map(shape):x&&typeof x=='object'?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:1).map(([k,y])=>[k,shape(y)])):typeof x,{heap,reset,...real}=STATE,sent=await(await fetch('/api/state')).json();ok('the simulated board answers like the real one',JSON.stringify(shape(sent))==JSON.stringify(shape(real)))}await chg($('load'),'res');{const box=e=>e.getBoundingClientRect();
 ok('digits fit',![...document.querySelectorAll('.dig')].some(e=>[...e.children].some(c=>box(c).right>box(e).right+1||box(c).left<box(e).left-1)));
 ok('save clear of presets',box($('save')).top-box($('slots')).bottom>=6)}
 {const b=$('v').cloneNode();$('v').after(b);b.textContent='11.11';const one=b.getBoundingClientRect().width;b.textContent='88.88';ok('digits equally wide',Math.abs(b.getBoundingClientRect().width-one)<.5);b.remove()}
@@ -191,5 +191,14 @@ for(let k=0;k<100;k++)T.event(5,{who:2,ip:30,a:k});await W(3000);ok('missed even
 T.offline=true;await W(1500);let blob,name;const make=URL.createObjectURL,press=HTMLAnchorElement.prototype.click;URL.createObjectURL=b=>{blob=b;return'blob:x'};HTMLAnchorElement.prototype.click=function(){name=this.download};$('eventsave').click();URL.createObjectURL=make;HTMLAnchorElement.prototype.click=press;const lines=(await blob.text()).trim().split('\r\n');
 ok('saved as text while the supply is silent',/^riden events .*\.txt$/.test(name)&&/^Riden Panel v?0\.1\.0/.test(lines[0])&&/5000 requests.*no answer 4, answer incomplete 0/.test(lines[1])&&lines.length==list().length+3&&lines.at(-1).endsWith(list()[0].slice(19)));T.offline=false;
 {const b=$('dlg');ok('events fit the dialog',b.scrollWidth<=b.clientWidth&&$('events').scrollWidth<=$('events').clientWidth)}$('dlg').close();await W(900)}
+{const be=(model,name,imax,step)=>Object.assign(T,{model,name,imax,step}),fits=()=>![...document.querySelectorAll('.dig')].some(e=>[...e.children].some(c=>box(c).right>box(e).right+1||box(c).left<box(e).left-1)),box=e=>e.getBoundingClientRect(),wide=()=>document.documentElement.scrollWidth<=innerWidth;
+ok('its name, tested',$('model').textContent=='RK6006'&&!$('untested'));
+be(60181,'RD6018',18.1,10);T.set({on:0,iset:2});await W(900);ok('another model by name, not tested',$('model').textContent=='RD6018'&&/Not tested/.test($('untested').textContent)&&wide());
+await type('ocp','30');await type('iset','18.237');await W(900);ok('more than 10 A in steps of 10 mA',dg('iset').getAttribute('aria-valuenow')=='18.1'&&dg('ocp').getAttribute('aria-valuenow')=='18.2'&&dg('iset').textContent=='18.10A'&&$('is').textContent=='limit 18.10'&&T.commands.some(c=>c.includes('CURR 18.1')));
+await type('iset','0.05');await W(600);ok('a small limit is larger there',/50 mA or less/.test($('note').textContent));
+be(60185,'RD6018P',18.1,1);await W(900);await type('iset','18.055');await W(600);ok('the longest digits fit',dg('iset').textContent=='18.055A'&&fits()&&wide());
+be(60126,'',6.1,1);await W(900);ok('unknown supply named, no claim about its output',/not supported: model number 60126/.test($('link').textContent)&&/not supported/.test($('out').textContent)&&$('set').inert&&$('read').inert&&!$('untested'));
+$('out').click();await W(900);ok('the only thing to press is off',T.commands.at(-1)=='OUTP OFF');
+be(60066,'RK6006',6.1,1);T.set({iset:2,ocp:3});await W(900);ok('and back',$('link').textContent=='Keypad locked'&&dg('iset').textContent.length==6)}
 }catch(e){L.push('FAIL threw '+e.stack)}
 document.body.innerHTML='<pre id=R>'+L.join('\n').replace(/</g,'&lt;')+'</pre>'})()

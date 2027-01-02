@@ -74,7 +74,11 @@ static bool ready(scpi_t *x) {
   if (q.c.updating) q.error(SCPI_ERROR_SETTINGS_CONFLICT, "an update is being installed");
   else if (q.c.released && !q.remote) q.error(SCPI_ERROR_SETTINGS_CONFLICT, "the supply was disconnected, send SYST:REM first");
   else if (!q.c.released && !q.s.online()) q.error(SCPI_ERROR_HARDWARE_MISSING, "the supply is not answering");
-  else return true;
+  else if (q.s.regs[R_ID] && !q.s.model().known()) {
+    char b[72];
+    snprintf(b, sizeof b, "this supply is not supported, its model number is %u", q.s.regs[R_ID]);
+    q.error(SCPI_ERROR_SETTINGS_CONFLICT, b);
+  } else return true;
   return false;
 }
 
@@ -117,7 +121,8 @@ template <int K> static scpi_result_t set(scpi_t *x) {
   double v;
   double max = K == VSET ? self(x).s.maxVolts() : self(x).c.maxOf(K);
   if (!number(x, SETTING[K].name, SETTING[K].unit, 0, max, v) || !ready(x)) return SCPI_RES_ERR;
-  self(x).stage(K, lround(v * FIELD[K].scale));
+  const int size = K == ISET || K == OCP ? self(x).s.model().step() : 1;
+  self(x).stage(K, lround(v * FIELD[K].scale / size) * size);
   return SCPI_RES_OK;
 }
 
@@ -208,12 +213,12 @@ template <int WHAT, bool FRESH> static scpi_result_t reading(scpi_t *x) {
 }
 
 // ---------- auto-off
-static const struct { const char *name; scpi_unit_t unit; double max; } RULE[RULES] = {
-    {"minutes", SCPI_UNIT_NONE, 10000}, {"charge in Ah", SCPI_UNIT_NONE, 1000}, {"current", SCPI_UNIT_AMPER, MAX_AMPS}};
+static const struct { const char *name; scpi_unit_t unit; double max; } RULE[RULES] = {  // max 0: that of the current limit
+    {"minutes", SCPI_UNIT_NONE, 10000}, {"charge in Ah", SCPI_UNIT_NONE, 1000}, {"current", SCPI_UNIT_AMPER, 0}};
 
 template <int R> static scpi_result_t rule(scpi_t *x) {
   double v;
-  if (!number(x, RULE[R].name, RULE[R].unit, 0.001, RULE[R].max, v)) return SCPI_RES_ERR;
+  if (!number(x, RULE[R].name, RULE[R].unit, 0.001, RULE[R].max ? RULE[R].max : self(x).c.maxOf(ISET), v)) return SCPI_RES_ERR;
   ACT(x);
   q.c.setRule(Rule(R), q.c.saved.ruleOn[R], v);
   q.keep = true;
@@ -281,7 +286,7 @@ static scpi_result_t addStep(scpi_t *x) {
   double v = 0, i = 0, secs;
   if (!SCPI_ParamChoice(x, KINDS, &kind, TRUE)) return SCPI_RES_ERR;
   if (kind != REST && !(number(x, "step voltage", SCPI_UNIT_VOLT, 0, 60, v) && exact(x, "step voltage", v, 100) &&
-                        number(x, "step current", SCPI_UNIT_AMPER, 0, MAX_AMPS, i) && exact(x, "step current", i, 1000)))
+                        number(x, "step current", SCPI_UNIT_AMPER, 0, self(x).c.maxOf(ISET), i) && exact(x, "step current", i, 1000 / self(x).s.model().step())))
     return SCPI_RES_ERR;
   if (!number(x, "step seconds", SCPI_UNIT_SECOND, 1, 86400, secs) || !exact(x, "step seconds", secs, 1000)) return SCPI_RES_ERR;
   Steps n = self(x).plan();
@@ -417,7 +422,7 @@ static scpi_result_t reset(scpi_t *x) {  // output off, sequence and auto-off cl
 static scpi_result_t identityQ(scpi_t *x) {
   ANSWER(x);
   char b[64];
-  int n = snprintf(b, sizeof b, "Riden,RK6006,%lu,%s", (unsigned long)q.s.reg32(R_SERIAL), VERSION);
+  int n = snprintf(b, sizeof b, "Riden,%s,%lu,%s", q.s.model().known() ? q.s.model().name : "unknown", (unsigned long)q.s.reg32(R_SERIAL), VERSION);
   SCPI_ResultCharacters(x, b, n);
   return SCPI_RES_OK;
 }

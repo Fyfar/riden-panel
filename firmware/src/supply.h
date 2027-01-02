@@ -5,6 +5,7 @@
 
 class Supply {
  public:
+  // V x100, A x1000, W x100, whatever the supply counts in.
   uint16_t regs[42] = {};  // registers 0..41
   uint16_t prot[2] = {};   // OVP, OCP
   uint16_t opts[6] = {};   // registers 67..72
@@ -12,7 +13,8 @@ class Supply {
   // Settings change rarely, so they are read every 10th time or when asked.
   bool poll(bool all = false);
   bool read(uint16_t addr, uint16_t n, uint16_t *out);
-  bool write(uint16_t addr, uint16_t val);  // true once the supply has echoed it
+  bool write(uint16_t addr, uint16_t val);  // true once the supply has echoed it. To an unknown model only "output off"
+  Model model() const { return modelOf(regs[R_ID]); }  // as of the last reading
 
   uint8_t address = 1;            // as in the supply's own menu
   bool answers(uint8_t at);       // whether there is a supply at another address. Only reads, and changes nothing here

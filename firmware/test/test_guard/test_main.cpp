@@ -60,7 +60,7 @@ static void the_page_reads_this_state() {
   Log log{s, c};
   TEST_ASSERT_TRUE(s.poll(true));
   char out[STATE_SIZE], was[STATE_SIZE] = "";
-  const int n = stateJson(out, s, c, log, {"1.2.3", "192.168.1.20", "", "ridenpanel", "Power On", -60, 20, 0, false, 61234, 20000, 3});
+  const int n = stateJson(out, s, c, log, {"esp32c3", "1.2.3", "192.168.1.20", "", "ridenpanel", "Power On", -60, 20, 0, false, 61234, 20000, 3});
   TEST_ASSERT_LESS_THAN(STATE_SIZE, n);
   if (getenv("STATE_JSON")) {
     FILE *f = fopen("web/test/state.json", "wb");
@@ -78,13 +78,13 @@ static void the_longest_state_fits() {
   Control c{s};
   Log log{s, c};
   memset(s.regs, 0xFF, sizeof s.regs), memset(s.prot, 0xFF, sizeof s.prot), memset(s.opts, 0xFF, sizeof s.opts);
-  s.address = 247, c.events.changes = 0xFFFFFFFF;
+  s.regs[R_ID] = 60185, s.address = 247, c.events.changes = 0xFFFFFFFF;
   c.seq.count = MAX_STEPS, c.step = 29, c.seq.step[29].ms = 86400000, c.why = SEQUENCE_CC;
   for (int k = 0; k < RULES; k++) c.saved.ruleOn[k] = true, c.saved.ruleVal[k] = 10000, c.progress[k] = 1;
   log.id = log.startTime = log.rows = 0xFFFFFFFF, log.every = log.marks = 65535;
   const std::string pass(63, 'x');
   char out[STATE_SIZE];
-  const int n = stateJson(out, s, c, log, {"10.10.10-test", "255.255.255.255", "Riden-Panel-FFFF", pass.c_str(),
+  const int n = stateJson(out, s, c, log, {"esp32c3", "10.10.10-test", "255.255.255.255", "Riden-Panel-FFFF", pass.c_str(),
     "Fatal exception:29 flag:2 (Exception) epc1:0x40200000 epc2:0x00000000 epc3:0x00000000 excvaddr:0x00000000 depc:0x00000000", -100, 20, 4, false, 0xFFFFFFFF, 50000, 0xFFFFFFFF});
   TEST_ASSERT_LESS_THAN(STATE_SIZE, n);
 }

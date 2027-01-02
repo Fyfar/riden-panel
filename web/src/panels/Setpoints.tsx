@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { FIELD, fmt, smallLimit, type Key } from '../format';
+import { FIELD, fmt, smallest, smallLimit, type Key } from '../format';
 import { ask, blocked, commit, draft, sending, stage, staged, top, undo, waiting, want } from '../state/draft';
 import { dev, link, seen } from '../state/supply';
 import { t } from '../text/en';
@@ -37,10 +37,12 @@ function Typed({ name, text, select, done }: { name: string; text: string; selec
     }} />;
 }
 
+const tens = (k: Key) => FIELD[k].max >= 10;
+
 /** The digits, the one the + and − buttons change underlined, leading zeros faint. */
 function Digits({ k, place }: { k: Key; place: number }) {
-  const { unit, digits } = FIELD[k], text = want(k).toFixed(digits).padStart(unit == 'V' ? digits + 3 : digits + 2, '0');
-  let p = unit == 'V' ? 10 : 1, lead = true;
+  const { unit, digits } = FIELD[k], text = want(k).toFixed(digits).padStart(digits + (tens(k) ? 3 : 2), '0');
+  let p = tens(k) ? 10 : 1, lead = true;
   return <>{[...text].map((c, n) => {
     if (c == '.') {
       lead = false;
@@ -62,7 +64,7 @@ function Setpoint({ k }: { k: Key }) {
     if (n < 0) stage({ [k]: x + n * place.value });
     else if (x < most) stage({ [k]: Math.min(most, x + n * place.value) });
   };
-  const pick = (n: number) => { place.value = +Math.min(unit == 'V' ? 10 : 1, Math.max(10 ** -digits, place.value * n)).toFixed(3); };
+  const pick = (n: number) => { place.value = +Math.min(tens(k) ? 10 : 1, Math.max(10 ** -digits, place.value * n)).toFixed(3); };
   const type = (text?: string) => { typing.value = { text: text ?? fmt(k, want(k)), select: text == null }; };
   const keys: Record<string, () => void> = {
     ArrowUp: () => bump(1), ArrowDown: () => bump(-1), ArrowLeft: () => pick(10), ArrowRight: () => pick(0.1),
@@ -103,7 +105,7 @@ function atTop() {
 
 /** What to know about the values as they stand, while there is no problem. */
 function hint() {
-  return seen.value && smallLimit(want('iset')) ? t.set.smallLimit : atTop();
+  return seen.value && smallLimit(want('iset')) ? t.set.smallLimit(smallest()) : atTop();
 }
 
 /** How a change reaches the supply. It keeps its room while hidden, so nothing below it moves. */

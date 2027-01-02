@@ -1,10 +1,16 @@
 export type Key = 'vset' | 'iset' | 'ovp' | 'ocp';
-export const FIELD: Record<Key, { unit: 'V' | 'A'; digits: number; max: number }> = {
-  vset: { unit: 'V', digits: 2, max: 60 },
-  iset: { unit: 'A', digits: 3, max: 6.1 },
-  ovp: { unit: 'V', digits: 2, max: 62 },
-  ocp: { unit: 'A', digits: 3, max: 6.2 },
+export const FIELD: Record<Key, { unit: 'V' | 'A'; digits: number; min: number; max: number }> = {
+  vset: { unit: 'V', digits: 2, min: 0, max: 60 },
+  iset: { unit: 'A', digits: 3, min: 0, max: 6.1 },
+  ovp: { unit: 'V', digits: 2, min: 0, max: 62 },
+  ocp: { unit: 'A', digits: 3, min: 0, max: 6.2 },
 };
+/** What the supply at hand can do. The fields above start with an RK6006. imax: highest current limit, step: what it counts in, mA. */
+export function setLimits({ imax, step }: { imax: number; step: number }) {
+  const digits = step < 10 ? 3 : 2;
+  Object.assign(FIELD.iset, { max: imax, digits });
+  Object.assign(FIELD.ocp, { max: +(imax + 0.1).toFixed(1), digits });
+}
 export const KEYS = Object.keys(FIELD) as Key[];
 export const fmt = (k: Key, x: number) => x.toFixed(FIELD[k].digits);
 
@@ -26,5 +32,6 @@ export const quart = scale([1, 1.2, 1.6, 2, 4, 6, 8, 10]);
 export const num = (s: string) => (/^\s*\d*[.,]?\d+\s*$/.test(s) ? parseFloat(s.replace(',', '.')) : NaN);
 export const hms = (s: number) => [s / 3600, (s / 60) % 60, s % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':');
 
-/** Up to 5 mA the supply can read 0 A while it limits, so the board takes its CC flag as it is, and that can be false. */
-export const smallLimit = (amps: number) => amps < 0.0055;
+/** Up to 5 steps the supply can read 0 A while it limits, so the board takes its CC flag as it is, and that can be false. */
+export const smallLimit = (amps: number) => amps < 5.5 * 10 ** -FIELD.iset.digits;
+export const smallest = () => `${5 * 10 ** (3 - FIELD.iset.digits)} mA`;

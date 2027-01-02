@@ -6,7 +6,7 @@ const uint32_t LOW_CURRENT_MS = 10000;  // how long the current must stay low
 const uint32_t SETTLE_MS = 1500;        // the supply reports CC for up to 0.8 s while its voltage rises, even without a load
 const uint32_t UNUSED_MS = 30000;       // a page asks twice a second, but not while it is hidden
 const uint32_t LINK_LOST_MS = 5000;     // longer than any run of our own requests
-const uint16_t SMALL_LIMIT = 5;         // mA: up to here a real CC can read 0 A, so the supply's word is taken
+const uint16_t SMALL_LIMIT = 5;         // steps of the supply: up to here a real CC can read 0 A, so its word is taken
 
 struct Quiet {  // while it exists
   bool &q;
@@ -16,7 +16,7 @@ struct Quiet {  // while it exists
 
 double Control::maxOf(int field) const {
   // BOOT is "switch the output on at power-up": it can only be cleared.
-  const double m[FIELDS] = {s.acceptVolts(), MAX_AMPS, MAX_OVP, MAX_OCP, 1, 0, 1, 5};
+  const double m[FIELDS] = {s.acceptVolts(), s.model().maxAmps(), MAX_OVP, s.model().maxOcp(), 1, 0, 1, 5};
   return m[field];
 }
 
@@ -24,7 +24,7 @@ bool Control::poll(bool all) {
   uint32_t before = resumedAt ? resumedAt : s.lastOk;
   if (!s.poll(all || resumedAt)) return false;
   // The supply also reports CC while nothing limits. Put right here, so that everything that reads it agrees.
-  s.regs[R_CC] = s.regs[R_CC] && (s.regs[R_ISET] <= SMALL_LIMIT || atLimit());
+  s.regs[R_CC] = s.regs[R_CC] && (s.regs[R_ISET] <= SMALL_LIMIT * s.model().step() || atLimit());
   note();
   resumedAt = 0;
   if (resting && (s.on() || s.regs[R_PROTECT])) {  // not our doing: the sequence ends
@@ -272,7 +272,7 @@ int Control::badStep(const Steps &all, int32_t cut) const {
   for (int k = 0; k < int(all.count); k++) {
     const Step &q = all.step[k];
     if (q.kind == REST && k > 0 && q.ms >= 1000) continue;  // the first step is what the press switches on
-    if (q.kind == REST || q.v > s.acceptVolts() * 100 + 1e-6 || q.v >= cut || q.i > MAX_AMPS * 1000 + 1e-6 || q.ms < 1000) return k;
+    if (q.kind == REST || q.v > s.acceptVolts() * 100 + 1e-6 || q.v >= cut || q.i > maxOf(ISET) * 1000 + 1e-6 || q.i % s.model().step() || q.ms < 1000) return k;
   }
   return -1;
 }
@@ -310,7 +310,7 @@ bool Control::taken(const int32_t (&want)[FIELDS]) {
 // Measured with 4 ohm and limits from 3 to 400 mA: at a real limit the current is at most 4 mA below it. CC that means nothing came
 // with at least 12 mA less, but for limits of 10 mA and below, where no current at all would be within the margin. Of 2 mA the supply shows 0.
 bool Control::atLimit() const {
-  const int limit = s.regs[R_ISET], i = s.regs[R_I], margin = limit > 250 ? limit / 50 : 5;
+  const int limit = s.regs[R_ISET], i = s.regs[R_I], least = SMALL_LIMIT * s.model().step(), margin = limit > 50 * least ? limit / 50 : least;
   return i > 0 && i + margin >= limit;
 }
 
@@ -347,7 +347,8 @@ bool Control::followRamp(uint32_t t, bool &done) {
   if (done || (shown && second == glide.second && part < 1)) return true;
   uint16_t v, i;
   startOf(step, v, i);
-  glide.v = lround(v + (q.v - v) * part), glide.i = lround(i + (q.i - i) * part), glide.second = second;
+  const int size = s.model().step();
+  glide.v = lround(v + (q.v - v) * part), glide.i = lround((i + (q.i - i) * part) / size) * size, glide.second = second;
   return send(glide.v, glide.i);
 }
 

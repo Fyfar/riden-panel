@@ -1,6 +1,6 @@
 #ifdef ARDUINO
 #include "http.h"
-#include <ESP8266WiFi.h>
+#include "board.h"
 #include <ESPAsyncWebServer.h>
 #include <vector>
 #include "decimals.h"
@@ -12,7 +12,7 @@
 #include "scpi.h"
 #include "state.h"
 #include "storage.h"
-#include "update.h"
+#include "install.h"
 
 // The server runs in the background and never waits for a slow client. Handlers only collect a request; everything that
 // needs the supply is a job for the main loop, so nothing on the network can hold up the safety rules.
@@ -75,8 +75,8 @@ static bool ownHost(AsyncWebServerRequest *r) {
 
 static const char *state() {
   static char b[STATE_SIZE];
-  const String ip = address(), reset = ESP.getResetInfo();
-  stateJson(b, *s, *c, *logger, {VERSION, ip.c_str(), setupName(), setupPass(), reset.c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, txPower(), mqttStatus(), txFull(),
+  const String ip = address(), reset = startText();
+  stateJson(b, *s, *c, *logger, {CHIP, VERSION, ip.c_str(), setupName(), setupPass(), reset.c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, txPower(), mqttStatus(), txFull(),
                                  uint32_t(millis()), ESP.getFreeHeap(), flashErases() + logger->erases});
   return b;
 }
@@ -100,7 +100,7 @@ static Reply sendPresets(const Args &) {
   uint16_t m[36];
   bool ok = false;
   for (int i = 0; i < 3 && !ok; i++) ok = s->read(R_MEMORY + 4, 36, m);
-  if (!ok) return {502, F("RK6006 is not responding")};
+  if (!ok) return {502, F("the supply is not responding")};
   String out = "[";
   for (int k = 0; k < 36; k += 4) {
     char b[64];
@@ -236,6 +236,7 @@ static void sendFresh(AsyncWebServerRequest *r, AsyncWebServerResponse *res) {
 // The first bytes of some sectors, one after the other. See log.h for what is in them.
 static void sendSectors(AsyncWebServerRequest *r, uint32_t first, uint32_t count, uint32_t bytes) {
   auto *res = r->beginResponse("application/octet-stream", count * bytes, [=](uint8_t *out, size_t room, size_t at) {
+    Turn turn;
     size_t done = 0;
     while (done < room && at + done < count * bytes) {
       uint32_t part[32], pos = (at + done) % bytes, skip = pos % 4;  // flash is read in words
@@ -261,6 +262,7 @@ static void sendLog(AsyncWebServerRequest *r) {
 static void sendHistory(AsyncWebServerRequest *r) {
   size_t start = (ringCount < HISTORY ? 0 : ringHead) * 4, total = ringCount * 4;
   auto *res = r->beginResponse("application/octet-stream", total, [start, total](uint8_t *out, size_t room, size_t at) {
+    Turn turn;
     size_t from = (start + at) % sizeof ring, n = std::min({room, total - at, sizeof ring - from});
     memcpy(out, (const uint8_t *)ring + from, n);
     return n;
@@ -334,6 +336,7 @@ template <Reply (*run)(const Args &)> static void post(AsyncWebServerRequest *r)
 
 // Before anything else is done for a request. It holds its place until it is over, however it ends.
 static void takePlace(AsyncWebServerRequest *r, ArMiddlewareNext next) {
+  Turn turn;
   static const auto places = std::make_shared<char>(), longs = std::make_shared<char>();  // the copies are counted
   // A firmware file has already arrived when we get here. Phones ask for several addresses at once on the board's own network.
   if (viaSetup(r) || r->url() == "/api/update") return next();
@@ -391,6 +394,46 @@ void httpBegin(Supply &supply, Control &control, Log &log) {
   web.begin();
 }
 
+#ifdef ESP8266
+static void answerJob(AsyncWebServerRequest *r, const Reply &reply) { answer(r, reply.code, reply.type, reply.body.c_str()); }
+#else
+// The main program sends this one, while the network's task may already be told of its first part having arrived. With the library's own
+// class both would send the next part.
+class Answer : public AsyncWebServerResponse {
+ public:
+  explicit Answer(const Reply &reply) : rest(reply.body) {
+    setCode(reply.code);
+    setContentType(reply.type);
+    setContentLength(rest.length());
+  }
+  bool _sourceValid() const override { return true; }
+  void _respond(AsyncWebServerRequest *r) override {
+    Turn turn;
+    String head;
+    _assembleHead(head, r->version());
+    rest = head + rest;
+    _state = RESPONSE_CONTENT;
+    push(r);
+  }
+  size_t _ack(AsyncWebServerRequest *r, size_t, uint32_t) override {
+    Turn turn;
+    return push(r);
+  }
+
+ private:
+  String rest;
+  size_t sent = 0;
+  size_t push(AsyncWebServerRequest *r) {
+    if (_state != RESPONSE_CONTENT) return 0;
+    const size_t n = r->client()->write(rest.c_str() + sent, rest.length() - sent);
+    sent += n;
+    if (sent == rest.length()) _state = RESPONSE_END;  // the library closes the connection once it has arrived
+    return n;
+  }
+};
+static void answerJob(AsyncWebServerRequest *r, const Reply &reply) { sendFresh(r, new Answer(reply)); }
+#endif
+
 bool httpWaiting() { return !jobs.empty(); }
 
 // One job per pass, so the safety rules get their turn in between.
@@ -403,6 +446,6 @@ void httpLoop() {
   c->events.by = {job.ip, BY_PANEL};
   Reply reply = job.run(job.args);
   c->events.by = Source();
-  if (auto r = job.request.lock()) answer(r.get(), reply.code, reply.type, reply.body.c_str());
+  if (auto r = job.request.lock()) answerJob(r.get(), reply);
 }
 #endif

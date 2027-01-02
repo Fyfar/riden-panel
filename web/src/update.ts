@@ -1,9 +1,9 @@
 import { api } from './api';
 
-/** The version inside a firmware file for this board, null if it is something else. */
-export function imageVersion(file: Uint8Array) {
-  if (file[0] != 0xe9) return null; // every ESP8266 image starts with it
-  return new TextDecoder('latin1').decode(file).match(/riden-panel:esp8266:([\w.+-]{1,24}):/)?.[1] ?? null;
+/** The version inside a firmware file for this chip, null if it is something else. */
+export function imageVersion(file: Uint8Array, chip: string) {
+  if (file[0] != 0xe9) return null; // every ESP image starts with it
+  return new TextDecoder('latin1').decode(file).match(`riden-panel:${chip}:([\\w.+-]{1,24}):`)?.[1] ?? null;
 }
 
 const TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -53,13 +53,13 @@ export function newer(a: string, b: string) {
   return false;
 }
 
-/** The published firmware if it is newer than the installed version, else null. */
-export async function published(installed: string) {
+/** The published firmware for this chip if it is newer than the installed version, else null. */
+export async function published(installed: string, chip: string) {
   const get = async (name: string) => {
     const r = await fetch(SITE + name, { cache: 'no-cache', signal: AbortSignal.timeout(30000) });
     if (!r.ok) throw Error(String(r.status));
     return r;
   };
   if (!newer((await (await get('manifest.json')).json()).version, installed)) return null;
-  return new Uint8Array(await (await get('firmware.bin')).arrayBuffer());
+  return new Uint8Array(await (await get(chip == 'esp8266' ? 'firmware.bin' : `firmware-${chip}.bin`)).arrayBuffer());
 }

@@ -1,6 +1,6 @@
 import { useSignal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
-import { quart } from '../format';
+import { fmt, quart } from '../format';
 import { draft, release, stage, top, want } from '../state/draft';
 import { NONE } from '../rows';
 import { dev, hist, link, seen } from '../state/supply';
@@ -63,7 +63,7 @@ export function OpMap() {
           <path d={`M${X(0)} ${Y(0)}L${px} ${py}`} stroke="var(--sdim)" />
           {hist.value.slice(-24).map(({ f, v: [, v], i: [, i] }, n) => !(f & NONE) && v <= maxV && i <= maxI && <circle key={n} cx={X(v)} cy={Y(i)} r="3" fill="var(--sink)" opacity={n / 60} />)}
           <circle cx={px} cy={py} r="8" fill="var(--sink)" stroke="var(--sbg)" stroke-width="2" />
-          <text x={px + (flip ? -15 : 15)} y={py + (py < TOP + 50 ? 24 : -9)} text-anchor={flip ? 'end' : 'start'} fill="var(--sink)" font-weight="600">{`${d.v.toFixed(2)} V, ${d.i.toFixed(3)} A`}</text>
+          <text x={px + (flip ? -15 : 15)} y={py + (py < TOP + 50 ? 24 : -9)} text-anchor={flip ? 'end' : 'start'} fill="var(--sink)" font-weight="600">{`${d.v.toFixed(2)} V, ${fmt('iset', d.i)} A`}</text>
         </>}
         <g id="corner">
           <circle cx={X(vs)} cy={Y(is)} r="24" fill="transparent" />

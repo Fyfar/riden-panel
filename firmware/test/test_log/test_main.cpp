@@ -17,12 +17,12 @@ struct Rig {
   bool silent = false;
   void (*each)(Rig &) = nullptr;
   Rig() {
-    s.regs[R_VSET] = 500, s.regs[R_ISET] = 1000;
+    s.regs[R_ID] = 60066, s.regs[R_VSET] = 500, s.regs[R_ISET] = 1000;
     reading(1000, 0);
     log.begin();
   }
   void reading(uint16_t v, uint16_t i) {
-    s.regs[R_V] = v, s.regs[R_I] = i, s.regs[R_P] = 0, s.regs[R_P + 1] = lround(v * i / 1000.0);
+    s.regs[R_V] = v, s.regs[R_I] = i, s.regs[R_P] = lround(v * i / 1000.0) >> 16, s.regs[R_P + 1] = lround(v * i / 1000.0);
     s.lastOk = stamp();
   }
   // The main loop, with two readings a second.
@@ -135,6 +135,23 @@ void rows_hold_what_was_measured() {
   TEST_ASSERT_INT_WITHIN(1, 50, x.events[0].event.at);
   TEST_ASSERT_INT_WITHIN(2, 100, x.events[0].event.i);
   TEST_ASSERT_EQUAL(L_ON | L_CC, x.rows[1].kind);
+}
+void large_supplies_count_in_10_mA() {
+  Rig r;
+  r.s.regs[R_ID] = 60301, r.s.regs[R_ON] = 1;
+  r.each = [](Rig &q) { q.reading(5000, 28500); };
+  r.log.start(3600, 9, false);
+  r.run(7300);
+  Read x(r.log, r.log.id);
+  TEST_ASSERT_EQUAL(10, x.first.unit);
+  TEST_ASSERT_EQUAL(2, x.rows.size());
+  auto &a = x.rows[0].row;
+  TEST_ASSERT_EQUAL(2850, a.i);
+  TEST_ASSERT_EQUAL(2850, a.iavg);
+  TEST_ASSERT_EQUAL(14250, a.pavg);
+  Rig q;
+  q.s.regs[R_ID] = 60126;
+  TEST_ASSERT_TRUE(*q.log.start(1, 9, false));
 }
 void a_row_cut_short_does_not_reach_the_next_log() {
   Rig r;
@@ -651,6 +668,7 @@ int main() {
   RUN_TEST(simulated_flash_behaves);
   RUN_TEST(nothing_is_written_without_a_log);
   RUN_TEST(rows_hold_what_was_measured);
+  RUN_TEST(large_supplies_count_in_10_mA);
   RUN_TEST(a_row_cut_short_does_not_reach_the_next_log);
   RUN_TEST(silence_becomes_rows_without_a_reading);
   RUN_TEST(events);

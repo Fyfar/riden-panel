@@ -1,6 +1,6 @@
 # Riden Panel
 
-**Control your Riden RK6006 bench power supply from a browser.** You install a small ESP8266 Wi-Fi board inside the
+**Control your Riden bench power supply from a browser.** You install a small Wi-Fi board, an ESP8266 or ESP32-C3, inside the
 supply, and it serves the panel to your computer, tablet or phone. You don't need an app or a cloud account, and it works
 without internet.
 
@@ -8,16 +8,16 @@ without internet.
 [![Release](https://img.shields.io/github/v/release/Fyfar/riden-panel?include_prereleases&label=release)](https://github.com/Fyfar/riden-panel/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](./LICENSE)
 ![Tested on: RK6006](https://img.shields.io/badge/tested%20on-RK6006-f59e0b)
-![Stack: ESP8266 · C++ · Preact · TypeScript](https://img.shields.io/badge/stack-ESP8266%20·%20C%2B%2B%20·%20Preact%20·%20TypeScript-3b82f6)
+![Stack: ESP8266 and ESP32-C3 · C++ · Preact · TypeScript](https://img.shields.io/badge/stack-ESP8266%20%2F%20ESP32--C3%20·%20C%2B%2B%20·%20Preact%20·%20TypeScript-3b82f6)
 
 ![Riden Panel in a browser: output button, voltage and current settings, presets and an operating point map on the left, large live readings and a trend chart with markers on the right, here with simulated values](./images/panel.png)
 
 > [!IMPORTANT]
-> **This firmware is for the ESP8266 board, not for the supply.** The RK6006 keeps its own firmware, unchanged. You have to
-> install the board inside your RK6006 and wire or solder it to the Bluetooth connector. Without it, the panel can't work.
+> **This firmware is for the Wi-Fi board, not for the supply.** The supply keeps its own firmware, unchanged. You have to
+> install the board inside the supply and wire or solder it to the Bluetooth connector. Without it, the panel can't work.
 
 > [!NOTE]
-> This is an early version, tested on one RK6006 and with a real load only up to 1.5 A. Please set the supply's own voltage
+> This is an early version, tested on one RK6006 with an ESP8266, and with a real load only up to 1.5 A. Please set the supply's own voltage
 > and current cutoffs.
 
 ## What it does
@@ -104,12 +104,36 @@ connections, failed requests to the supply and restarts of the board. Commands s
 
 ## What you need
 
-- A **Riden RK6006**. It is the only model I have, so it is the only one supported today. I'd like to support the rest
-  of the RK and RD family. If you own one and can help test, [open an issue](https://github.com/Fyfar/riden-panel/issues).
-- An **ESP8266 board with 4 MB of flash**, such as a NodeMCU, small enough to fit inside the supply. The supply powers it.
-  I haven't tried Riden's own Wi-Fi module.
+- A **Riden RK6006**, the only model I have and the only one tested. See [Other models](#other-models) for the rest.
+- A Wi-Fi board small enough to fit inside the supply, which powers it:
+  - an **ESP8266 with 4 MB of flash**, such as a NodeMCU. This is the one I use. I haven't tried Riden's own Wi-Fi module.
+  - or an **ESP32-C3 with 4 MB of flash**, such as the SuperMini. **It has never run on a real one yet**, see [ESP32-C3](#esp32-c3).
 - Four wires, and a soldering iron if your board or connector needs one.
 - For the installation, a computer with Chrome or Edge and a USB cable.
+
+### Other models
+
+The firmware also knows the **RD6006, RD6006P, RD6012, RD6018, RD6018P, RD6024 and RD6030**. **Nobody has tried it with any of them yet.** Their
+limits and registers come from what other projects found out, and the page says that a model is not tested. If you have one:
+
+- Set the supply to 115200 baud and address 1. I don't know the pins of its connector, so look them up for your model before you connect anything.
+- Start with nothing on the output. Compare voltage and current on the page with the supply's own display and a multimeter.
+- Then tell me how it went, [in an issue](https://github.com/Fyfar/riden-panel/issues), also if everything works.
+
+RD6012, RD6018, RD6024 and RD6030 set and show the current in steps of 10 mA. Any other supply, such as the RD6012P or the RD6012H, can only be
+switched off: the page shows its model number, and the board refuses everything else. DPS and DPH supplies speak another language and don't work.
+
+### ESP32-C3
+
+The same panel, with the same page and commands. I have no such board, so I could only run the firmware in an emulator, which has no Wi-Fi. If you try one:
+
+- **Test it on the desk first.** Install it over USB, connect it to your Wi-Fi and use the page for a while. It will say that the supply isn't answering.
+  Install an update over Wi-Fi as well, and switch your router off and on. Inside the supply you can't reach its USB any more.
+- It starts with the lowest transmit power, because some of these boards can't connect with more. If the signal is weak, choose more in Settings,
+  under **Advanced**. After 3 minutes without your Wi-Fi it tries full power and your choice in turn.
+- Then tell me how it went, [in an issue](https://github.com/Fyfar/riden-panel/issues), also if everything works.
+
+Other ESP32 chips, such as the ESP32-S3, don't work with it.
 
 ## Install
 
@@ -121,12 +145,12 @@ open the **[installer](https://fyfar.github.io/riden-panel/)** in Chrome or Edge
 **2. Install the board inside the supply.** Unplug USB. Disconnect the supply from its input power and from everything on
 its output, then open it. Wire the board to the Bluetooth connector:
 
-| Supply | ESP8266 |
-|---|---|
-| Rx | D4 |
-| Tx | D7 |
-| GND | GND |
-| 5V | 5V |
+| Supply | ESP8266 | ESP32-C3 |
+|---|---|---|
+| Rx | D4 | 4 |
+| Tx | D7 | 3 |
+| GND | GND | GND |
+| 5V | 5V | 5V |
 
 Make sure the board can't touch any metal or other electronics inside.
 
@@ -234,7 +258,7 @@ Anyone nearby can read the password `ridenpanel` here and control your supply wh
   - At limits up to about 15 mA, a short false CC can still show while the voltage rises.
   - Checked with resistive loads up to 1 A. Higher limits and capacitive loads are not checked.
 - The panel shows about two readings a second, because the supply's connection is slow.
-- Settings has the board's Wi-Fi transmit power, under **Advanced**. If too little cuts it off, it goes back to full power after 3 minutes.
+- Settings has the board's Wi-Fi transmit power, under **Advanced**. If too little cuts it off, it tries full power after 3 minutes.
 - SCPI over the network is off until you allow it in Settings, under **Advanced**.
 
 ## Support
@@ -254,7 +278,7 @@ Ko-fi doesn't work in my country, so these are the options that do:
 If none of these work for you, that's fine. Money isn't the only way to help:
 
 - Tell me what broke. A bug report with your supply's model and firmware version is worth more than a coffee.
-- Help me test another RK or RD model. My bench only has an RK6006.
+- Help me test [another model](#other-models). My bench only has an RK6006.
 - Tell other owners of these supplies that it exists.
 - Send a small pull request: a typo, a doc fix, anything.
 

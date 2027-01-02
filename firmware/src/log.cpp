@@ -34,6 +34,7 @@ const char *Log::unfit(uint32_t seconds, const char *name) const {
   for (const char *x = name; *x; x++)
     if (uint8_t(*x) < ' ') return "the name must be one line of text";
   if (tooSmall()) return "logging needs a board with 4 MB of flash";
+  if (!s.model().known()) return "the supply has not answered yet or is not supported";
   return "";
 }
 
@@ -46,7 +47,7 @@ const char *Log::start(uint32_t seconds, uint32_t time, bool with, const char *n
   ofRun = 0;
   ending = ready = false;
   withOutput = with;
-  every = seconds, startTime = time, id = lastSeq + 1, ended = END_NONE;
+  every = seconds, unit = s.model().unit(), startTime = time, id = lastSeq + 1, ended = END_NONE;
   sector = (newest + 1) % LOG_SECTORS;
   used = nth = saved = rows = tried = marks = waiting = bad = dropped = 0;
   budget = BURST;
@@ -203,8 +204,8 @@ void Log::watch() {
     if (state != (was & ~(L_ON | L_CC))) compare(state);
   } else if (s.lastOk != seen) {
     seen = s.lastOk;
-    uint32_t watts = s.reg32(R_P);
-    const uint16_t v = s.regs[R_V], i = s.regs[R_I];
+    const uint32_t watts = s.reg32(R_P) / unit;
+    const uint16_t v = s.regs[R_V], i = std::min((s.regs[R_I] + unit / 2) / unit, 0x1FFF);
     auto &r = now.row;
     r.v = v, r.i = i;
     if (!count || v < r.vmin) r.vmin = v;
@@ -246,7 +247,7 @@ bool Log::open() {
     used = 1;
     return flashErase(at);
   }
-  LogHead h = {MAGIC, 0, lastSeq + 1, startTime, saved, every, uint16_t(nth), {}};
+  LogHead h = {MAGIC, 0, lastSeq + 1, startTime, saved, every, uint16_t(nth), unit > 1 ? unit : 0u, 0};
   h.sum = sumOf(h);
   if (!write(0, &h, sizeof h)) return false;
   lastSeq++;

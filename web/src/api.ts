@@ -20,7 +20,9 @@ export interface Dev {
   tx: number;
   /** Full power is used instead, because the Wi-Fi was lost since the start. */
   txFull: boolean;
-  fw: number; sn: number; ver: string; ip: string; rssi: number; uptime: number;
+  /** The supply: its model number, its name, '' if the board doesn't know the model, its highest current limit and the steps of its current in mA. */
+  model: number; name: string; imax: number; step: number;
+  fw: number; sn: number; chip: string; ver: string; ip: string; rssi: number; uptime: number;
   /** How often the board has erased flash since its start. */
   erases: number;
   /** The running or last log since the board's start: seconds per row, rows so far, rows it can still take, why it ended. waits: seconds per row of a log that starts with the sequence, 0 = none. */

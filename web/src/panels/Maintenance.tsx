@@ -47,7 +47,7 @@ export function Update() {
     offer(new Uint8Array(await f.arrayBuffer()));
   }
   function offer(data: Uint8Array<ArrayBuffer>) {
-    const v = imageVersion(data);
+    const v = imageVersion(data, dev.value.chip);
     file.value = v ? { data, version: v } : null;
     say.value = v ? '' : t.update.wrong;
     bad.value = !v;
@@ -56,7 +56,7 @@ export function Update() {
     bad.value = false;
     say.value = t.update.checking;
     try {
-      const data = await published(version.value);
+      const data = await published(version.value, dev.value.chip);
       if (data) offer(data);
       else say.value = t.update.latest(version.value);
     } catch {

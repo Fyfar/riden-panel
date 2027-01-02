@@ -1,5 +1,5 @@
 import type { Dev } from '../api';
-import { fmt, hms, smallLimit } from '../format';
+import { fmt, hms, smallest, smallLimit } from '../format';
 import { dev, link, released, seen } from '../state/supply';
 import { t } from '../text/en';
 import '../styles/readings.css';
@@ -12,7 +12,7 @@ function state(d: Dev): [mode: string, look: string, say: string] {
   if (d.protect) return [t.mode.tripped, 'trip', t.say.tripped(trip(d))];
   if (!d.on && d.seq[0] >= 0) return [t.mode.off, '', t.say.rest];
   if (!d.on) return [t.mode.off, '', (t.say.why[d.why] ?? '') + t.say.off];
-  if (d.cc) return [t.mode.cc, 'cc', smallLimit(d.iset) ? t.say.ccSmall : t.say.cc(fmt('iset', d.iset))];
+  if (d.cc) return [t.mode.cc, 'cc', smallLimit(d.iset) ? t.say.ccSmall(smallest()) : t.say.cc(fmt('iset', d.iset))];
   const low = d.vset > d.vmax - 1 && d.v < d.vset - 0.1;
   return [t.mode.cv, 'cv', low ? t.say.low(fmt('vset', d.vset), d.v.toFixed(2)) : t.say.cv(fmt('vset', d.vset), Math.max(0, d.iset - d.i).toFixed(1))];
 }
@@ -27,7 +27,7 @@ export function Readings() {
   return <section id="read" class="scr" inert={!link.value.ok} aria-label={t.read.title}>
     <div id="nums">
       <Reading id="v" unit="V" colour="--v" value={d.v.toFixed(2)} below={t.read.setTo(fmt('vset', d.vset))} />
-      <Reading id="i" unit="A" colour="--a" value={d.i.toFixed(3)} below={t.read.limit(fmt('iset', d.iset))} />
+      <Reading id="i" unit="A" colour="--a" value={fmt('iset', d.i)} below={t.read.limit(fmt('iset', d.iset))} />
       <Reading id="p" unit="W" colour="--w" value={d.p.toFixed(2)} below={t.read.upTo((d.vset * d.iset).toFixed(1))} />
     </div>
     <div id="low">

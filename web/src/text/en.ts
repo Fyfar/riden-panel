@@ -11,14 +11,14 @@ const CAUSES = ['', 'auto-off, the time is up', 'auto-off, the charge was reache
 const cause = (e: Entry) => CAUSES[e.value] ?? '';
 const reading = (e: Entry) => `${e.a.toFixed(2)} V, ${e.b.toFixed(3)} A`;
 /** By the chip's number. */
-const RESETS = ['power on', 'hardware watchdog', 'crash', 'software watchdog', 'restarted on purpose', 'woken from sleep', 'reset line'];
+const RESETS = ['power on', 'hardware watchdog', 'crash', 'software watchdog', 'restarted on purpose', 'woken from sleep', 'reset line', 'the voltage dropped'];
 const COMM = ['no answer', 'answer incomplete', 'answer damaged', 'wrong answer'];
 const SCPI_CODES: Record<number, string> = { [-104]: 'wrong kind of value', [-108]: 'too many values', [-109]: 'a value is missing', [-113]: 'unknown command', [-131]: 'wrong unit', [-138]: 'no unit allowed',
   [-221]: 'not possible now', [-222]: 'out of range', [-224]: 'value not allowed', [-240]: 'the supply did not take it', [-241]: 'the supply is not answering', [-363]: 'line too long' };
 const command = (e: Entry) => `${e.text}, from ${by(e)}: ${SCPI_CODES[e.value] ?? 'not understood'} (${e.value})`;
 const span = (s: number) => (s < 120 ? `${s} s` : `${Math.round(s / 60)} min`);
 const EVENTS: Record<Entry['kind'], (e: Entry) => string> = {
-  start: e => `Board started: ${RESETS[e.value] ?? `reason ${e.value}`}${e.value == 2 ? `, exception ${Math.round(e.a * 100)} at 0x${e.ip.split('.').reverse().map(x => (+x).toString(16).padStart(2, '0')).join('')}` : ''}`,
+  start: e => `Board started: ${RESETS[e.value] ?? `reason ${e.value}`}${e.value == 2 && e.ip != '0.0.0.0' ? `, exception ${Math.round(e.a * 100)} at 0x${e.ip.split('.').reverse().map(x => (+x).toString(16).padStart(2, '0')).join('')}` : ''}`,
   on: e => `Output on by ${by(e) || 'the supply itself'}, set to ${reading(e)}`,
   off: e => `Output off by ${cause(e) || by(e) || 'the supply itself'}. ${reading(e)}`,
   trip: e => `${['', 'Over-voltage protection tripped', 'Over-current protection tripped'][e.value & 255] || `Protection tripped, code ${e.value & 255}`}. ${reading(e)}, ${e.value >> 8} °C`,
@@ -41,6 +41,7 @@ const EVENTS: Record<Entry['kind'], (e: Entry) => string> = {
 export const t = {
   link: {
     connecting: 'Connecting', connected: 'Keypad locked', silent: (address: number) => `Supply not answering at address ${address}. Its menu shows the right one, Settings changes it here`, unreachable: 'Panel unreachable',
+    unsupported: (model: number) => `This supply is not supported: model number ${model}`,
     released: "Disconnected. The supply's own buttons work after about 5 seconds",
   },
   error: {
@@ -52,7 +53,7 @@ export const t = {
     unapplied: 'Not switched on: apply or undo the change first.',
     steps: 'Not started: the board has other steps than this page showed. Check them, then run again.',
   },
-  header: { input: 'Input', temperature: 'Temperature', off: 'Switch output off', connect: 'Connect', disconnect: 'Disconnect', settings: 'Settings' },
+  header: { untested: 'Not tested with this model yet. Check the first values with a multimeter, without a load', input: 'Input', temperature: 'Temperature', off: 'Switch output off', connect: 'Connect', disconnect: 'Disconnect', settings: 'Settings' },
   read: {
     title: 'Readings', on: 'On for', charge: 'Charge', energy: 'Energy',
     setTo: (x: string) => `set to ${x}`, limit: (x: string) => `limit ${x}`, upTo: (x: string) => `up to ${x}`,
@@ -72,7 +73,7 @@ export const t = {
     off: 'Output is off.',
     rest: 'Output is off for this step. The sequence goes on by itself and may switch it back on.',
     cc: (x: string) => `Holding current at ${x} A. The load wants more, so the voltage has dropped.`,
-    ccSmall: 'The supply reports CC. At a limit of 5 mA or less this may be false.',
+    ccSmall: (most: string) => `The supply reports CC. At a limit of ${most} or less this may be false.`,
     low: (set: string, v: string) => `The input is too low for ${set} V, so the output stays at ${v} V.`,
     cv: (x: string, room: string) => `Holding voltage at ${x} V. The load can take ${room} A more before the limit.`,
   },
@@ -80,6 +81,7 @@ export const t = {
     title: 'Output', waiting: 'Waiting for the supply', unknown: 'Output state not known', on: 'Output is on', turnOn: 'Turn output on',
     lost: {
       silent: ['Supply not answering', 'Press to turn the output off as soon as it answers'],
+      unsupported: ['Supply not supported', 'The panel can only switch its output off. Press to do that'],
       unreachable: ['Panel unreachable', 'The output may still be on. Press to try to turn it off'],
     },
     values: (v: string, i: string) => `${v} V, limited to ${i} A`,
@@ -99,7 +101,7 @@ export const t = {
     apply: 'Apply: ', applyLive: 'Apply to live output: ', changes: (n: number) => `${n} changes`, undo: 'Undo',
     blocked: (vin: string, max: string) => `With ${vin} V in, the voltage can be set to ${max} V at most.`,
     byInput: (max: string) => `The voltage can be set to ${max} V at most with this input voltage.`,
-    smallLimit: 'At a limit of 5 mA or less, CC may show although nothing limits the current.',
+    smallLimit: (most: string) => `At a limit of ${most} or less, CC may show although nothing limits the current.`,
     belowCutoff: (max: string) => `The voltage can be set to ${max} V at most, to stay below the over-voltage cutoff.`,
     ovpLow: 'The over-voltage cutoff is not above the voltage, so the output would switch off at once.',
     ocpLow: 'The over-current cutoff is below the limit, so the output switches off instead of limiting current.',
@@ -118,7 +120,7 @@ export const t = {
   seq: {
     run: 'Run at next turn-on', runLive: 'Run on live output', runZero: 'Run live from 0 V', none: 'There are no steps.', stop: 'Stop', cancel: 'Cancel', edit: 'Edit', add: 'Add step', cc: 'Stop at current limit',
     ccHint: 'Ends the sequence and turns the output off when the supply limits the current',
-    ccSmall: 'A step has a limit of 5 mA or less, where a false CC can end the sequence.',
+    ccSmall: (most: string) => `A step has a limit of ${most} or less, where a false CC can end the sequence.`,
     atEnd: 'At the end', ends: ['Turn off', 'Repeat', 'Keep output on'],
     then: ['Then the output turns off.', 'Then it starts again at step 1.',
       "Then the output stays on. Without auto-off, only the supply's own cutoffs protect it once the page is closed."],
@@ -191,7 +193,7 @@ export const t = {
     pass: "Password of the panel's own Wi-Fi", save: 'Save',
     passHint: "The panel opens its own Wi-Fi when it can't reach yours. The first password is public, so choose your own and write it down. 8 characters or more.",
     tx: 'Wi-Fi transmit power', txLevels: [['20', 'Full, 20 dBm'], ['17', 'High, 17 dBm'], ['14', 'Medium, 14 dBm'], ['11', 'Low, 11 dBm'], ['8', 'Lowest, 8 dBm']],
-    txHint: 'Less power means less range. If the panel loses your Wi-Fi for 3 minutes, it uses full power until it restarts.',
+    txHint: 'Less power means less range. If the panel loses your Wi-Fi for 3 minutes, it tries full power.',
     txFull: 'Your Wi-Fi was lost, so full power is in use until the panel restarts or you choose a power here.',
   },
   update: {

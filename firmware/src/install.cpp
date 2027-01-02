@@ -1,8 +1,6 @@
 #ifdef ARDUINO
-#include "update.h"
-#include <ESP8266WiFi.h>
-#include <Updater.h>
-#include <coredecls.h>
+#include "install.h"
+#include "board.h"
 #include "storage.h"
 
 const uint32_t SILENCE_MS = 15000;  // then the sender has gone
@@ -21,11 +19,10 @@ String updateStart(Supply &supply, Control &control, size_t bytes, uint32_t sum)
     control.updating = false;
     return F("the output could not be switched off");
   }
-  Update.runAsync(true);
-  Update.clearError();
+  updateReset();
   if (!Update.begin(bytes)) {
     control.updating = false;
-    return Update.getErrorString();
+    return updateError();
   }
   size = bytes, written = 0, wantCrc = sum, crc = 0xffffffff, lastData = millis(), active = true;
   return "";
@@ -44,13 +41,14 @@ void updateRoutes(AsyncWebServer &web, bool (*trusted)(AsyncWebServerRequest *))
     if (!whole) stop();
     if (!whole) return r->send(400, "text/plain", "the file arrived damaged, nothing was changed");
     active = false;
-    if (!Update.end()) return r->send(400, "text/plain", Update.getErrorString());
+    if (!Update.end()) return r->send(400, "text/plain", updateError());
     r->send(200, "text/plain", "ok");
     restartAt = millis() + 1500;
   }, nullptr, [trusted](AsyncWebServerRequest *r, uint8_t *data, size_t n, size_t at, size_t total) {
+    Turn turn;  // this runs before takePlace()
     if (!active || !trusted(r)) return;
     if (total != size || at != written || Update.write(data, n) != n) return stop();
-    crc = crc32(data, n, crc);
+    crc = imageSum(data, n, crc);
     written += n;
     lastData = millis();
   });

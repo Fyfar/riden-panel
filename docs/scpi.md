@@ -25,6 +25,8 @@ the keypad is free again, unless a log, sequence or auto-off is at work. After `
 - **Errors** wait until you ask with `SYST:ERR?`. Each connection has its own list. `0,"No error"` means none are left.
 - **Settings in one line go to the supply together**, in a safe order, and always before `OUTP ON`.
 - **Every setting is read back.** If the supply doesn't take it, you get error -240 and the output is switched off.
+- **An unknown model is only switched off.** If the supply is not one the panel supports, everything that sets or reads it gives error
+  -221 with its model number. `OUTP OFF` works.
 - **Auto-off goes on during a long line.** If it, or somebody's `OUTP OFF` over HTTP, switches the output off meanwhile, the rest of
   the line is skipped with error -221.
 - `;` continues at the level of the command before it, as SCPI requires: `VOLT:PROT 6;LEV?`. Start with `:` to begin at the
@@ -41,13 +43,13 @@ the keypad is free again, unless a log, sequence or auto-off is at work. After `
 | Command | |
 |---|---|
 | `[SOUR:]VOLTage <V>`, `VOLT?` | voltage |
-| `[SOUR:]CURRent <A>`, `CURR?` | current limit |
+| `[SOUR:]CURRent <A>`, `CURR?` | current limit. A supply that counts in 10 mA gets the nearest step |
 | `APPLy <V>,<A>`, `APPL?` | both |
 | `[SOUR:]VOLTage:PROTection <V>`, `?` | over-voltage cutoff |
 | `[SOUR:]CURRent:PROTection <A>`, `?` | over-current cutoff |
 | `VOLTage:PROTection:TRIPped?`, `CURRent:PROTection:TRIPped?` | 1 if that cutoff has switched the output off |
 | `OUTPut ON\|OFF`, `OUTP?` | the output |
-| `OUTPut:MODE?` | `CV`, `CC` or `OFF`. `CC` needs the current at the limit; at a limit of 5 mA or less it is the supply's own flag, which can be false |
+| `OUTPut:MODE?` | `CV`, `CC` or `OFF`. `CC` needs the current at the limit; at a limit of 5 mA or less (50 mA if the supply counts in 10 mA) it is the supply's own flag, which can be false |
 | `OUTPut:OFF:REASon?` | `NONE`, `OVP`, `OCP`, `TIME`, `CHARGE`, `CURRENT`, `FINISHED`, `RESTART`, `LINK`, `UNCONFIRMED`, `UPDATE`, `CC` |
 | `OUTPut:PON OFF`, `OUTP:PON?` | the supply's own "output on at power-up"; can only be switched off |
 
@@ -83,7 +85,7 @@ Changes work at once. To spare the board's flash they are saved at most once a m
 | `SEQuence:COUNt?` | the number of steps |
 | `SEQuence:STEP? [n]` | all steps, or step n, as `SEQ:ADD` takes them: `HOLD,5.00,1.000,10;RAMP,12.00,1.000,60;OFF,5`. One line can ask for 30 steps at most |
 | `SEQuence:RUN [ONCE\|LOOP\|KEEP]` | with the output off it waits for `OUTP ON`. After the last step the output goes off (`ONCE`, also without a word), the sequence starts again (`LOOP`), or the output stays on with the last values (`KEEP`; after a last `OFF` step it stays off). With `KEEP` auto-off goes on working. Without it, only the supply's own cutoffs protect once the board has disconnected |
-| `SEQuence:CCSTop ON\|OFF`, `?` | on: when the supply limits the current (CC) in a running sequence, the output goes off and the sequence ends. `CC` is what `OUTPut:MODE?` shows. In a ramp and in the first 1.5 s of a step it has to last 1.5 s. With a limit of 5 mA or less, a false CC can end the sequence. Kept, also works during a run |
+| `SEQuence:CCSTop ON\|OFF`, `?` | on: when the supply limits the current (CC) in a running sequence, the output goes off and the sequence ends. `CC` is what `OUTPut:MODE?` shows. In a ramp and in the first 1.5 s of a step it has to last 1.5 s. With a limit of 5 mA or less (50 mA if the supply counts in 10 mA), a false CC can end the sequence. Kept, also works during a run |
 | `SEQuence:STOP` | stops, the output stays as it is |
 | `SEQuence:STATe?` | `IDLE`, `WAIT` or the step number, also in an `OFF` step |
 
