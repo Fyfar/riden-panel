@@ -21,9 +21,9 @@ jobs:
       - name: Output rules and commands, with memory checks
         run: pio test -e native
       - name: Code quality (cppcheck)
-        run: pio check -e esp8266 -e esp32c3 --skip-packages --fail-on-defect=medium --fail-on-defect=high
+        run: pio check -e esp8266 -e esp32c3 -e esp32s3 --skip-packages --fail-on-defect=medium --fail-on-defect=high
       - name: Build without warnings
-        run: pio run -e esp8266 -e esp32c3
+        run: pio run -e esp8266 -e esp32c3 -e esp32s3
   page:
     runs-on: ubuntu-latest
     timeout-minutes: 15
