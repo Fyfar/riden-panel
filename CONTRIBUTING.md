@@ -13,7 +13,7 @@ page) and what you did. Leave out the serial number and your Wi-Fi details.
 | `firmware/src/http`, `port` | the web server, and SCPI on port 5025 |
 | `firmware/src/network`, `web/setup.html` | joining the Wi-Fi, the board's own network and its setup page |
 | `firmware/src/update` | installs a file sent from Settings |
-| `firmware/src/model.h` | registers and limits of the RK6006 |
+| `firmware/src/model.h` | the registers, and the limits of each model |
 | `web/src/state` | what the board tells the page, and changes that wait to be applied |
 | `web/src/panels`, `styles` | the parts of the page |
 | `web/src/text/en.ts` | every text on the page |
@@ -38,7 +38,10 @@ git clone https://github.com/Fyfar/riden-panel.git && cd riden-panel
 pio run -t upload
 ```
 
-`pio run` alone leaves the file for **Update from a file** in `.pio/build/esp8266/firmware.bin`. If you have a `secrets.h`,
+This is for an ESP8266. For an ESP32-C3 it is `pio run -e esp32c3 -t upload`. If that misses `intelhex`, install it with
+`pip` in the Python that PlatformIO uses. Everything that differs between the two is in `firmware/src/board.h`.
+
+`pio run` alone leaves the file for **Update from a file** in `.pio/build/esp8266/firmware.bin`, and with `-e esp32c3` in `.pio/build/esp32c3/`. If you have a `secrets.h`,
 that file contains your passwords, so don't share it.
 
 ## Working on the page
@@ -54,8 +57,8 @@ Run these in `web/`, after `npm ci`:
 GitHub runs these for every pull request, and all of them have to pass before it can be merged. No hardware is needed.
 
 - `pio test -e native`: output rules and commands
-- `pio check -e esp8266 --skip-packages`: code quality of the firmware (cppcheck)
-- `pio run`: has to build without warnings
+- `pio check -e esp8266 -e esp32c3 --skip-packages`: code quality of the firmware (cppcheck)
+- `pio run -e esp8266 -e esp32c3`: has to build without warnings
 - `npm test` in `web/`: types and logic of the page
 - `npx fallow` in `web/`: unused code, duplicates and functions that have grown too complex
 - `python3 web/test/run.py`: the whole page in headless Chrome

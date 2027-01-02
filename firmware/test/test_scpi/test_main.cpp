@@ -40,6 +40,66 @@ void settings() {
   ASK("*IDN?", "Riden,RK6006,0,test\n");
   DO("DISP:BRIG 3;:SYST:BEEP:STAT ON;:OUTP:PON OFF");
 }
+// The same settings in the units of another model.
+static void be(uint16_t id, int volts, int amps) {
+  reg[R_ID] = id, reg[R_VSET] = 5 * volts, reg[R_ISET] = amps, reg[R_OVP] = 16 * volts, reg[R_OCP] = 3 * amps, reg[R_I] = 0;
+}
+void steps_of_10_mA() {
+  be(60121, 100, 100);
+  Rig r;
+  ASK("*IDN?", "Riden,RD6012,0,test\n");
+  DO("CURR:PROT 12.2;:CURR 12.1");
+  TEST_ASSERT_EQUAL(1210, reg[R_ISET]);
+  TEST_ASSERT_EQUAL(1220, reg[R_OCP]);
+  REFUSED("CURR 12.2", "-222,");
+  DO("OUTP ON;:CURR 1.234");  // rounded, or it would differ when read back
+  TEST_ASSERT_EQUAL(123, reg[R_ISET]);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  ASK("CURR?;CURR MAX;CURR?", "1.230;12.100\n");
+  reg[R_V] = 1000, reg[R_I] = 950, reg[R_P + 1] = 9500;
+  ASK("MEAS:ALL?", "10.00,9.500,95.00\n");
+  REFUSED("SEQ:CLE;ADD HOLD,5,1.005,10", "-222,");
+  DO("SEQ:CLE;ADD HOLD,5,12.1,10");
+  DO("OUTP:AUTO:CURR 12");
+  reg[R_MEMORY + 4] = 330, reg[R_MEMORY + 5] = 1150;
+  DO("*RCL 1;*SAV 2");
+  TEST_ASSERT_EQUAL(1150, reg[R_ISET]);
+  TEST_ASSERT_EQUAL(1150, reg[R_MEMORY + 9]);
+}
+void more_digits() {
+  be(60065, 1000, 10000);
+  Rig r;
+  DO("VOLT 5.25;CURR 0.5;:VOLT:PROT 62;:CURR:PROT 6.2;:OUTP ON");
+  TEST_ASSERT_EQUAL(5250, reg[R_VSET]);
+  TEST_ASSERT_EQUAL(5000, reg[R_ISET]);
+  TEST_ASSERT_EQUAL(62000, reg[R_OVP]);
+  TEST_ASSERT_EQUAL(62000, reg[R_OCP]);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  reg[R_V] = 5247, reg[R_I] = 4996, reg[R_P] = 0, reg[R_P + 1] = 2621;
+  ASK("MEAS:ALL?;VOLT?;CURR?", "5.25,0.500,2.62;5.25;0.500\n");
+  be(60185, 1000, 1000), reg[R_ON] = 0;
+  Rig q;
+  {
+    Rig &r = q;
+    DO("CURR:PROT 18.2;:CURR 18.1");
+  }
+  TEST_ASSERT_EQUAL(18100, reg[R_ISET]);
+}
+void unknown_models_are_left_alone() {
+  for (uint16_t id : {60126, 60067, 60125, 1}) {
+    setUp();
+    be(id, 100, 100);
+    Rig r;
+    for (const char *line : {"OUTP ON", "VOLT 5", "CURR 1", "VOLT:PROT 6", "SYST:BEEP:STAT ON", "DISP:BRIG 1", "*SAV 1", "*RCL 1", "SEQ:RUN", "MEAS:ALL?"}) REFUSED(line, "-221,");
+    r.p.run("OUTP ON");
+    TEST_ASSERT_TRUE(r.p.errors().find(std::to_string(id)) != std::string::npos);
+    reg[R_ON] = 1;
+    DO("OUTP OFF");
+    TEST_ASSERT_EQUAL(0, reg[R_ON]);
+    DO("SYST:LOC;REM");
+    TEST_ASSERT_EQUAL(0, onWrites);
+  }
+}
 void a_bad_part_stops_the_whole_line() {
   Rig r;
   REFUSED("VOLT 99;OUTP ON", "-222,");
@@ -387,6 +447,9 @@ void a_long_line_lets_a_sequence_rest() {  // an Off step is no reason to skip a
 int main() {
   UNITY_BEGIN();
   RUN_TEST(settings);
+  RUN_TEST(steps_of_10_mA);
+  RUN_TEST(more_digits);
+  RUN_TEST(unknown_models_are_left_alone);
   RUN_TEST(a_bad_part_stops_the_whole_line);
   RUN_TEST(a_bad_line_leaves_a_live_output_on);
   RUN_TEST(output_order);

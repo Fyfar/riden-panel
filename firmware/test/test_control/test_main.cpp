@@ -433,6 +433,57 @@ void sequence_stop_on_cc_lets_a_step_settle() {
   reg[R_I] = 996, q.run(3);
   TEST_ASSERT_EQUAL(SEQUENCE_CC, q.c.why);
 }
+// An RD6012, whose current registers count in 10 mA.
+static void rd6012() { reg[R_ID] = 60121, reg[R_ISET] = 100, reg[R_OCP] = 300, reg[R_I] = 50; }
+void ramp_in_steps_of_10_mA() {
+  rd6012();
+  Rig r;
+  r.run(1);
+  r.c.seq.count = 2, r.c.seq.step[0] = Step::hold(5, 1, 2), r.c.seq.step[1] = Step::ramp(9, 2.37, 20);
+  TEST_ASSERT_TRUE(r.c.runSequence(STAY_ON) && r.set(ON, 1));
+  r.run(40);
+  TEST_ASSERT_EQUAL(1, reg[R_ON]);
+  TEST_ASSERT_EQUAL(237, reg[R_ISET]);
+  TEST_ASSERT_EQUAL(900, reg[R_VSET]);
+  r.c.seq.step[0].i = 5;  // made for a supply with 1 mA
+  TEST_ASSERT_EQUAL(0, r.c.badStep(r.c.seq));
+  r.c.seq.step[0].i = 12200;
+  TEST_ASSERT_EQUAL(0, r.c.badStep(r.c.seq));
+}
+void cc_in_steps_of_10_mA() {
+  rd6012();
+  Rig r;
+  r.run(1), r.set(ON, 1), reg[R_CC] = 1;
+  const int is[][3] = {{100, 96, 1}, {100, 94, 0}, {1000, 981, 1}, {1000, 979, 0}, {5, 0, 1}, {6, 0, 0}};
+  for (auto &x : is) {
+    reg[R_ISET] = x[0], reg[R_I] = x[1], r.run(1);
+    TEST_ASSERT_EQUAL(x[2], r.s.regs[R_CC]);
+  }
+}
+void an_unknown_supply_is_only_switched_off() {
+  reg[R_ID] = 60126, reg[R_ON] = 1;
+  Rig r;
+  r.run(2);
+  OFF(RESTARTED);
+  uint16_t before[128];
+  memcpy(before, reg, sizeof reg);
+  TEST_ASSERT_FALSE(r.set(ON, 1));
+  TEST_ASSERT_FALSE(r.set(VSET, 9));
+  TEST_ASSERT_FALSE(r.c.saveMemory(3));
+  r.c.runSequence(LOOP), r.set(ON, 1);
+  TEST_ASSERT_EQUAL(0, onWrites);
+  TEST_ASSERT_EQUAL_MEMORY(before, reg, sizeof reg);
+}
+void another_model_at_a_new_address() {
+  Rig r;
+  r.run(1);
+  TEST_ASSERT_EQUAL(3000, r.s.prot[1]);
+  rd6012(), simAddress = r.s.address = 7, readsFail = false;
+  TEST_ASSERT_TRUE(r.s.poll());  // with its cutoffs, though it is not their turn
+  TEST_ASSERT_EQUAL(3000, r.s.prot[1]);
+  TEST_ASSERT_EQUAL(1000, r.s.regs[R_ISET]);
+  TEST_ASSERT_EQUAL_FLOAT(12.1, r.c.maxOf(ISET));
+}
 void voltage_limits() {
   Rig r;
   r.run(1);
@@ -937,6 +988,12 @@ void chart_readings() {
   a = readingOf(r.s, true);
   TEST_ASSERT_EQUAL_HEX16(0xFFFF, a.v);
   TEST_ASSERT_EQUAL(1, a.i);
+  reg[R_ID] = 60301, reg[R_I] = 2850, reg[R_PROTECT] = 0;
+  r.run(1);
+  TEST_ASSERT_EQUAL(2850, readingOf(r.s, false).i);
+  reg[R_ID] = 60126;
+  r.run(1);
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, readingOf(r.s, false).v);
 }
 
 int main() {
@@ -979,6 +1036,10 @@ int main() {
   RUN_TEST(cc_of_an_earlier_run_is_forgotten);
   RUN_TEST(sequence_stops_on_cc_only_if_asked);
   RUN_TEST(sequence_stop_on_cc_lets_a_step_settle);
+  RUN_TEST(ramp_in_steps_of_10_mA);
+  RUN_TEST(cc_in_steps_of_10_mA);
+  RUN_TEST(an_unknown_supply_is_only_switched_off);
+  RUN_TEST(another_model_at_a_new_address);
   RUN_TEST(voltage_limits);
   RUN_TEST(released_keypad);
   RUN_TEST(release_refused_while_guarding);

@@ -5,7 +5,7 @@ import { crc16 } from './log';
 /** The rules for the steps of a sequence. No DOM here, tested in steps.test.ts. */
 export const MOST = 30; // as the board
 /** Highest value and digits after the point: volts, amps, seconds. */
-export const LIMITS = [{ min: 0, ...FIELD.vset }, { min: 0, ...FIELD.iset }, { min: 1, max: 86400, digits: 3 }];
+export const LIMITS = [FIELD.vset, FIELD.iset, { min: 1, max: 86400, digits: 3 }];
 /** In the board's order. */
 export const KINDS: StepKind[] = ['HOLD', 'RAMP', 'OFF'];
 

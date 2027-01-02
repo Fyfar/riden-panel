@@ -11,7 +11,7 @@ int stateJson(char (&out)[STATE_SIZE], const Supply &s, const Control &c, const 
              PSTR("{\"online\":%s,\"on\":%d,\"v\":" F100 ",\"i\":" F1000 ",\"p\":" F100 ",\"vset\":" F100 ",\"iset\":" F1000 ","
                   "\"ovp\":" F100 ",\"ocp\":" F1000 ",\"vin\":" F100 ",\"vmax\":%.2f,\"temp\":%d,\"ah\":" F1000 ",\"wh\":" F1000 ","
                   "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
-                  "\"model\":%u,\"fw\":" F100 ",\"sn\":%lu,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":" F1000 ",\"heap\":%lu,\"erases\":%lu,\"reset\":\"%s\","
+                  "\"model\":%u,\"name\":\"%s\",\"imax\":%.1f,\"step\":%u,\"fw\":" F100 ",\"sn\":%lu,\"chip\":\"%s\",\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":" F1000 ",\"heap\":%lu,\"erases\":%lu,\"reset\":\"%s\","
                   "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%u,%.0f,%d,%d,%u],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
                   "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
                   "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d,\"waits\":%u},\"mqtt\":%d,\"addr\":%u,\"ev\":%lu}"),
@@ -19,7 +19,7 @@ int stateJson(char (&out)[STATE_SIZE], const Supply &s, const Control &c, const 
              X100(s.prot[0]), X1000(s.prot[1]), X100(r[R_VIN]), s.maxVolts(), r[R_TEMP_NEG] ? -r[R_TEMP] : r[R_TEMP],
              X1000(s.reg32(R_MAH)), X1000(s.reg32(R_MWH)),
              r[R_CC], r[R_PROTECT], r[R_LOCK], (unsigned long)c.secondsOn(), s.held(R_BOOT), s.held(R_BUZZ), s.held(R_LIGHT),
-             r[R_ID], X100(r[R_FIRMWARE]), (unsigned long)s.reg32(R_SERIAL), b.version, b.ip, b.rssi,
+             r[R_ID], s.model().name, s.model().maxAmps(), s.model().step(), X100(r[R_FIRMWARE]), (unsigned long)s.reg32(R_SERIAL), b.chip, b.version, b.ip, b.rssi,
              X1000(b.uptime), (unsigned long)b.heap, (unsigned long)b.erases, b.reset,
              c.saved.ruleOn[0], c.saved.ruleVal[0], c.progress[0], c.saved.ruleOn[1], c.saved.ruleVal[1], c.progress[1],
              c.saved.ruleOn[2], c.saved.ruleVal[2], c.progress[2], c.step, unsigned(c.seq.count), fmax(0, c.secondsLeft()), c.saved.stopOnCc, c.atEnd, c.seq.sum(),

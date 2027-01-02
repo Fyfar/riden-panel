@@ -16,9 +16,10 @@ static LogSlot event(LogEvent type, uint16_t value = 0) {
   return e;
 }
 // Topic and JSON of a slot, after checking the head of the packet.
+static uint8_t unit = 1;
 static std::string sent(const LogSlot &slot, uint32_t row = 0, uint32_t id = 12, uint32_t start = 1000, uint16_t every = 5, const char *prefix = "riden") {
   Log log(s, c);
-  log.id = id, log.startTime = start, log.every = every;
+  log.id = id, log.startTime = start, log.every = every, log.unit = unit;
   size_t n = slotPacket(out, sizeof out, prefix, slot, log, row);
   TEST_ASSERT_GREATER_THAN(0, n);
   TEST_ASSERT_EQUAL_HEX8(0x30, out[0]);  // PUBLISH, QoS 0, not retained
@@ -38,6 +39,9 @@ void rows() {
   x.row.v = 1201, x.row.vmin = 1198, x.row.vmax = 1202, x.row.i = 1503, x.row.imin = 1490, x.row.imax = 1510, x.row.iavg = 1501, x.row.pavg = 1803;
   SENT("riden/log {\"log\":12,\"row\":340,\"time\":2705,\"mode\":\"CC\",\"v\":12.01,\"vmin\":11.98,\"vmax\":12.02,\"i\":1.503,\"imin\":1.490,"
        "\"imax\":1.510,\"iavg\":1.501,\"pavg\":18.03}", x, 340);
+  unit = 10;
+  TEST_ASSERT_TRUE(sent(x).find("\"i\":15.030,\"imin\":14.900,\"imax\":15.100,\"iavg\":15.010,\"pavg\":180.30}") != std::string::npos);
+  unit = 1;
   x.kind = L_ON;
   TEST_ASSERT_TRUE(sent(x).find("\"mode\":\"CV\",\"v\"") != std::string::npos);
   x.kind = 0;

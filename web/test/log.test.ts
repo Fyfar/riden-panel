@@ -25,6 +25,17 @@ beforeEach(() => {
   area.set(FILE);
 });
 
+test('a log of a supply with more than 8 A', () => {
+  const rows = () => { const [log] = list(index()); return decode(log, sectors(log)).rows; }, one = rows()[20];
+  for (let k = 0; k < 2; k++) {
+    const b = area.subarray(k * SECTOR, (k + 1) * SECTOR), d = new DataView(b.buffer, b.byteOffset);
+    d.setUint32(24, 10, true);
+    d.setUint32(4, crc16(b.subarray(8, HEAD)), true);
+  }
+  const ten = rows()[20];
+  expect(ten.v).toEqual(one.v);
+  [ten.i[1] / one.i[1], ten.p / one.p, ten.mean!.i / one.mean!.i, ten.mean!.p / one.mean!.p].forEach(x => expect(x).toBeCloseTo(10, 6));
+});
 test('a log written by the firmware', () => {
   const [log, ...more] = list(index()), { rows, marks, end } = decode(log, sectors(log));
   expect([more.length, log.id, log.start, log.every, log.parts.length]).toEqual([0, 1, 1767100000000, 10000, 2]);

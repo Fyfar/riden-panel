@@ -6,8 +6,8 @@ export const SECTORS = 250, SECTOR = 4096, HEAD = 32, SLOT = 16, SLOTS = (SECTOR
 export const INDEX = HEAD + 2 * SLOT;
 const BRIDGE = 3; // seconds without a reading that are no gap: the board was busy with a command
 
-/** The head of a sector. nth: sectors of its log before it. rows: rows in them. */
-interface Part { sector: number; seq: number; start: number; rows: number; every: number; nth: number }
+/** The head of a sector. nth: sectors of its log before it. rows: rows in them. unit: of the currents, in mA. */
+interface Part { sector: number; seq: number; start: number; rows: number; every: number; nth: number; unit: number }
 /** A log and the parts of it that still exist, oldest first. */
 export interface Log { id: number; name: string; start: number; every: number; parts: Part[] }
 
@@ -28,7 +28,7 @@ const MAGIC = 0x32474c52, DELETED = 0x00474c52, NAME = 0x8e;
 function part(b: Uint8Array, sector: number, magic = MAGIC): Part | undefined {
   const d = view(b), n = (at: number) => d.getUint32(at, true);
   if (n(0) != magic || n(4) != crc16(b.subarray(8, HEAD))) return;
-  return { sector, seq: n(8), start: n(12), rows: n(16), every: d.getUint16(20, true), nth: d.getUint16(22, true) };
+  return { sector, seq: n(8), start: n(12), rows: n(16), every: d.getUint16(20, true), nth: d.getUint16(22, true), unit: n(24) || 1 };
 }
 
 /** The name at the start of a log, if it has one. */
@@ -85,13 +85,14 @@ function event(d: DataView, start: number): Mark {
   return { t: start + d.getUint32(4, true) * 1000, kind: kind == 'trip' ? tripped(n) : kind, n, set: [d.getUint16(8, true) / 100, d.getUint16(10, true) / 1000], now: [d.getUint16(12, true) / 100, d.getUint16(14, true) / 1000] };
 }
 
-function reading(d: DataView, t: number): Row {
+function reading(d: DataView, t: number, unit: number): Row {
   const f = d.getUint8(0);
   if (f & 8) return { t, f: NONE | (f & 16 ? KEYPAD : 0), v: [0, 0, 0], i: [0, 0, 0], p: 0 };
   const bits = (at: number, wide = 13) => Math.floor(d.getUint32(Math.min(at >> 3, 12), true) / 2 ** (at - 8 * Math.min(at >> 3, 12))) % 2 ** wide;
+  const amps = (x: number) => (x * unit) / 1000;
   const [vmin, v, vmax, imin, i, imax, mean] = Array.from({ length: 7 }, (_, k) => bits(16 + 13 * k));
-  return { t, f: (f & 1 && ON) | (f & 2 && CC), v: [vmin / 100, v / 100, vmax / 100], i: [imin / 1000, i / 1000, imax / 1000], p: (v * i) / 1e5,
-    mean: { i: mean / 1000, p: bits(107, 16) / 100 } };
+  return { t, f: (f & 1 && ON) | (f & 2 && CC), v: [vmin / 100, v / 100, vmax / 100], i: [amps(imin), amps(i), amps(imax)], p: (v * i * unit) / 1e5,
+    mean: { i: amps(mean), p: (bits(107, 16) * unit) / 100 } };
 }
 
 /** end: why it ended, 0 = it is running or the board lost power. */
@@ -107,10 +108,10 @@ export function decode(log: Log, sectors: Map<number, Uint8Array>): Content {
     short = [];
     rows.push(r);
   };
-  const slot = (b: Uint8Array, t: number) => { // whether it was a row
+  const slot = (b: Uint8Array, t: number, unit: number) => { // whether it was a row
     const d = view(b), isRow = !(b[0] & 0x80);
     if ((crc16(b, 1) & 0xff) != b[1]) return isRow;
-    if (isRow) add(reading(d, t));
+    if (isRow) add(reading(d, t, unit));
     else if ((b[0] & 0x7f) == END) end = d.getUint16(2, true);
     else if (b[0] != NAME) events.push(event(d, log.start));
     return isRow;
@@ -119,7 +120,7 @@ export function decode(log: Log, sectors: Map<number, Uint8Array>): Content {
     const b = sectors.get(p.seq);
     if (!b || !same(b, p)) continue;
     let n = p.rows;
-    for (let at = HEAD; at < SECTOR && b[at] != 0xff; at += SLOT) if (slot(b.subarray(at, at + SLOT), log.start + (n + 1) * log.every)) n++;
+    for (let at = HEAD; at < SECTOR && b[at] != 0xff; at += SLOT) if (slot(b.subarray(at, at + SLOT), log.start + (n + 1) * log.every, p.unit)) n++;
   }
   return { rows, marks: events, end };
 }

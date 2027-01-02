@@ -15,13 +15,14 @@ struct LogHead {
   uint32_t start;       // seconds since 1970, from the browser
   uint32_t rows;        // rows of this log in the sectors before
   uint16_t every, nth;  // seconds per row; sectors of this log before this one
-  uint32_t spare[2];
+  uint32_t unit;        // mA that the currents of the rows count in, and 1/100 W their power. 0 = 1
+  uint32_t spare;
 };
 struct alignas(4) LogSlot {
   uint8_t kind = 0;  // 0xFF = not written. Bit 7 clear: a row with LogFlags. Set: an event
   uint8_t sum = 0;   // low byte of the crc16 with this byte 0
   union {
-    // V x100, A x1000, W x100. v, i: the reading at the end of the row. min, max, avg: of all readings during it.
+    // V x100, A x1000, W x100, the last two divided by the log's unit. v, i: the reading at the end of the row. min, max, avg: of all readings during it.
     struct __attribute__((packed)) { uint32_t vmin : 13, v : 13, vmax : 13, imin : 13, i : 13, imax : 13, iavg : 13, pavg : 16; } row;
     struct __attribute__((packed)) { uint16_t value; uint32_t at; uint16_t vset, iset, v, i; } event;  // at: seconds since the start; v, i: the reading
     char name[14];  // a part of the log's name, filled up with zeros
@@ -56,6 +57,7 @@ class Log {
   bool running() const { return active; }
   uint32_t id = 0, startTime = 0, rows = 0;  // of the running or the last log since the start
   uint16_t every = 0, marks = 0;
+  uint8_t unit = 1;  // as in LogHead
   LogEnd ended = END_NONE;
   uint32_t erases = 0;
   uint32_t room() const;  // slots left

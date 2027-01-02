@@ -1,7 +1,11 @@
 #ifdef ARDUINO
 #include "mqtt.h"
-#include <ESP8266WiFi.h>
+#ifdef ESP8266
 #include <ESPAsyncTCP.h>
+#else
+#include <AsyncTCP.h>
+#endif
+#include "board.h"
 #include "storage.h"
 
 const uint32_t PAUSE_MS = 15000, ANSWER_MS = 10000, STUCK_MS = 300000;
@@ -11,6 +15,7 @@ const uint32_t PAUSE_MS = 15000, ANSWER_MS = 10000, STUCK_MS = 300000;
 // - After an error a client must not be used again. So each try gets its own.
 // - If connecting fails after the name was looked up, nobody is told.
 // Its callbacks run in between our code, so they only leave a note. All else happens in mqttLoop().
+// AsyncTCP of the ESP32 has none of these limits, and there an attempt is simply dropped.
 enum State : uint8_t { IDLE, CONNECTING, GREETING, READY, WAITING };
 static State state;
 static uint32_t since, lastSent;
@@ -47,7 +52,11 @@ static void sendSlot(const LogSlot &slot, uint32_t row) {
 static void drop(State next, bool nicely = false) {
   if (nicely && !gone) {
     send(BYE, sizeof BYE);
+#ifdef ESP8266
     tcp->close(true);
+#else
+    tcp->close();
+#endif
   } else tcp->abort();  // gives back at once what was still to be sent
   delete tcp;
   tcp = nullptr;
@@ -62,7 +71,7 @@ static void open() {
   up = gone = late = logged = false;
   testAt = millis();
   replied = 0;
-  if (ESP.getMaxFreeBlockSize() < 4096) return go(WAITING);  // running out of memory restarts the board, and that ends the output
+  if (largestBlock() < 4096) return go(WAITING);  // running out of memory restarts the board, and that ends the output
   tcp = new AsyncClient;
   tcp->onConnect([](void *, AsyncClient *) { up = true; });
   tcp->onDisconnect([](void *, AsyncClient *) { gone = true; });  // also after an error
@@ -74,6 +83,7 @@ static void open() {
   if (!tcp->connect(settings.host, settings.port)) fail(3);
 }
 
+#ifdef ESP8266  // elsewhere this would change the callbacks while the other task may be using them
 // Makes room for another attempt, after a corrected address for example. One at most: each takes memory.
 static void putAside() {
   aside = tcp, asideSince = since, asideOver = false;
@@ -82,6 +92,7 @@ static void putAside() {
   tcp = nullptr;
   go(IDLE);
 }
+#endif
 
 static void connecting(bool wanted) {
   if (gone) return fail(3);
@@ -89,12 +100,16 @@ static void connecting(bool wanted) {
     if (!wanted) return drop(IDLE);
     char id[16];
     uint8_t b[MESSAGE];
-    snprintf_P(id, sizeof id, PSTR("riden-%06x"), ESP.getChipId());
+    snprintf_P(id, sizeof id, PSTR("riden-%06x"), unsigned(chipId()));
     if (!send(b, connectPacket(b, sizeof b, settings, id))) return fail(3);
     return go(GREETING);
   }
+#ifdef ESP8266
   if (!wanted && !aside) return putAside();
   if (millis() - since < STUCK_MS) return;
+#else
+  if (wanted && millis() - since < STUCK_MS) return;
+#endif
   if (!wanted) return drop(IDLE);  // nothing refers to it any more after so long
   since = millis();
   if (!tcp->connect(settings.host, settings.port)) fail(3);

@@ -1,6 +1,6 @@
 import { batch, signal } from '@preact/signals';
 import { api, Refused, scpi, type Dev, type Slot, type Step } from '../api';
-import type { Key } from '../format';
+import { setLimits, type Key } from '../format';
 import { CC, KEYPAD, NONE, ON, row, TRIP, unpack, type Row } from '../rows';
 import { sum } from '../steps';
 import { t } from '../text/en';
@@ -9,7 +9,7 @@ import { answered, unanswered } from './events';
 export const dev = signal<Dev>({
   on: 0, vset: 0, iset: 0, ovp: 0, ocp: 0, v: 0, i: 0, p: 0, cc: 0, protect: 0, why: 0, vin: 0, vmax: 60, temp: 0,
   ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0, 0, 0],
-  armed: false, released: false, stay: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
+  armed: false, released: false, stay: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, model: 0, name: '', imax: 6.1, step: 1, fw: 0, sn: 0, chip: 'esp8266', ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
   log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0, waits: 0 }, mqtt: 0, addr: 1, ev: 0,
 });
 /** There has been a first reading. */
@@ -19,7 +19,7 @@ export const released = signal(false);
 /** The supply's address that the board uses. Known also while the supply is silent. */
 export const address = signal(1);
 /** Why there is no control. Disconnecting on purpose is `released`. */
-type Lost = 'silent' | 'unreachable';
+type Lost = 'silent' | 'unreachable' | 'unsupported';
 export const link = signal<{ ok: boolean; text: string; lost?: Lost }>({ ok: false, text: t.link.connecting });
 export const error = signal('');
 /** The last half hour, one row a second. */
@@ -49,8 +49,8 @@ function record(flags: number, s?: Dev) {
 }
 
 /** What the board knows by itself, also while it has no connection to the supply. */
-const own = ({ stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr }: Dev) =>
-  ({ stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr });
+const own = ({ chip, model, name, imax, step, stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr }: Dev) =>
+  ({ chip, model, name, imax, step, stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr });
 
 /** The board has been updated since this page was loaded. Not while a command is under way. */
 function outdated(s: Dev) {
@@ -58,14 +58,17 @@ function outdated(s: Dev) {
   return s.ver != version && !busy;
 }
 
+const away = (s: Dev): [string, Lost?] => s.released ? [t.link.released] : s.online ? [t.link.unsupported(s.model), 'unsupported'] : [t.link.silent(s.addr), 'silent'];
+
 function accept(s: Dev) {
   if (outdated(s)) return location.reload();
   released.value = s.released;
   address.value = s.addr;
-  if (s.released || !s.online) {
+  setLimits(s);
+  if (s.released || !s.online || !s.name) {
     dev.value = { ...dev.value, ...own(s) };
     record(NONE | (s.released ? KEYPAD : 0));
-    return setLink(false, s.released ? t.link.released : t.link.silent(s.addr), s.released ? undefined : 'silent');
+    return setLink(false, ...away(s));
   }
   const first = !seen.value;
   times.push(performance.now());
@@ -181,7 +184,7 @@ async function loadHistory() {
   behind = false;
   try {
     const a = new Uint16Array(await (await api('history')).arrayBuffer()), n = a.length / 2, now = Date.now();
-    hist.value = Array.from({ length: n }, (_, k) => unpack(now - (n - 1 - k) * 1000, a[2 * k], a[2 * k + 1]));
+    hist.value = Array.from({ length: n }, (_, k) => unpack(now - (n - 1 - k) * 1000, a[2 * k], a[2 * k + 1], dev.value.imax > 8.1 ? 10 : 1));
   } catch {
     behind = true;
   }

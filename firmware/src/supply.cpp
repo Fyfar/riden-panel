@@ -35,10 +35,28 @@ void Supply::judge(bool ok, Failure how) {
   if (failedInRow < 3 && ++failedInRow == 3) troubles++, trouble = how;
 }
 
+// Setpoints, readings, cutoffs and memories are pairs: volts at an even address, amps behind it.
+static bool isPair(uint16_t addr) { return (addr >= R_VSET && addr <= R_I) || addr >= R_OVP; }
+static uint16_t fit16(uint32_t x) { return x > 0xFFFF ? 0xFFFF : x; }
+static uint16_t fromSupply(const Model &m, uint16_t addr, uint16_t x) {
+  if (!isPair(addr)) return x;
+  return addr % 2 ? fit16((x * 1000UL + m.perAmp / 2) / m.perAmp) : (x + m.perVolt / 2) / m.perVolt;
+}
+static uint16_t toSupply(const Model &m, uint16_t addr, uint16_t x) {
+  if (!isPair(addr)) return x;
+  return fit16(addr % 2 ? (uint32_t(x) * m.perAmp + 500) / 1000 : uint32_t(x) * m.perVolt);
+}
+
 bool Supply::read(uint16_t addr, uint16_t n, uint16_t *out) {
   uint8_t r[5 + 2 * 42];
   if (!modbus(3, addr, n, r, 5 + 2 * n)) return false;
-  for (int i = 0; i < n; i++) out[i] = r[3 + 2 * i] << 8 | r[4 + 2 * i];
+  auto at = [&](int i) { return uint16_t(r[3 + 2 * i] << 8 | r[4 + 2 * i]); };
+  const Model m = addr == R_ID ? modelOf(at(0)) : model();  // the whole block tells by itself whose it is
+  for (int i = 0; i < n; i++) out[i] = fromSupply(m, addr + i, at(i));
+  if (addr <= R_P && addr + n > R_P + 1) {  // 32 bits, with as many digits as the volts
+    const uint32_t watts = (uint32_t(at(R_P - addr)) << 16 | at(R_P + 1 - addr)) / m.perVolt;
+    out[R_P - addr] = watts >> 16, out[R_P + 1 - addr] = watts;
+  }
   return true;
 }
 
@@ -56,7 +74,9 @@ bool Supply::answers(uint8_t at) {
 
 // Safe to retry: writing the same value twice is harmless. But not switching on: a cutoff may have tripped since, and the reply was lost.
 bool Supply::write(uint16_t addr, uint16_t val) {
+  if (!model().known() && (addr != R_ON || val)) return false;
   uint8_t r[8];
+  val = toSupply(model(), addr, val);
   const int tries = addr == R_ON && val ? 1 : 3;
   for (int i = 0; i < tries; i++)
     if (modbus(6, addr, val, r, 8)) return true;
@@ -64,7 +84,9 @@ bool Supply::write(uint16_t addr, uint16_t val) {
 }
 
 bool Supply::poll(bool all) {
+  const uint16_t before = regs[R_ID];
   if (!read(0, 42, regs)) return false;
+  if (regs[R_ID] != before) haveSlow = false;  // another supply, with cutoffs of its own
   if (all || !haveSlow || ++count >= 10) {
     count = 0;
     if (read(R_OVP, 2, prot) && read(67, 6, opts)) haveSlow = true;

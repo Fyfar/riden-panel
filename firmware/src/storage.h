@@ -1,4 +1,5 @@
 #pragma once
+#include "board.h"
 #include "control.h"
 #include "message.h"
 void loadSaved(Control &out);  // settings and steps; leaves the defaults when nothing valid is stored
@@ -23,7 +24,7 @@ struct SetupPass {
 };
 struct TxPower {
   uint32_t magic = 0x54585031;
-  uint32_t dbm = 20;
+  uint32_t dbm = TX_DEFAULT;
 };
 void loadTxPower(TxPower &out);
 void storeTxPower(const TxPower &t);

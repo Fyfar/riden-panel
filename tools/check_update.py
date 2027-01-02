@@ -5,8 +5,8 @@ from pathlib import Path
 from panel import Panel
 
 p, image = Panel(sys.argv[1]), Path(sys.argv[2]).read_bytes()
-assert image[0] == 0xE9 and b"riden-panel:esp8266:" in image, "not a firmware file for this board"
-s = p.state()
+s = p.state()  # 0.5.0 and older don't name the chip
+assert image[0] == 0xE9 and f"riden-panel:{s.get('chip', 'esp8266')}:".encode() in image, "not a firmware file for this board"
 assert not s["on"], "the output must be off"
 
 TABLE = []

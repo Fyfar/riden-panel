@@ -10,10 +10,10 @@ export const ON = 1, CC = 2, NONE = 4, KEYPAD = 8, TRIP = 4;
 
 export const row = (t: number, f: number, v = 0, i = 0, p = v * i): Row => ({ t, f, v: [v, v, v], i: [i, i, i], p });
 
-/** One second of the board's history, see firmware/src/history.h. */
-export function unpack(t: number, v: number, i: number): Row {
+/** One second of the board's history, see firmware/src/history.h. unit: mA that i counts in. */
+export function unpack(t: number, v: number, i: number, unit = 1): Row {
   if (v == 0xffff) return row(t, NONE | (i == 1 ? KEYPAD : 0));
-  return row(t, (v >> 13 & 1 ? ON : 0) | (v >> 14 & 1 ? CC : 0) | (i >> 13 & 3) << TRIP, (v & 0x1fff) / 100, (i & 0x1fff) / 1000);
+  return row(t, (v >> 13 & 1 ? ON : 0) | (v >> 14 & 1 ? CC : 0) | (i >> 13 & 3) << TRIP, (v & 0x1fff) / 100, ((i & 0x1fff) * unit) / 1000);
 }
 
 export const mode = (f: number) => (f & NONE ? 'none' : !(f & ON) ? 'off' : f & CC ? 'cc' : 'cv');

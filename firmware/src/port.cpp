@@ -1,6 +1,6 @@
 #ifdef ARDUINO
 #include "port.h"
-#include <ESP8266WiFi.h>
+#include "board.h"
 #include "storage.h"
 
 // Two clients at most, each with its own error queue. Nothing here waits for a client.
@@ -33,7 +33,7 @@ static void serve(PortClient &k, Control &control) {
     // A web page can make a browser post commands here. Its first line is "POST /..."; no SCPI command has " /".
     if (k.line.find(" /") != std::string::npos) {
       control.events.add(k.who, EV_BROWSER);
-      k.tcp.abort();
+      cutOff(k.tcp);
       k = PortClient();  // the rest of it must not run either
       return;
     }
@@ -48,11 +48,11 @@ static void serve(PortClient &k, Control &control) {
     }
     k.line.clear();
     k.tooLong = false;
-    if (k.tcp.status() != ESTABLISHED) return;  // it has left without waiting. What it sent before, perhaps an OUTP OFF, still counts
-    if (int(answer.size()) > k.tcp.availableForWrite()) {  // it doesn't read its answers
-      k.tcp.abort();
+    if (!isThere(k.tcp)) return;  // it has left without waiting. What it sent before, perhaps an OUTP OFF, still counts
+    if (!answer.empty() && !sendAll(k.tcp, answer.data(), answer.size())) {  // it doesn't read its answers
+      cutOff(k.tcp);
       letGo(k, control);
-    } else if (!answer.empty()) k.tcp.write(answer.data(), answer.size());
+    }
     return;  // one line per pass, so the safety rules get their turn in between
   }
 }
@@ -79,11 +79,11 @@ void portLoop(Supply &supply, Control &control) {
       free->who = {uint32_t(fresh.remoteIP()), BY_SCPI};
       free->joinedAt = millis();
       // Notice clients that have silently gone. The library crashes here with one that has already left.
-      if (free->tcp.status() == ESTABLISHED) free->tcp.keepAlive(15, 5, 3);
+      if (isThere(free->tcp)) noticeLoss(free->tcp);
       free->scpi.reset(new Scpi(supply, control, storeSaved));
     } else {
       control.events.add({uint32_t(fresh.remoteIP()), BY_SCPI}, EV_TURNED_AWAY);
-      fresh.abort();
+      cutOff(fresh);
     }
   }
   for (PortClient &k : clients) {

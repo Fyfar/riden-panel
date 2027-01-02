@@ -25,15 +25,17 @@ jobs:
         run: grep -qxF "#define PANEL_VERSION \"${TAG#v}\"" firmware/src/main.cpp
       - uses: ./.github/actions/setup
         with: { cache-platformio: false } # what people flash is built from fresh downloads
-      - run: pio run
+      - run: pio run -e esp8266 -e esp32c3
       - run: tools/build_installer.sh site
       - uses: actions/upload-pages-artifact@v5
         with: { path: site }
       - name: Collect the files for the release
         run: |
           mkdir release && cd release
-          cp ../.pio/build/esp8266/firmware.bin "riden-panel-${TAG#v}-esp8266.bin"
-          sha256sum ./*.bin > "riden-panel-${TAG#v}-esp8266.bin.sha256"
+          for chip in esp8266 esp32c3; do
+            cp "../.pio/build/$chip/firmware.bin" "riden-panel-${TAG#v}-$chip.bin"
+            sha256sum "riden-panel-${TAG#v}-$chip.bin" > "riden-panel-${TAG#v}-$chip.bin.sha256"
+          done
       - uses: actions/upload-artifact@v7
         with: { name: release, path: release, if-no-files-found: error, retention-days: 1 }
   upload:

@@ -1,7 +1,6 @@
 // Riden Panel. See control.h for the rules about the output.
 #ifdef ARDUINO
 #include <ArduinoOTA.h>
-#include <ESP8266mDNS.h>
 #include "board.h"
 #include "http.h"
 #include "log.h"
@@ -10,11 +9,11 @@
 #include "port.h"
 #include "secrets_or_none.h"
 #include "storage.h"
-#include "update.h"
+#include "install.h"
 
-#define PANEL_VERSION "0.5.0"
+#define PANEL_VERSION "0.6.0"
 const char VERSION[] = PANEL_VERSION;
-const char IMAGE[] = "riden-panel:esp8266:" PANEL_VERSION ":";  // the panel looks for this before it installs a file
+const char IMAGE[] = "riden-panel:" CHIP ":" PANEL_VERSION ":";  // the panel looks for this before it installs a file
 
 const bool OTA = sizeof OTA_PASS > 1;
 static_assert(!OTA || sizeof OTA_PASS > 8, "OTA_PASS in secrets.h needs at least 8 characters");
@@ -24,10 +23,11 @@ Control control(supply);
 Log logger(supply, control);
 
 void setup() {
+  boardBegin();
   lineBegin();
-  const rst_info *start = ESP.getResetInfoPtr();
-  control.events.boot = ESP.random();
-  control.events.add(Source{start->epc1, NOBODY}, EV_START, start->reason, start->exccause);
+  const Start start = startReason();
+  control.events.boot = randomNumber();
+  control.events.add(Source{start.address, NOBODY}, EV_START, start.reason, start.cause);
   loadSaved(control);
   supply.address = loadAddress();
   logger.begin();
@@ -42,9 +42,13 @@ void setup() {
       logger.finish();
       storeNow();
     });
+#ifndef ESP8266
+    ArduinoOTA.onProgress([](unsigned, unsigned) { giveWay(); });  // it receives the whole file in one go
+#endif
     ArduinoOTA.begin();
   } else MDNS.begin("riden");
   httpBegin(supply, control, logger);
+  boardReady();
 }
 
 static void noteWifi() {
@@ -57,7 +61,9 @@ static void noteWifi() {
 void loop() {
   static uint32_t lastPoll, lastRecord;
   if (OTA) ArduinoOTA.handle();
+#ifdef ESP8266
   else MDNS.update();
+#endif
   networkLoop();
   noteWifi();
   updateLoop(control);
@@ -77,6 +83,6 @@ void loop() {
     lastRecord += 1000;
     httpRecord();
   }
-  delay(1);  // time for the Wi-Fi; without it a page takes three times as long
+  giveWay();
 }
 #endif

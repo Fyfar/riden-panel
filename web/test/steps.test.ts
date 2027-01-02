@@ -3,7 +3,7 @@ import type { Step } from '../src/api';
 import { csv, ON, row } from '../src/rows';
 import { canShift, highest, insert, problem, fromZero, MOST, remove, set, setKind, shift, startOf, sum, total, valid, widths } from '../src/steps';
 import { read, write } from '../src/stepsfile';
-import readme from '../../README.md?raw';
+import guide from '../../docs/guide.md?raw';
 
 const ALL: Step[] = [['HOLD', 5, 1, 10], ['OFF', 0, 0, 5], ['RAMP', 12.5, 0.25, 3600]];
 
@@ -69,6 +69,6 @@ test('mistakes are named, nothing is corrected', () => {
   for (const text of ['', '\x89PNG\r\n\x1a\n\0\0\0', csv([row(0, ON, 5, 1, 5)])]) expect(read(text)).toEqual({ wrong: 'file' });
 });
 
-test('the example in the README', () => {
-  expect(read(readme.match(/type,volts[^`]*/)![0].replace(/^ +/gm, ''))).toMatchObject({ steps: [['HOLD', 5, 1, 10], ['RAMP', 12, 1, 60], ['OFF', 0, 0, 5], ['HOLD', 12, 0.5, 60]] });
+test('the example in the guide', () => {
+  expect(read(guide.match(/type,volts[^`]*/)![0].replace(/^ +/gm, ''))).toMatchObject({ steps: [['HOLD', 5, 1, 10], ['RAMP', 12, 1, 60], ['OFF', 0, 0, 5], ['HOLD', 12, 0.5, 60]] });
 });
