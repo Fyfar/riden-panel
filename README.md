@@ -204,6 +204,10 @@ can use the panel there or choose another Wi-Fi. The old one stays saved until a
 
 Turn the output off and press **Check for updates** in Settings, under **Updates**. The panel only asks GitHub when you press it.
 
+**Don't switch the supply off during an update.** The supply powers the board, and if it loses power while it puts the new version in
+place, it may not start again. Then you have to open the case and install the firmware over USB. Wait until the page is back, about half
+a minute.
+
 Without internet, download the `.bin` file from [Releases](https://github.com/Fyfar/riden-panel/releases) on another device
 and choose it with **Update from a file**. This updates the board only, never the supply.
 

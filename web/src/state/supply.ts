@@ -35,6 +35,7 @@ export const saving = signal(0);
 
 let busy = 0, runs = 0; // commands under way, and all so far: readings from before them must not be shown after them
 let opened = false;     // whether the board has answered this page
+let version = '';       // of the board when it first did
 let behind = true;      // the board may have readings that this page has missed
 const times: number[] = [];
 
@@ -51,7 +52,14 @@ function record(flags: number, s?: Dev) {
 const own = ({ stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr }: Dev) =>
   ({ stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr });
 
+/** The board has been updated since this page was loaded. Not while a command is under way. */
+function outdated(s: Dev) {
+  version ||= s.ver;
+  return s.ver != version && !busy;
+}
+
 function accept(s: Dev) {
+  if (outdated(s)) return location.reload();
   released.value = s.released;
   address.value = s.addr;
   if (s.released || !s.online) {
@@ -77,8 +85,22 @@ const refresh = async () => (await api('state')).json() as Promise<Dev>;
 
 export const explain = (e: Error) => t.error[e instanceof Refused ? 'refused' : 'unsure'](e.message);
 
+const under = new Set<Promise<boolean>>();
 /** Counts as busy meanwhile. Shows what went wrong and returns whether it worked. */
-async function act(run: () => Promise<Dev>) {
+function act(run: () => Promise<Dev>) {
+  const done = perform(run);
+  under.add(done);
+  done.then(() => under.delete(done));
+  return done;
+}
+/** Waits for every command under way. Returns whether all of them worked. */
+async function settled() {
+  let ok = true;
+  while (under.size) ok = !(await Promise.all(under)).includes(false) && ok;
+  return ok;
+}
+
+async function perform(run: () => Promise<Dev>) {
   busy++;
   runs++;
   error.value = '';
@@ -102,6 +124,15 @@ export const tell = (cmd: string) => act(async () => {
   await scpi(cmd);
   return refresh();
 });
+
+/** Switches the output on, but only after the changes made just before have been taken. still: whether the user still wants it then. */
+export async function turnOn(still: () => boolean) {
+  if (await settled() && await reread() && still() && link.value.ok)
+    await act(async () => {
+      await scpi('OUTP ON', Math.round(dev.value.uptime * 1000));
+      return refresh();
+    });
+}
 
 const SCPI = { vset: 'VOLT', iset: 'CURR', ovp: 'VOLT:PROT', ocp: 'CURR:PROT', buzz: 'SYST:BEEP:STAT', boot: 'OUTP:PON', light: 'DISP:BRIG' };
 export const send = (set: Partial<Record<Key | 'buzz' | 'boot' | 'light', number>>) =>

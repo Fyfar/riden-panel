@@ -81,7 +81,7 @@ try:
     p.do("SEQ:CCST OFF")
     print("ramp: waited for the button, rose from 0 V to 5 V with stop on CC, finished off")
 
-    p.do("SEQ:LIST 3,0.1,4,OFF,0,5,5,0.1,5;RUN")
+    p.do("SEQ:CLE;ADD HOLD,3,0.1,4;ADD OFF,5;ADD HOLD,5,0.1,5;RUN")
     p.do("OUTP ON")
     time.sleep(7)
     s = state()
@@ -102,7 +102,7 @@ try:
 
     def logged(end):
         """Starts two steps of 3 s with a log for them."""
-        p.do(f"SEQ:LIST 3,0.1,3,4,0.1,3;RUN {end}")
+        p.do(f"SEQ:CLE;ADD HOLD,3,0.1,3;ADD HOLD,4,0.1,3;RUN {end}")
         code, text = p.post("/api/log/start", every=1, time=int(time.time()), sequence=1, name=f"check {end}")
         assert code == 200, text
         p.do("OUTP ON")
@@ -134,7 +134,7 @@ try:
     assert not log_over()["on"]
     print("sequence with a log: turned off, stayed on at 4 V, repeated; each log ended with it")
 
-    p.do("SEQ:LIST 3,0.1,3,OFF,0,2,5,0.1,3,0,0.005,9;CCST ON;RUN;:OUTP ON")  # at 0 V it always reports CC, taken at 5 mA
+    p.do("SEQ:CLE;ADD HOLD,3,0.1,3;ADD OFF,2;ADD HOLD,5,0.1,3;ADD HOLD,0,0.005,9;CCST ON;RUN;:OUTP ON")  # at 0 V it always reports CC, taken at 5 mA
     time.sleep(9)
     assert state()["seq"][0] in (2, 3), "rising voltage must not count as CC"
     t, why = wait_off(7)
@@ -153,7 +153,7 @@ try:
     print("CC at 0 V: not shown at 100 mA, shown at 5 mA")
 
     p.do("OUTP ON")
-    p.do("SEQ:LIST 3,0.1,3,4,0.1,3;RUN LOOP")
+    p.do("SEQ:CLE;ADD HOLD,3,0.1,3;ADD HOLD,4,0.1,3;RUN LOOP")
     s = p.set(vset=3.5)
     assert s["on"] and s["seq"][0] == -1
     time.sleep(4)

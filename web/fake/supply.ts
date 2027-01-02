@@ -7,8 +7,8 @@ import * as L from './log';
 
 const D:Record<string,number>={on:1,vset:12,iset:2,ovp:16,ocp:3,boot:0,buzz:0,light:3},P=[[3.3,.5,3.6,.8],[5,1,5.5,1.5],[9,1.5,10,2],[12,2,16,3],[12,.5,13,.8],[4.2,1,4.25,1.2],[13.8,2,14.5,2.5],[15,1,16,1.5],[5,6.1,62,6.2]];
 const auto=[[0,60],[0,2],[0,.1]];
-/** For the checks: fail = the supply takes no change, noLog = no log can be asked for with a sequence, offline = it is silent, delay = ms until it answers a command, commands = what it was told, address = the supply's own, mqtt = how the broker does, set() changes it behind the page's back. */
-const T={fail:false,noLog:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,busy:null as RegExp|null,address:1,commands:[] as string[],reads:0,eventReads:0,event:E.add,reboot:()=>{booted=Date.now();E.restart()},gone:false,set:(o:Record<string,number>)=>Object.assign(D,o)};
+/** For the checks: hold = ms until a command reaches the board, tried = commands sent while it is unreachable, fail = the supply takes no change, noLog = no log can be asked for with a sequence, offline = it is silent, delay = ms until it answers a command, commands = what it was told, address = the supply's own, mqtt = how the broker does, set() changes it behind the page's back. */
+const T={hold:0,tried:[] as string[],fail:false,noLog:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,busy:null as RegExp|null,address:1,commands:[] as string[],reads:0,eventReads:0,event:E.add,reboot:()=>{booted=Date.now();E.restart()},gone:false,set:(o:Record<string,number>)=>Object.assign(D,o)};
 Object.assign(window,{fakeSupply:T});
 let wasOn=1,wasCc=0,took:number[][]=[],rowAt=0;
 /** Four readings a second go into the running log. */
@@ -54,7 +54,7 @@ const past:number[]=[],keep=()=>past.push(...(T.offline||released?[0xffff,+relea
 released=true; // as after a start, until the page connects
 let at=Date.now();setInterval(()=>{const n=Date.now(),dt=Math.min(2,(n-last)/1000);last=n;step(dt);automate(dt);logTick(n);while(n-at>=1000){at+=1000;keep();past.splice(0,2)}},250);
 const state=()=>{rssi=Math.max(-68,Math.min(-54,rssi+Math.round(rnd(-1.4,1.4))));return{...D,online:!T.offline&&T.address==addr&&!released,released,auto:auto.map((a,n)=>[...a,auto3()[n]]),seq:[seq,steps.length,Math.ceil(Math.max(0,left)),ccStop,end,sum(steps)],armed,why,v:+v.toFixed(2),i:+i.toFixed(3),p:+(v*i).toFixed(2),cc,protect,vin:20.08,vmax:19.03,temp:Math.round(28+v*i*.3),ah,wh,lock:1,ton:D.on?on0:0,fw:1.07,sn:1234,ver:'0.1.0',ip:'riden.local',rssi,uptime:(Date.now()-booted)/1000,erases:0,log:L.log,mqtt:!mqtt.host?0:L.log.on?T.mqtt:triedAt?Date.now()-triedAt<1000?1:T.mqtt:0,addr,ev:E.changes()}};
-let triedAt=0,addr=1,mqtt={host:'',port:1883,user:'',pass:'',prefix:'riden'};
+let offAt=0,triedAt=0,addr=1,mqtt={host:'',port:1883,user:'',pass:'',prefix:'riden'};
 // The few SCPI commands the page uses. Like the board: check the whole line, then do it.
 const KEY:Record<string,string>={VOLT:'vset',CURR:'iset','VOLT:PROT':'ovp','CURR:PROT':'ocp','SYST:BEEP:STAT':'buzz','OUTP:PON':'boot','DISP:BRIG':'light'},RULE=['TIME','CHAR','CURR'];
 let port=false,stay=false,setup='',setupPass='ridenpanel',tx=20,size=0,booted=Date.now()-8040e3;
@@ -86,9 +86,9 @@ function run(line:string){
 }
 window.fetch=async(url,o={})=>{
   const json=(x:unknown)=>new Response(JSON.stringify(x)),f=Object.fromEntries((o.body as URLSearchParams)||[]);
-  if(T.gone)throw TypeError('unreachable');
+  if(T.gone){if(f.cmd)T.tried.push(f.cmd);throw TypeError('unreachable')}
   if(T.busy?.test(url+' '+f.cmd))return new Response('the board is busy, try again',{status:429});
-  if(url=='/scpi'){T.commands.push(f.cmd);await new Promise(r=>setTimeout(r,T.delay));const r=run(f.cmd);if(f.cmd=='OUTP ON'||f.cmd=='OUTP OFF')E.add(f.cmd=='OUTP ON'?2:3,{who:1,ip:20,a:D.on?D.vset*100:0,b:D.on?D.iset*1000:0});else if(!r.ok)E.add(r.status==400?9:10,{who:1,ip:20,value:+(await r.clone().text()).split(',')[0],text:f.cmd});return r}
+  if(url=='/scpi'){if(T.hold)await new Promise(r=>setTimeout(r,T.hold));if(f.seen&&(Date.now()-booted-+f.seen>5000||+f.seen<=offAt-booted))return new Response('the press arrived too late, or after the output was switched off',{status:400});if(f.cmd=='OUTP OFF')offAt=Date.now();T.commands.push(f.cmd);await new Promise(r=>setTimeout(r,T.delay));const r=run(f.cmd);if(f.cmd=='OUTP ON'||f.cmd=='OUTP OFF')E.add(f.cmd=='OUTP ON'?2:3,{who:1,ip:20,a:D.on?D.vset*100:0,b:D.on?D.iset*1000:0});else if(!r.ok)E.add(r.status==400?9:10,{who:1,ip:20,value:+(await r.clone().text()).split(',')[0],text:f.cmd});return r}
   if(String(url).startsWith('https:')){
     if(T.offline)throw TypeError('offline');
     if(String(url).endsWith('manifest.json'))return json({version:T.newest});

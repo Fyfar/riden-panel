@@ -53,7 +53,8 @@ size_t lineAsk(const uint8_t *q, size_t n, uint8_t *r, size_t len) {
 }
 
 // The log's flash. Writing only clears bits, as in a real chip.
-static uint8_t flashBytes[LOG_SECTORS * 4096];
+static uint8_t flashBytes[(LOG_SECTORS + 2) * 4096];  // the last two are for the settings
+static uint32_t flashFrom, flashTo;         // what may be changed, the log's part unless a test says otherwise
 static uint32_t flashChip = 4 << 20;
 static int flashOps, flashCut;              // how often it was changed; the power goes off during change number flashCut
 static int flashErased[LOG_SECTORS];
@@ -63,7 +64,7 @@ struct PowerCut {};
 
 uint32_t flashSize() { return flashChip; }
 static uint8_t *flashChange(uint32_t at, size_t &n) {
-  if (at < LOG_AT || at + n > LOG_AT + sizeof flashBytes) return flashOutside = true, nullptr;
+  if (at < flashFrom || at + n > flashTo) return flashOutside = true, nullptr;
   if (++flashOps == flashCut) n /= 2;
   return flashBytes + (at - LOG_AT);
 }
@@ -71,7 +72,7 @@ bool flashErase(uint32_t at) {
   size_t n = 4096;
   uint8_t *p = at % 4096 ? nullptr : flashChange(at, n);
   if (!p) return false;
-  flashErased[(at - LOG_AT) / 4096]++;
+  if (at < LOG_AT + LOG_SECTORS * 4096) flashErased[(at - LOG_AT) / 4096]++;
   memset(p, 0xFF, n);
   if (flashOps == flashCut) throw PowerCut();
   return true;
@@ -94,6 +95,7 @@ bool flashRead(uint32_t at, void *data, size_t n) {
 void setUp() {
   memset(flashBytes, 0xFF, sizeof flashBytes);
   memset(flashErased, 0, sizeof flashErased);
+  flashFrom = LOG_AT, flashTo = LOG_AT + LOG_SECTORS * 4096;
   flashChip = 4 << 20, flashOps = flashCut = 0, flashBad = nullptr, flashOutside = false;
   now = 1000;
   memset(reg, 0, sizeof reg);

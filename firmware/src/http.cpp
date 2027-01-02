@@ -10,6 +10,7 @@
 #include "network.h"
 #include "page.h"  // generated from web/ by tools/build_page.py
 #include "scpi.h"
+#include "state.h"
 #include "storage.h"
 #include "update.h"
 
@@ -44,8 +45,9 @@ struct Job {
   uint32_t ip;                       // of whoever asked, who may be gone by then
   AsyncWebServerRequestPtr request;  // empties itself when the client has gone
 };
-static std::vector<Job> jobs;
-static const size_t MAX_JOBS = 8, MAX_FIELDS = 1000;  // the second in characters for a whole request, or a few huge ones would use up the memory
+static Queue<Job> jobs;
+static Presses presses;
+static const size_t MAX_FIELDS = 1000;  // characters for a whole request, or a few huge ones would use up the memory
 
 static const uint16_t HISTORY = 1800;  // seconds
 static Reading ring[HISTORY];
@@ -72,28 +74,10 @@ static bool ownHost(AsyncWebServerRequest *r) {
 }
 
 static const char *state() {
-  static char b[1216];  // 1203 at most
-  const uint16_t *r = s->regs;
-  auto yes = [](bool x) { return x ? "true" : "false"; };
-  snprintf_P(b, sizeof b,
-             PSTR("{\"online\":%s,\"on\":%d,\"v\":" F100 ",\"i\":" F1000 ",\"p\":" F100 ",\"vset\":" F100 ",\"iset\":" F1000 ","
-                  "\"ovp\":" F100 ",\"ocp\":" F1000 ",\"vin\":" F100 ",\"vmax\":%.2f,\"temp\":%d,\"ah\":" F1000 ",\"wh\":" F1000 ","
-                  "\"cc\":%d,\"protect\":%d,\"lock\":%d,\"ton\":%lu,\"boot\":%d,\"buzz\":%d,\"light\":%d,"
-                  "\"model\":%u,\"fw\":" F100 ",\"sn\":%u,\"ver\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%lu,\"heap\":%u,\"erases\":%lu,\"reset\":\"%s\","
-                  "\"auto\":[[%d,%.3f,%.3f],[%d,%.3f,%.3f],[%d,%.3f,%.3f]],\"seq\":[%d,%u,%.0f,%d,%d,%u],\"armed\":%s,\"released\":%s,\"stay\":%s,\"port\":%s,"
-                  "\"setup\":\"%s\",\"setupPass\":\"%s\",\"tx\":%d,\"txFull\":%s,\"why\":%d,"
-                  "\"log\":{\"on\":%s,\"id\":%lu,\"every\":%u,\"start\":%lu,\"rows\":%lu,\"room\":%lu,\"marks\":%u,\"end\":%d,\"waits\":%u},\"mqtt\":%d,\"addr\":%u,\"ev\":%lu}"),
-             yes(s->online()), r[R_ON], X100(r[R_V]), X1000(r[R_I]), X100(s->reg32(R_P)), X100(r[R_VSET]), X1000(r[R_ISET]),
-             X100(s->prot[0]), X1000(s->prot[1]), X100(r[R_VIN]), s->maxVolts(), r[R_TEMP_NEG] ? -r[R_TEMP] : r[R_TEMP],
-             X1000(s->reg32(R_MAH)), X1000(s->reg32(R_MWH)),
-             r[R_CC], r[R_PROTECT], r[R_LOCK], (unsigned long)c->secondsOn(), s->held(R_BOOT), s->held(R_BUZZ), s->held(R_LIGHT),
-             r[R_ID], X100(r[R_FIRMWARE]), s->reg32(R_SERIAL), VERSION, address().c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0,
-             millis() / 1000, ESP.getFreeHeap(), (unsigned long)(flashErases() + logger->erases), ESP.getResetInfo().c_str(),
-             c->saved.ruleOn[0], c->saved.ruleVal[0], c->progress[0], c->saved.ruleOn[1], c->saved.ruleVal[1], c->progress[1],
-             c->saved.ruleOn[2], c->saved.ruleVal[2], c->progress[2], c->step, unsigned(c->seq.count), fmax(0, c->secondsLeft()), c->saved.stopOnCc, c->atEnd, c->seq.sum(),
-             yes(c->armed), yes(c->released), yes(c->saved.stayConnected), yes(c->saved.scpiPort), setupName(), setupPass(), txPower(), yes(txFull()), c->why,
-             yes(logger->running()), (unsigned long)logger->id, logger->every, (unsigned long)logger->startTime, (unsigned long)logger->rows,
-             (unsigned long)logger->room(), logger->marks, logger->ended, logger->waits(), mqttStatus(), s->address, (unsigned long)c->events.changes);
+  static char b[STATE_SIZE];
+  const String ip = address(), reset = ESP.getResetInfo();
+  stateJson(b, *s, *c, *logger, {VERSION, ip.c_str(), setupName(), setupPass(), reset.c_str(), WiFi.isConnected() ? WiFi.RSSI() : 0, txPower(), mqttStatus(), txFull(),
+                                 uint32_t(millis()), ESP.getFreeHeap(), flashErases() + logger->erases});
   return b;
 }
 static Reply stateReply() { return {200, state(), "application/json"}; }
@@ -133,7 +117,9 @@ static Reply wakePresets(const Args &a) {
 }
 
 // POST /scpi with cmd = one line of SCPI. 400: wrong, nothing was done. 502: the supply didn't do it.
+// seen: see Presses. The page sends it with On, scripts need not.
 static Reply handleScpi(const Args &a) {
+  if (a.has("seen") && !presses.fresh(strtoul(a.get("seen").c_str(), nullptr, 10), millis())) return {400, F("the press arrived too late, or after the output was switched off")};
   static Scpi scpi(*s, *c, storeSaved);
   std::string out = scpi.run(a.get("cmd").c_str());
   std::string errors = scpi.errors();
@@ -326,13 +312,13 @@ static void queue(AsyncWebServerRequest *r, Reply (*run)(const Args &)) {
     if (k >= 8 || size > MAX_FIELDS) return r->send(413, "text/plain", "the request is too long");
     a.all.push_back({p->name(), p->value()});
   }
-  if (isOff(run, a)) {  // off goes first, and nothing asked before it may still happen after it
-    for (Job &job : jobs)
-      if (auto waiting = job.request.lock()) waiting->send(503, "text/plain", "cancelled, the output was switched off");
-    jobs.clear();
-  }
-  if (jobs.size() >= MAX_JOBS) return r->send(503, "text/plain", "too many requests at once");
-  jobs.push_back({run, std::move(a), uint32_t(r->client()->remoteIP()), r->pause()});
+  const bool off = isOff(run, a);
+  if (off) presses.off(millis()), c->offWaits = true;
+  const bool fits = jobs.room(off, [](Job &job) {
+    if (auto waiting = job.request.lock()) waiting->send(503, "text/plain", "cancelled, the output was switched off");
+  });
+  if (!fits) return r->send(503, "text/plain", "too many requests at once");
+  jobs.add({run, std::move(a), uint32_t(r->client()->remoteIP()), r->pause()});
 }
 
 template <Reply (*run)(const Args &)> static void get(AsyncWebServerRequest *r) {
@@ -410,9 +396,10 @@ bool httpWaiting() { return !jobs.empty(); }
 // One job per pass, so the safety rules get their turn in between.
 void httpLoop() {
   if (jobs.empty()) return;
-  Job job = std::move(jobs.front());
-  jobs.erase(jobs.begin());
-  if (job.request.expired() && !isOff(job.run, job.args)) return;  // whoever asked has gone, only switching off still matters
+  Job job = jobs.take();
+  const bool off = isOff(job.run, job.args);
+  if (off) c->offWaits = false;
+  if (job.request.expired() && !off) return;  // whoever asked has gone, only switching off still matters
   c->events.by = {job.ip, BY_PANEL};
   Reply reply = job.run(job.args);
   c->events.by = Source();

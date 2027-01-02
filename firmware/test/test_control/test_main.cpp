@@ -5,6 +5,7 @@
 #include "../../src/history.h"
 #include "../../src/saver.h"
 #include "../../src/stored.h"
+#include "../../src/twice.h"
 
 struct Rig {
   Supply s;
@@ -132,6 +133,17 @@ void switch_on_without_reply_goes_off_again() {
   TEST_ASSERT_FALSE(r.set(ON, 1));
   r.run(1);
   OFF(UNCONFIRMED);
+}
+void on_is_asked_for_only_once() {  // a cutoff may have tripped since, and the reply was lost
+  Rig r;
+  r.run(1);
+  loseReplies = 1;
+  TEST_ASSERT_FALSE(r.set(ON, 1));
+  TEST_ASSERT_EQUAL(1, onWrites);
+  r.run(1);
+  OFF(UNCONFIRMED);
+  TEST_ASSERT_TRUE(r.set(ON, 1));  // pressed again
+  TEST_ASSERT_EQUAL(2, onWrites);
 }
 void failed_setting_never_reaches_on() {
   Rig r;
@@ -619,15 +631,20 @@ void settings_are_saved_once_a_minute() {
   Rig r;
   Saved &s = r.c.saved;
   saves = 0, inFlash = {r.c.saved, r.c.seq};
-  q.store(r.c);  // nothing new, so the next change still goes at once
+  q.store(r.c), now += 5000, q.tick();  // nothing new
   TEST_ASSERT_EQUAL(0, saves);
+  s.ruleVal[BY_TIME] = 1000, q.store(r.c), now += 2000, q.tick();
+  s.ruleVal[BY_TIME] = 1001, q.store(r.c), now += 2000, q.tick();
+  TEST_ASSERT_EQUAL(0, saves);  // more may follow
+  now += 1000, q.tick();
+  TEST_ASSERT_EQUAL(1, saves);
+  saves = 0;
   now = 0u - 300000;  // millis() starts again halfway
   for (int k = 1; k <= 600; k++, now = uint32_t(now + 1000)) {
     s.ruleVal[BY_TIME] = k;
     q.store(r.c), q.tick();
-    if (k == 1) TEST_ASSERT_EQUAL(1, saves);
   }
-  TEST_ASSERT_LESS_OR_EQUAL(11, saves);
+  TEST_ASSERT_TRUE(saves >= 9 && saves <= 11);  // changes that never pause are saved too
   now += 60000, q.tick();
   TEST_ASSERT_LESS_OR_EQUAL(11, saves);
   TEST_ASSERT_EQUAL_FLOAT(600, inFlash.saved.ruleVal[BY_TIME]);
@@ -694,6 +711,69 @@ void no_steps_are_kept_too_and_rubbish_is_not() {
   Rig fresh;
   boot(fresh.c);
   TEST_ASSERT_EQUAL(3, fresh.c.seq.count);
+}
+
+// The settings after a restart, as one number that the tests put at both ends.
+static int restarted(Twice &t) {
+  t.begin();
+  TEST_ASSERT_EQUAL(t.data[0], t.data[Twice::ROOM - 1]);  // never half of one and half of the other
+  return t.data[0];
+}
+static bool keep(Twice &t, int what) {
+  memset(t.data, what, Twice::ROOM);
+  return t.save();
+}
+void settings_survive_a_power_cut() {
+  flashFrom = SETTINGS_AT[0], flashTo = SETTINGS_AT[1] + 4096;
+  const auto at = [](int k) { return flashBytes + (SETTINGS_AT[k] - LOG_AT); };
+  memset(at(1), 7, 936);  // version 0.4.0 has written this, without a tail
+  Twice t;
+  t.begin();
+  TEST_ASSERT_TRUE(t.data[0] == 7 && t.data[935] == 7);
+  for (int k = 10; k < 14; k++) {  // both copies in turn, the older version's first
+    static uint8_t before[2 * 4096], after[2 * 4096];
+    memcpy(before, at(0), sizeof before);
+    TEST_ASSERT_TRUE(keep(t, k));
+    memcpy(after, at(0), sizeof after);
+    const int n = memcmp(before, after, 4096) ? 0 : 1;
+    TEST_ASSERT_EQUAL_MEMORY(before + 4096 * !n, after + 4096 * !n, 4096);  // the newest copy is not touched
+    for (uint32_t done = 0; done <= Twice::SIZE; done++) {  // erased, and so many bytes written
+      memset(at(n), 0xFF, 4096), memcpy(at(n), after + 4096 * n, done);
+      Twice q;
+      if (k > 10) {
+        const int now = restarted(q);
+        TEST_ASSERT_TRUE(now == (done == Twice::SIZE ? k : k - 1) || (done > Twice::ROOM && now == k));
+      } else q.begin(), TEST_ASSERT_EQUAL(done == Twice::SIZE ? k : 7, q.data[0]);
+    }
+    for (int left = 0; left < 4096; left += 64) {  // an erase that stopped halfway
+      memcpy(at(0), before, sizeof before), memset(at(n), 0xFF, left);
+      Twice q;
+      q.begin();
+      TEST_ASSERT_EQUAL(k > 10 ? k - 1 : 7, q.data[0]);
+    }
+    memcpy(at(0), after, sizeof after);
+  }
+  TEST_ASSERT_EQUAL(13, restarted(t));
+  TEST_ASSERT_FALSE(flashOutside);
+  flashBad = [](uint32_t) { return true; };  // worn out: the copy from before stays
+  TEST_ASSERT_FALSE(keep(t, 14));
+  TEST_ASSERT_EQUAL(13, restarted(t));
+}
+void settings_of_version_0_4_0_are_taken_over() {
+  flashFrom = SETTINGS_AT[0], flashTo = SETTINGS_AT[1] + 4096;
+  Rig a;
+  a.c.saved.ruleVal[BY_TIME] = 42, a.c.seq.count = 2;
+  memcpy(flashBytes + (SETTINGS_AT[1] - LOG_AT) + SAVED_AT, &a.c.saved, sizeof a.c.saved);
+  memcpy(flashBytes + (SETTINGS_AT[1] - LOG_AT) + STEPS_AT, &a.c.seq, sizeof a.c.seq);
+  for (int round = 0; round < 3; round++) {
+    Twice t;
+    t.begin();
+    memcpy(eeprom, t.data, sizeof eeprom);
+    Rig b;
+    boot(b.c);
+    TEST_ASSERT_TRUE(b.c.saved.ruleVal[BY_TIME] == 42 && b.c.seq.count == 2);
+    t.data[300] = round, t.save();  // something else is changed
+  }
 }
 
 static void steps(Rig &r, std::initializer_list<Step> all) {
@@ -874,6 +954,7 @@ int main() {
   RUN_TEST(off_is_retried_until_seen);
   RUN_TEST(unconfirmed_change_switches_off);
   RUN_TEST(switch_on_without_reply_goes_off_again);
+  RUN_TEST(on_is_asked_for_only_once);
   RUN_TEST(failed_setting_never_reaches_on);
   RUN_TEST(ignored_setting_never_reaches_on);
   RUN_TEST(ignored_live_change_switches_off);
@@ -911,6 +992,8 @@ int main() {
   RUN_TEST(a_silent_supply_is_not_left_alone);
   RUN_TEST(another_address);
   RUN_TEST(settings_are_saved_once_a_minute);
+  RUN_TEST(settings_survive_a_power_cut);
+  RUN_TEST(settings_of_version_0_4_0_are_taken_over);
   RUN_TEST(steps_of_older_versions_are_kept);
   RUN_TEST(no_steps_are_kept_too_and_rubbish_is_not);
   RUN_TEST(the_page_has_the_same_checksum);

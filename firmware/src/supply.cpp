@@ -54,10 +54,11 @@ bool Supply::answers(uint8_t at) {
   return there;
 }
 
-// Safe to retry: writing the same value twice is harmless.
+// Safe to retry: writing the same value twice is harmless. But not switching on: a cutoff may have tripped since, and the reply was lost.
 bool Supply::write(uint16_t addr, uint16_t val) {
   uint8_t r[8];
-  for (int i = 0; i < 3; i++)
+  const int tries = addr == R_ON && val ? 1 : 3;
+  for (int i = 0; i < tries; i++)
     if (modbus(6, addr, val, r, 8)) return true;
   return false;
 }

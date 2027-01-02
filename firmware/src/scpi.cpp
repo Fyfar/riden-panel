@@ -21,10 +21,22 @@ void Scpi::stage(int field, int32_t value) {
   want[field] = value;
 }
 
+bool Scpi::turn() {
+  if (millis() - turnAt < 400) return true;
+  const bool was = s.on();
+  if (!c.offWaits) c.tick();
+  turnAt = millis();
+  if (!c.offWaits && !c.offPending() && (!was || s.on() || c.resting)) return true;
+  error(SCPI_ERROR_SETTINGS_CONFLICT, "the output went off meanwhile, the rest of the line was skipped");
+  return false;
+}
+
 bool Scpi::flush() {
   bool any = false, ok = true;
   for (int32_t w : want) any |= w >= 0;
-  if (!any || idle()) return !failed;
+  if (idle()) return !failed;
+  if (want[ON] != 0 && !turn()) return false;
+  if (!any) return true;
   if (want[ON] == 0 && c.released) {  // off must work even while the keypad has the supply
     c.release(false);
     c.off(NONE);  // before the first reading, which takes longer
@@ -32,7 +44,7 @@ bool Scpi::flush() {
   }
   if (!s.online()) {
     if (want[ON] == 0) c.off(NONE);  // remembered until the supply answers
-    error(SCPI_ERROR_HARDWARE_MISSING, "the supply is not answering");
+    error(SCPI_ERROR_HARDWARE_MISSING, want[ON] == 0 ? "the supply is not answering, the output is switched off as soon as it does" : "the supply is not answering");
     ok = false;
   } else if (!c.fits(want)) {
     error(SCPI_ERROR_SETTINGS_CONFLICT, UNFIT);
@@ -66,18 +78,10 @@ static bool ready(scpi_t *x) {
   return false;
 }
 
-const int32_t OFF_WORD = 100;  // not one of the parser's own
-static const scpi_choice_def_t STEP_VOLTS[] = {{"MINimum", SCPI_NUM_MIN}, {"MAXimum", SCPI_NUM_MAX}, {"OFF", OFF_WORD}, SCPI_CHOICE_LIST_END};
-
-static bool number(scpi_t *x, const char *name, scpi_unit_t unit, double min, double max, double &value, bool mandatory = true,
-                   const scpi_choice_def_t *words = scpi_special_numbers_def) {
+static bool number(scpi_t *x, const char *name, scpi_unit_t unit, double min, double max, double &value) {
   scpi_number_t n;
-  if (!SCPI_ParamNumber(x, words, &n, mandatory)) return false;
+  if (!SCPI_ParamNumber(x, scpi_special_numbers_def, &n, TRUE)) return false;
   if (n.special) {
-    if (n.content.tag == OFF_WORD) {
-      value = -1;
-      return true;
-    }
     if (n.content.tag != SCPI_NUM_MIN && n.content.tag != SCPI_NUM_MAX) {
       self(x).error(SCPI_ERROR_ILLEGAL_PARAMETER_VALUE, name);
       return false;
@@ -166,6 +170,7 @@ static scpi_result_t modeQ(scpi_t *x) {
 }
 static scpi_result_t reasonQ(scpi_t *x) {
   static const char *const WHY[] = {"NONE", "TIME", "CHARGE", "CURRENT", "FINISHED", "RESTART", "LINK", "UNCONFIRMED", "UPDATE", "CC"};
+  static_assert(sizeof WHY / sizeof *WHY == SEQUENCE_CC + 1, "every reason needs its word");
   ANSWER(x);
   const char *m = q.s.on() ? "NONE" : q.s.regs[R_PROTECT] == 1 ? "OVP" : q.s.regs[R_PROTECT] == 2 ? "OCP" : WHY[q.c.why];
   SCPI_ResultCharacters(x, m, strlen(m));
@@ -251,40 +256,11 @@ static scpi_result_t take(scpi_t *x, const Steps &n) {
   q.keep = true;
   return SCPI_RES_OK;
 }
-static scpi_result_t steps(scpi_t *x) {
-  Scpi &p = self(x);
-  Steps n;
-  n.count = 0;
-  double v, i, secs;
-  while (number(x, "step voltage", SCPI_UNIT_VOLT, 0, 60, v, n.count == 0, STEP_VOLTS)) {
-    if (!number(x, "step current", SCPI_UNIT_AMPER, 0, MAX_AMPS, i) || !number(x, "step seconds", SCPI_UNIT_SECOND, 1, 86400, secs))
-      return SCPI_RES_ERR;
-    if (!room(p, n, v < 0)) return SCPI_RES_ERR;
-    n.step[n.count++] = v < 0 ? Step::rest(secs) : Step::hold(v, i, secs);
-  }
-  if (!n.count || SCPI_ParamErrorOccurred(x)) return SCPI_RES_ERR;
-  return take(x, n);
-}
 // Asked again and again in one line, the steps would use up the memory.
 static bool tellable(Scpi &p, uint32_t count) {
   if (!p.dry || (p.told += count) <= MAX_STEPS) return true;
   p.error(SCPI_ERROR_TOO_MUCH_DATA, "a line can ask for 30 steps at most");
   return false;
-}
-static scpi_result_t stepsQ(scpi_t *x) {
-  const Steps &n = self(x).plan();
-  for (uint32_t k = 0; k < n.count; k++)
-    if (n.step[k].kind == RAMP) return self(x).error(SCPI_ERROR_SETTINGS_CONFLICT, "the sequence has a ramp, ask SEQ:STEP?");
-  if (!tellable(self(x), n.count)) return SCPI_RES_ERR;
-  ANSWER(x);
-  for (uint32_t k = 0; k < n.count; k++) {
-    const Step &p = n.step[k];
-    if (p.kind == REST) SCPI_ResultCharacters(x, "OFF", 3);
-    else say(x, "%.2f", p.v / 100.0);
-    say(x, "%.3f", p.i / 1000.0), say(x, "%.8g", p.ms / 1000.0);
-  }
-  if (!n.count) SCPI_ResultCharacters(x, "", 0);
-  return SCPI_RES_OK;
 }
 static scpi_result_t clearSteps(scpi_t *x) {
   Steps n;
@@ -396,7 +372,8 @@ static scpi_result_t recall(scpi_t *x) {  // voltage and current only: the cutof
   double n;
   if (!number(x, "memory", SCPI_UNIT_NONE, 1, 9, n) || !ready(x)) return SCPI_RES_ERR;
   Scpi &q = self(x);
-  if (q.failed) return SCPI_RES_OK;
+  if (q.failed || q.code) return SCPI_RES_OK;  // the line is refused already
+  if (!q.turn()) return SCPI_RES_ERR;  // this reads already while the line is checked
   uint16_t m[2];
   if (!q.s.read(R_MEMORY + 4 * lround(n), 2, m) && !q.s.read(R_MEMORY + 4 * lround(n), 2, m))
     return q.error(SCPI_ERROR_HARDWARE_MISSING, "the supply is not answering");
@@ -489,7 +466,6 @@ static const scpi_command_t COMMANDS[] PROGMEM = {
     {"FETCh[:SCALar]:CURRent[:DC]?", reading<'i', false>, 0},
     {"FETCh[:SCALar]:POWer[:DC]?", reading<'p', false>, 0},
     {"FETCh[:SCALar]:ALL[:DC]?", reading<'a', false>, 0},
-    PAIR("SEQuence:LIST", steps, stepsQ),
     {"SEQuence:CLEar", clearSteps, 0},
     {"SEQuence:ADD", addStep, 0},
     {"SEQuence:STEP?", stepQ, 0},
@@ -547,6 +523,7 @@ std::string Scpi::run(const std::string &line) {
   checked = c.seq;
   busy = c.armed || c.step >= 0;
   told = 0;
+  turnAt = millis();
   out.clear();
   for (int32_t &w : want) w = -1;
   std::string text = line;

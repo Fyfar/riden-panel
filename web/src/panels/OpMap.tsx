@@ -3,7 +3,7 @@ import { useRef } from 'preact/hooks';
 import { quart } from '../format';
 import { draft, release, stage, top, want } from '../state/draft';
 import { NONE } from '../rows';
-import { dev, hist, seen } from '../state/supply';
+import { dev, hist, link, seen } from '../state/supply';
 import { t } from '../text/en';
 import { useSize } from '../ui/useSize';
 import '../styles/map.css';
@@ -29,7 +29,7 @@ export function OpMap() {
     release(true); // easily further than meant
   }
   const px = X(d.v), py = Y(d.i), flip = px > W * 0.55, staged = 'vset' in draft.value || 'iset' in draft.value;
-  return <section id="map">
+  return <section id="map" inert={!link.value.ok}>
     <div class="row"><h2>{t.map.title}</h2><span class="dim sp" style="font-size:14px">{t.map.hint}</span></div>
     <div id="mapbox"><svg id="msvg" ref={ref} role="img" aria-label={t.map.label} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
       onPointerDown={e => {

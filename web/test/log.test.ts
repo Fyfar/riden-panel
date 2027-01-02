@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import file from './log.bin?url&inline'; // written by firmware/test/test_log
 import { crc16, decode, free, HEAD, INDEX, list, newest, SECTOR, SECTORS, SLOT, type Log } from '../src/log';
 import { csv, figures, KEYPAD, NONE } from '../src/rows';
-import { deleteLog, follow, loading, logs, open, opened } from '../src/state/logs';
+import { deleteLog, follow, loading, logs, news, open, opened } from '../src/state/logs';
 import { dev, error } from '../src/state/supply';
 
 const FILE = Uint8Array.from(atob(file.split(',')[1]), c => c.charCodeAt(0));
@@ -155,4 +155,13 @@ test('loading: in parts, only what is new, and it can be left', async () => {
   during = () => {};
   await open(77);
   expect(error.value).toMatch(/not there any more/);
+});
+
+test('a long log is read again only after 1 % more rows', () => {
+  const was = { rows: 10000, marks: 1, on: true };
+  expect(news(was, { ...was, rows: 10100 })).toBe(false);
+  expect(news(was, { ...was, rows: 10101 })).toBe(true);
+  expect(news(was, { ...was, marks: 2 })).toBe(true);
+  expect(news(was, { ...was, on: false })).toBe(true);
+  expect(news({ rows: 0, marks: 0, on: true }, { rows: 1, marks: 0, on: true })).toBe(true);
 });

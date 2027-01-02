@@ -15,10 +15,13 @@ export const opened = signal<{ log: Log; content: Content } | null>(null);
 export const loading = signal<{ id: number; done: number } | null>(null);
 
 const kept = new Map<number, Uint8Array>(); // sectors of one log that won't change any more, by seq
-let wanted = 0, shown = '';                  // the id to show, and how far the running log was when it was read
+let wanted = 0;                              // the id to show
+let shown = { rows: 0, marks: 0, on: false }; // how far the running log was when it was read
 
 const bytes = async (path: string) => new Uint8Array(await (await api(path)).arrayBuffer());
-const progress = () => { const { rows, marks, on } = dev.value.log; return `${rows} ${marks} ${on}`; };
+const progress = () => { const { rows, marks, on } = dev.value.log; return { rows, marks, on }; };
+/** Whether the running log has enough news. All of it is read and decoded again, so a long one waits for 1 % more rows. */
+export const news = (was: typeof shown, now: typeof shown) => now.on != was.on || now.marks != was.marks || now.rows > was.rows * 1.01;
 
 export async function loadLogs() {
   const index = await bytes('log/index');
@@ -76,7 +79,7 @@ let following = false;
 /** Keeps the running log on the chart up to date. */
 export async function follow() {
   const { id } = dev.value.log;
-  if (following || document.hidden || opened.value?.log.id != id || shown == progress()) return;
+  if (following || document.hidden || opened.value?.log.id != id || !news(shown, progress())) return;
   following = true;
   await open(id);
   following = false;

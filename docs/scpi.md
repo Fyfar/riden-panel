@@ -25,6 +25,8 @@ the keypad is free again, unless a log, sequence or auto-off is at work. After `
 - **Errors** wait until you ask with `SYST:ERR?`. Each connection has its own list. `0,"No error"` means none are left.
 - **Settings in one line go to the supply together**, in a safe order, and always before `OUTP ON`.
 - **Every setting is read back.** If the supply doesn't take it, you get error -240 and the output is switched off.
+- **Auto-off goes on during a long line.** If it, or somebody's `OUTP OFF` over HTTP, switches the output off meanwhile, the rest of
+  the line is skipped with error -221.
 - `;` continues at the level of the command before it, as SCPI requires: `VOLT:PROT 6;LEV?`. Start with `:` to begin at the
   top: `VOLT:PROT 6;:CURR 1`. Commands without a level, such as `VOLT 5;CURR 1`, need no `:`.
 - Capital letters are the short form: `VOLTage` accepts `VOLT` and `VOLTAGE`. Case doesn't matter. `[...]` can be left out.
@@ -67,7 +69,7 @@ After changing the voltage give the supply about a second before measuring.
 They run on the board, so they keep working after your script ends. They never start with the output off: that takes `OUTP ON`.
 A running sequence switches the output back on after an `OFF` step of its own. `OUTP OFF` in such a step ends the sequence, and so
 does `OUTP ON`, which switches on at once. Auto-off by time goes on counting in an `OFF` step, the low current is not counted.
-Changes work at once. To spare the board's flash they are saved at most once a minute, so a power cut can lose the last minute's.
+Changes work at once. To spare the board's flash they are saved at most once a minute, a few seconds after the last one, so a power cut can lose the last minute's.
 
 | Command | |
 |---|---|
@@ -80,7 +82,6 @@ Changes work at once. To spare the board's flash they are saved at most once a m
 | `SEQuence:ADD OFF,<s>` | keeps the output off for that time. Not as the first step |
 | `SEQuence:COUNt?` | the number of steps |
 | `SEQuence:STEP? [n]` | all steps, or step n, as `SEQ:ADD` takes them: `HOLD,5.00,1.000,10;RAMP,12.00,1.000,60;OFF,5`. One line can ask for 30 steps at most |
-| `SEQuence:LIST <V>,<A>,<s>[,<V>,<A>,<s>...]`, `?` | all steps in one line, without ramps. `OFF` as the voltage keeps the output off for that time: `SEQ:LIST 5,1,10,OFF,0,5`. A line has 400 characters at most, so use `SEQ:ADD` for a long sequence. `SEQ:LIST?` is refused when there is a ramp |
 | `SEQuence:RUN [ONCE\|LOOP\|KEEP]` | with the output off it waits for `OUTP ON`. After the last step the output goes off (`ONCE`, also without a word), the sequence starts again (`LOOP`), or the output stays on with the last values (`KEEP`; after a last `OFF` step it stays off). With `KEEP` auto-off goes on working. Without it, only the supply's own cutoffs protect once the board has disconnected |
 | `SEQuence:CCSTop ON\|OFF`, `?` | on: when the supply limits the current (CC) in a running sequence, the output goes off and the sequence ends. `CC` is what `OUTPut:MODE?` shows. In a ramp and in the first 1.5 s of a step it has to last 1.5 s. With a limit of 5 mA or less, a false CC can end the sequence. Kept, also works during a run |
 | `SEQuence:STOP` | stops, the output stays as it is |

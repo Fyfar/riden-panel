@@ -59,6 +59,8 @@ class Control {
   bool updating = false;       // the firmware is being replaced: the output must stay off
   Why why = NONE;              // what switched the output off, NONE = the user or the supply itself
 
+  volatile bool offWaits = false;  // an OUTP OFF waits for its turn, so a long line has to end. Set by the HTTP handlers
+
   Events events;
 
   void notice();  // records what has changed about the connection; call it after tick()
