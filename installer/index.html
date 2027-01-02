@@ -18,8 +18,8 @@ table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:6px 16
 </head>
 <body>
 <h1>Install Riden Panel</h1>
-<p class="dim"><span id="version"></span>For an ESP8266 or ESP32-C3 board with 4 MB of flash, such as a NodeMCU or a C3 SuperMini, and a Riden RK6006. Other Riden models are <a href="https://github.com/Fyfar/riden-panel#other-models">not tested yet</a>.</p>
-<p><b>Nobody has tried it on a real ESP32-C3 yet.</b> Read <a href="https://github.com/Fyfar/riden-panel#esp32-c3">what to test first</a>, before the board goes into the supply.</p>
+<p class="dim"><span id="version"></span>For an ESP8266 or ESP32-C3 board with 4 MB of flash, such as a NodeMCU or a C3 SuperMini, and a Riden RK6006, RD6006, RD6012, RD6018, RD6024 or RD6030. Only the RK6006 is <a href="https://github.com/Fyfar/riden-panel#supported-power-supplies">tested so far</a>, and feedback on the others is very welcome.</p>
+<p><b>The ESP32-C3 is tested only in an emulator so far.</b> Read <a href="https://github.com/Fyfar/riden-panel#supported-boards">what to test first</a>, before the board goes into the supply.</p>
 <p>This firmware is for the Wi-Fi board that you install inside the supply. <b>The supply keeps its own firmware, unchanged.</b></p>
 <h2>1. Put the firmware on the board</h2>
 <p class="warn"><b>Disconnect the board from the supply first.</b> Never connect USB and the supply's 5V at the same time.</p>
@@ -31,9 +31,9 @@ table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:6px 16
 </esp-web-install-button>
 <p class="dim" style="margin-top:14px">No port in the list? Try another USB cable, because some only charge. The board may also need a driver for its USB chip, CP2102 or CH340. On an ESP32-C3, hold <b>BOOT</b> while you plug it in.</p>
 <h2>2. Wire it to the supply</h2>
-<p>Unplug USB. Disconnect the supply from its input power and from everything on its output, then open it. Wire the board to the Bluetooth connector inside, and make sure it can't touch metal or other electronics.</p>
-<table><tr><th>Supply</th><th>ESP8266</th><th>ESP32-C3</th></tr><tr><td>Rx</td><td>D4</td><td>4</td></tr><tr><td>Tx</td><td>D7</td><td>3</td></tr><tr><td>GND</td><td>GND</td><td>GND</td></tr><tr><td>5V</td><td>5V</td><td>5V</td></tr></table>
-<p style="margin-top:14px">Then set <b>Interface</b> to <b>Bluetooth</b> on the supply.</p>
+<p>Unplug USB. Disconnect the supply from its input power and from everything on its output, then open it. The board takes the place of the Bluetooth module, or of the Wi-Fi module in an RD model: see the <a href="https://github.com/Fyfar/riden-panel#2-connect-it-to-the-supply">drawings of both connectors</a>. Make sure it can't touch metal or other electronics.</p>
+<table><tr><th>Pin of the module</th><th>ESP8266</th><th>ESP32-C3</th></tr><tr><td>Tx (the supply's Rx)</td><td>D4</td><td>4</td></tr><tr><td>Rx (the supply's Tx)</td><td>D7</td><td>3</td></tr><tr><td>GND</td><td>GND</td><td>GND</td></tr><tr><td>5V</td><td>5V</td><td>5V</td></tr></table>
+<p style="margin-top:14px">Then set <b>Interface</b> on the supply to <b>Bluetooth</b>, or to <b>TTL</b> on an RD model, with 115200 baud and address 1.</p>
 <h2>3. Connect it to your Wi-Fi</h2>
 <ol>
 <li>With your phone, join the network <code>Riden-Panel-</code> and four characters. The password is <code>ridenpanel</code>.</li>
