@@ -38,7 +38,8 @@ git clone https://github.com/Fyfar/riden-panel.git && cd riden-panel
 pio run -t upload
 ```
 
-This is for an ESP8266. For an ESP32-C3 it is `pio run -e esp32c3 -t upload`. Everything that differs between the two is in `firmware/src/board.h`.
+This is for an ESP8266. For an ESP32-C3 it is `pio run -e esp32c3 -t upload`. If that misses `intelhex`, install it with
+`pip` in the Python that PlatformIO uses. Everything that differs between the two is in `firmware/src/board.h`.
 
 `pio run` alone leaves the file for **Update from a file** in `.pio/build/esp8266/firmware.bin`, and with `-e esp32c3` in `.pio/build/esp32c3/`. If you have a `secrets.h`,
 that file contains your passwords, so don't share it.

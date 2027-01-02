@@ -16,7 +16,8 @@ runs:
       with:
         path: ~/.platformio
         key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
-    - run: pip install platformio==6.1.19
+    # intelhex: the tool that packs the ESP32-C3 firmware needs it and does not bring it along
+    - run: pip install platformio==6.1.19 intelhex==2.3.0
       shell: bash
     - run: npm ci
       shell: bash
