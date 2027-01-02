@@ -12,7 +12,7 @@
 #include "storage.h"
 #include "update.h"
 
-#define PANEL_VERSION "0.4.0"
+#define PANEL_VERSION "0.5.0"
 const char VERSION[] = PANEL_VERSION;
 const char IMAGE[] = "riden-panel:esp8266:" PANEL_VERSION ":";  // the panel looks for this before it installs a file
 
