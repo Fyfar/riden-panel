@@ -11,7 +11,7 @@
 #include "storage.h"
 #include "install.h"
 
-#define PANEL_VERSION "0.6.0"
+#define PANEL_VERSION "0.6.1"
 const char VERSION[] = PANEL_VERSION;
 const char IMAGE[] = "riden-panel:" CHIP ":" PANEL_VERSION ":";  // the panel looks for this before it installs a file
 
