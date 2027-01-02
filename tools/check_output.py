@@ -1,5 +1,5 @@
 """Tests the output rules on a real board: python3 tools/check_output.py <ip> --nothing-connected
-SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about three minutes. Disconnect everything from the output first."""
+SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about four minutes. Disconnect everything from the output first."""
 import json, socket, sys, threading, time, urllib.request
 from panel import Panel
 
@@ -48,6 +48,37 @@ try:
     p.do("OUTP OFF")
     assert state()["on"] == 0 and state()["why"] == 0
     print("off by hand: ok")
+
+    def press(age):  # as the page switches on, with an uptime in ms that is so old
+        return p.scpi("OUTP ON", seen=round(state()["uptime"] * 1000) - age)
+    assert press(6000)[0] == 400 and not state()["on"], "a late press must be refused"
+    seen = round(state()["uptime"] * 1000)
+    p.do("OUTP OFF")
+    assert p.scpi("OUTP ON", seen=seen)[0] == 400 and not state()["on"], "a press from before the last off must be refused"
+    assert press(0)[0] == 200 and state()["on"]
+    print("a press that arrives late or after an off is refused, a fresh one switches on: ok")
+
+    long = "VOLT 3;VOLT 3.3" + ";VOLT 3;VOLT 3.3" * 55  # takes more than a minute
+    answer = []
+    t = time.time()
+    line = threading.Thread(target=lambda: answer.append(p.scpi(long + ";:OUTP ON")))
+    line.start()
+    time.sleep(2)
+    p.do("OUTP OFF")
+    t = time.time() - t - 2
+    line.join()
+    time.sleep(1)
+    assert t < 3 and not state()["on"] and answer[0][0] == 502 and "skipped" in answer[0][1], (t, answer)
+    print(f"OUTP OFF during a long line: off after {t:.1f} s, the rest of the line was skipped")
+
+    p.rule(0, 1, 0.1)
+    p.do("OUTP ON")
+    t = time.time()
+    code, text = p.post("/scpi", cmd=long + ";:OUTP ON")
+    t = time.time() - t
+    assert code == 502 and "skipped" in text and t < 9 and not state()["on"] and state()["why"] == 1, (t, code, text)
+    print(f"auto-off by time during a long line, 6 s: off after {t:.1f} s")
+    p.rule(0, 0, old["auto"][0][1])
 
     p.rule(0, 1, 0.1)  # minutes
     p.do("OUTP ON")
