@@ -28,6 +28,8 @@ return json(++polls<2?{state:'trying'}:asked=='good'?{state:'joined',ip:'192.0.2
     subprocess.run(["npm", "run", "--silent", "demo", "--", "--logLevel", "warn"], cwd=root / "web", check=True)
     test = (Path(__file__).parent / "page.js").read_text()
     s = (root / "web/dist-demo/index.html").read_text()
+    # the same readings each time, or two parts of the chart have the same figures now and then
+    s = s.replace("<head>", "<head><script>{let s=1;Math.random=()=>(s=s*16807%2147483647)/2147483647}</script>", 1)
     i = s.rindex("</body>")
     (Path(tmp) / "panel.html").write_text(s[:i] + "<script type=module>const STATE=" + (Path(__file__).parent / "state.json").read_text() + ";" + test + "</script>" + s[i:])
     sizes = [("panel", z, "mouse") for z in ("1440,900", "1100,800", "760,1100", "500,1500")] + [("panel", "1440,900", "none"), ("panel", "760,1100", "touch"), ("panel", "500,1500", "touch"),

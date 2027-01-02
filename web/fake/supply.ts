@@ -10,6 +10,13 @@ const auto=[[0,60],[0,2],[0,.1]];
 /** For the checks: model, name, imax, step = the supply's model; chip = the board's; hold = ms until a command reaches the board, tried = commands sent while it is unreachable, fail = the supply takes no change, noLog = no log can be asked for with a sequence, offline = it is silent, delay = ms until it answers a command, commands = what it was told, address = the supply's own, mqtt = how the broker does, set() changes it behind the page's back. */
 const T={hold:0,tried:[] as string[],fail:false,noLog:false,offline:false,txFull:false,newest:'0.1.0',mqtt:2,delay:300,busy:null as RegExp|null,address:1,chip:'esp8266',model:60066,name:'RK6006',imax:6.1,step:1,commands:[] as string[],reads:0,eventReads:0,event:E.add,reboot:()=>{booted=Date.now();E.restart()},gone:false,set:(o:Record<string,number>)=>Object.assign(D,o)};
 Object.assign(window,{fakeSupply:T});
+/** Answers at once. To read a real Response takes time without a timer, and meanwhile the simulated clock of the checks runs on, by seconds on a busy computer. */
+class Response extends window.Response{
+  constructor(private raw:string|Uint8Array<ArrayBuffer>|Uint16Array<ArrayBuffer>,init?:ResponseInit){super(raw,init)}
+  async text(){return String(this.raw)}
+  async json(){return JSON.parse(String(this.raw))}
+  async arrayBuffer(){return (this.raw as Uint8Array<ArrayBuffer>).slice().buffer}
+}
 let wasOn=1,wasCc=0,took:number[][]=[],rowAt=0;
 /** Four readings a second go into the running log. */
 function logTick(now:number){
@@ -88,7 +95,7 @@ window.fetch=async(url,o={})=>{
   const json=(x:unknown)=>new Response(JSON.stringify(x)),f=Object.fromEntries((o.body as URLSearchParams)||[]);
   if(T.gone){if(f.cmd)T.tried.push(f.cmd);throw TypeError('unreachable')}
   if(T.busy?.test(url+' '+f.cmd))return new Response('the board is busy, try again',{status:429});
-  if(url=='/scpi'){if(T.hold)await new Promise(r=>setTimeout(r,T.hold));if(f.seen&&(Date.now()-booted-+f.seen>5000||+f.seen<=offAt-booted))return new Response('the press arrived too late, or after the output was switched off',{status:400});if(f.cmd=='OUTP OFF')offAt=Date.now();T.commands.push(f.cmd);await new Promise(r=>setTimeout(r,T.delay));const r=run(f.cmd);if(f.cmd=='OUTP ON'||f.cmd=='OUTP OFF')E.add(f.cmd=='OUTP ON'?2:3,{who:1,ip:20,a:D.on?D.vset*100:0,b:D.on?D.iset*1000:0});else if(!r.ok)E.add(r.status==400?9:10,{who:1,ip:20,value:+(await r.clone().text()).split(',')[0],text:f.cmd});return r}
+  if(url=='/scpi'){if(T.hold)await new Promise(r=>setTimeout(r,T.hold));if(f.seen&&(Date.now()-booted-+f.seen>5000||+f.seen<=offAt-booted))return new Response('the press arrived too late, or after the output was switched off',{status:400});if(f.cmd=='OUTP OFF')offAt=Date.now();T.commands.push(f.cmd);await new Promise(r=>setTimeout(r,T.delay));const r=run(f.cmd);if(f.cmd=='OUTP ON'||f.cmd=='OUTP OFF')E.add(f.cmd=='OUTP ON'?2:3,{who:1,ip:20,a:D.on?D.vset*100:0,b:D.on?D.iset*1000:0});else if(!r.ok)E.add(r.status==400?9:10,{who:1,ip:20,value:+(await r.text()).split(',')[0],text:f.cmd});return r}
   if(String(url).startsWith('https:')){
     if(T.offline)throw TypeError('offline');
     if(String(url).endsWith('manifest.json'))return json({version:T.newest});
