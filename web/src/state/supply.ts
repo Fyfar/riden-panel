@@ -49,8 +49,8 @@ function record(flags: number, s?: Dev) {
 }
 
 /** What the board knows by itself, also while it has no connection to the supply. */
-const own = ({ model, name, imax, step, stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr }: Dev) =>
-  ({ model, name, imax, step, stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr });
+const own = ({ chip, model, name, imax, step, stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr }: Dev) =>
+  ({ chip, model, name, imax, step, stay, port, setup, setupPass, tx, txFull, ver, ip, rssi, uptime, erases, log, mqtt, addr });
 
 /** The board has been updated since this page was loaded. Not while a command is under way. */
 function outdated(s: Dev) {

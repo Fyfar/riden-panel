@@ -20,7 +20,7 @@ static Wifi known, wanted;
 static char name[24];
 static SetupPass own;
 static TxPower tx;
-static bool full;
+static uint8_t other;  // dBm in use instead of the chosen power, 0 = none
 static String networks;
 static enum { IDLE, ASKED, TRYING, JOINED, FAILED } state;  // of a network chosen on the setup page
 static const char *problem = "";
@@ -30,7 +30,7 @@ static uint32_t openedAt, triedAt, joinedAt, seenAt, changedAt;
 
 static bool joined() { return WiFi.status() == WL_CONNECTED && uint32_t(WiFi.localIP()); }
 bool wifiJoined() { return joined(); }
-static int power() { return full ? 20 : tx.dbm; }
+static int power() { return other ? other : tx.dbm; }
 static void applyTx() { radioPower(power()); }
 static void join(const Wifi &w, const Spot *at = nullptr) {
   WiFi.disconnect();
@@ -42,7 +42,9 @@ static void join(const Wifi &w, const Spot *at = nullptr) {
 }
 static void note() {  // once per start: with several access points it may change often, and each change wears the flash
   Spot p;
-  memcpy(p.bssid, WiFi.BSSID(), sizeof p.bssid);
+  const uint8_t *at = WiFi.BSSID();
+  if (!at) return;  // an ESP32 that has just lost it again
+  memcpy(p.bssid, at, sizeof p.bssid);
   p.channel = WiFi.channel();
   storeSpot(p);
   noted = true;
@@ -68,23 +70,24 @@ bool setSetupPass(const String &p) {
   return true;
 }
 int txPower() { return tx.dbm; }
-bool txFull() { return full; }
+bool txFull() { return other == 20; }
 bool setTxPower(int dbm) {
   if (dbm < 8 || dbm > 20) return false;
   tx.dbm = dbm;
   storeTxPower(tx);
-  full = false;
+  other = 0;
   applyTx();
   return true;
 }
 String address() { return (joined() ? WiFi.localIP() : WiFi.softAPIP()).toString(); }
 
-// Too much can be the reason as well on a small ESP32, so there each time the other one gets a try.
+// Too much can be the reason as well on a small ESP32, so there full power, the lowest and the chosen one take turns.
 static void otherPower() {
 #ifdef ESP8266
-  full = true;
+  other = 20;
 #else
-  full = !full;
+  if (!other && tx.dbm < 20) other = 20;
+  else other = other != TX_DEFAULT && tx.dbm > TX_DEFAULT ? TX_DEFAULT : 0;
 #endif
 }
 
@@ -208,7 +211,7 @@ void networkLoop() {
         storeWifi(known);
         noted = false;
 #ifndef ESP8266
-        if (full) setTxPower(20);  // the chosen one was too weak, so the next start needn't try it again
+        if (other) setTxPower(other);  // the chosen one did not work, so the next start needn't try it again
 #endif
         state = JOINED;
         joinedAt = millis();
