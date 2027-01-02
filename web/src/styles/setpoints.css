@@ -13,6 +13,7 @@
 .dig input{border:0!important;text-align:center;font:inherit;background:none!important}
 .small .dig{font-size:19px}.small .dig em{font-size:15px}.small .dig span{padding:6px 2px 3px}.small .spin>button{min-height:44px;font-size:19px}
 @media(pointer:fine){.small .spin>button{min-height:34px}}.small .lab{font-size:14px}
+#how{margin:0;font-size:15px}
 #bar{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;min-height:44px}
 #bar .pri{flex:1}
 #warn,#note{margin:0;font-size:15px;color:var(--dim)}#warn.bad{color:var(--bad);font-weight:600}#bar.dirty :is(#warn,#note){flex:1 0 100%}#warn:empty,#note:empty{display:none}

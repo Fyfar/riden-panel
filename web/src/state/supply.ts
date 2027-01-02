@@ -4,12 +4,13 @@ import type { Key } from '../format';
 import { CC, KEYPAD, NONE, ON, row, TRIP, unpack, type Row } from '../rows';
 import { sum } from '../steps';
 import { t } from '../text/en';
+import { answered, unanswered } from './events';
 
 export const dev = signal<Dev>({
   on: 0, vset: 0, iset: 0, ovp: 0, ocp: 0, v: 0, i: 0, p: 0, cc: 0, protect: 0, why: 0, vin: 0, vmax: 60, temp: 0,
   ah: 0, wh: 0, ton: 0, boot: 0, buzz: 0, light: 0, auto: [[0, 60, 0], [0, 2, 0], [0, 0.1, 0]], seq: [-1, 0, 0, 0, 0, 0],
   armed: false, released: false, stay: false, online: false, port: false, setup: '', setupPass: '', tx: 20, txFull: false, fw: 0, sn: 0, ver: '', ip: '', rssi: -99, uptime: 0, erases: 0,
-  log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0, waits: 0 }, mqtt: 0, addr: 1,
+  log: { on: false, id: 0, every: 0, start: 0, rows: 0, room: 0, marks: 0, end: 0, waits: 0 }, mqtt: 0, addr: 1, ev: 0,
 });
 /** There has been a first reading. */
 export const seen = signal(false);
@@ -17,7 +18,9 @@ export const seen = signal(false);
 export const released = signal(false);
 /** The supply's address that the board uses. Known also while the supply is silent. */
 export const address = signal(1);
-export const link = signal({ ok: false, text: t.link.connecting });
+/** Why there is no control. Disconnecting on purpose is `released`. */
+type Lost = 'silent' | 'unreachable';
+export const link = signal<{ ok: boolean; text: string; lost?: Lost }>({ ok: false, text: t.link.connecting });
 export const error = signal('');
 /** The last half hour, one row a second. */
 export const hist = signal<Row[]>([]);
@@ -35,8 +38,8 @@ let opened = false;     // whether the board has answered this page
 let behind = true;      // the board may have readings that this page has missed
 const times: number[] = [];
 
-function setLink(ok: boolean, text: string) {
-  if (link.value.ok != ok || link.value.text != text) link.value = { ok, text };
+function setLink(ok: boolean, text: string, lost?: Lost) {
+  if (link.value.ok != ok || link.value.text != text) link.value = { ok, text, lost };
 }
 
 function record(flags: number, s?: Dev) {
@@ -54,7 +57,7 @@ function accept(s: Dev) {
   if (s.released || !s.online) {
     dev.value = { ...dev.value, ...own(s) };
     record(NONE | (s.released ? KEYPAD : 0));
-    return setLink(false, s.released ? t.link.released : t.link.silent(s.addr));
+    return setLink(false, s.released ? t.link.released : t.link.silent(s.addr), s.released ? undefined : 'silent');
   }
   const first = !seen.value;
   times.push(performance.now());
@@ -159,13 +162,15 @@ async function poll() {
     try {
       const s = await refresh();
       if (n == runs) accept(s);
+      answered(s.ev, behind);
       // Opening the page connects, even if someone had disconnected. After that the board connects by itself while a page asks, but not after Disconnect.
       if (!opened && s.released) tell('SYST:REM');
       opened = true;
       if (behind) loadHistory();
     } catch {
       behind = true;
-      if (!busy) setLink(false, t.link.unreachable);
+      unanswered();
+      if (!busy) setLink(false, t.link.unreachable, 'unreachable');
     }
   }
   setTimeout(poll, 500);

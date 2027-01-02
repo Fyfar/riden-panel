@@ -1,7 +1,7 @@
 /** Saves a text as a file on the user's device. */
-export function download(name: string, text: string) {
+export function download(name: string, text: string, type = 'text/csv') {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);

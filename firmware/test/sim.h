@@ -20,25 +20,36 @@ static int badReg = -1;    // writes to this register fail
 
 unsigned long millis() { return now; }
 
-bool lineAsk(const uint8_t *q, size_t n, uint8_t *r, size_t len) {
+static size_t replyBytes = 999;  // how many arrive at most
+static bool replyDamaged;        // the last byte is wrong
+static int badReplies;           // so many more, then all is well again
+
+static size_t damage(uint8_t *r, size_t len) {
+  if (!badReplies) return len;
+  badReplies--;
+  if (replyDamaged) r[len - 1] ^= 1;
+  return len < replyBytes ? len : replyBytes;
+}
+
+size_t lineAsk(const uint8_t *q, size_t n, uint8_t *r, size_t len) {
   bool silent = dead || q[0] != simAddress;
   now += silent ? 300 : 142;
   uint16_t addr = q[2] << 8 | q[3], val = q[4] << 8 | q[5];
   asked++;
   if (q[1] == 6 && addr == R_ON && !val && !offAt) offAt = asked;
-  if (silent || (readsFail && q[1] == 3) || n != 8 || crc16(q, 6) != (q[6] | q[7] << 8) || (q[1] == 6 && addr == badReg)) return false;
+  if (silent || (readsFail && q[1] == 3) || n != 8 || crc16(q, 6) != (q[6] | q[7] << 8) || (q[1] == 6 && addr == badReg)) return 0;
   if (q[1] == 6) {
     if (addr == R_ON && val) onWrites++;
     if (addr != ignoreReg) reg[addr] = val;
-    if (loseReplies > 0) return loseReplies--, false;
+    if (loseReplies > 0) return loseReplies--, 0;
     memcpy(r, q, 8);
-    return true;
+    return damage(r, len);
   }
   r[0] = simAddress, r[1] = 3, r[2] = 2 * val;
   for (int i = 0; i < val; i++) r[3 + 2 * i] = reg[addr + i] >> 8, r[4 + 2 * i] = reg[addr + i];
   uint16_t c = crc16(r, len - 2);
   r[len - 2] = c, r[len - 1] = c >> 8;
-  return true;
+  return damage(r, len);
 }
 
 // The log's flash. Writing only clears bits, as in a real chip.
@@ -86,6 +97,7 @@ void setUp() {
   flashChip = 4 << 20, flashOps = flashCut = 0, flashBad = nullptr, flashOutside = false;
   now = 1000;
   memset(reg, 0, sizeof reg);
+  badReplies = 0, replyBytes = 999, replyDamaged = false;
   simAddress = 1, dead = readsFail = false, loseReplies = onWrites = asked = offAt = 0, badReg = ignoreReg = -1;
   reg[R_VIN] = 2008, reg[R_VSET] = 500, reg[R_ISET] = 1000, reg[R_OVP] = 1600, reg[R_OCP] = 3000, reg[R_I] = 500;
 }

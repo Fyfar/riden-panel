@@ -25,6 +25,9 @@ Log logger(supply, control);
 
 void setup() {
   lineBegin();
+  const rst_info *start = ESP.getResetInfoPtr();
+  control.events.boot = ESP.random();
+  control.events.add(Source{start->epc1, NOBODY}, EV_START, start->reason, start->exccause);
   loadSaved(control);
   supply.address = loadAddress();
   logger.begin();
@@ -44,11 +47,19 @@ void setup() {
   httpBegin(supply, control, logger);
 }
 
+static void noteWifi() {
+  static bool was;
+  if (wifiJoined() == was) return;
+  was = !was;
+  control.events.add(Source(), was ? EV_WIFI : EV_WIFI_LOST);
+}
+
 void loop() {
   static uint32_t lastPoll, lastRecord;
   if (OTA) ArduinoOTA.handle();
   else MDNS.update();
   networkLoop();
+  noteWifi();
   updateLoop(control);
   httpLoop();
   portLoop(supply, control);
@@ -57,6 +68,7 @@ void loop() {
     lastPoll = millis();
     control.attend(logger.running() || control.updating);
     control.tick();
+    control.notice();
     logger.watch();
     logger.save(httpWaiting() || control.offPending());  // here, because the next reading is furthest away
   }

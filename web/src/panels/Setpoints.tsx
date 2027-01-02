@@ -102,10 +102,12 @@ function atTop() {
 }
 
 /** What to know about the values as they stand, while there is no problem. */
-function hint(show: boolean) {
-  if (seen.value && smallLimit(want('iset'))) return t.set.smallLimit;
-  return atTop() || (seen.value && !show && (ask.value ? t.set.asks : t.set.atOnce));
+function hint() {
+  return seen.value && smallLimit(want('iset')) ? t.set.smallLimit : atTop();
 }
+
+/** How a change reaches the supply. It keeps its room while hidden, so nothing below it moves. */
+const How = () => <p id="how" class="dim" style={{ visibility: seen.value && !waiting.value ? 'visible' : 'hidden' }}>{ask.value ? t.set.asks : t.set.atOnce}</p>;
 
 function Bar() {
   const d = dev.value, show = waiting.value;
@@ -115,7 +117,7 @@ function Bar() {
     : staged.value.map(k => `${fmt(k, draft.value[k]!)} ${FIELD[k].unit}`).join(', ');
   return <div id="bar" class={show ? 'dirty' : ''}>
     <p id="warn" role="alert" class={problem ? 'bad' : ''}>{problem}</p>
-    <p id="note">{!problem && hint(show)}</p>
+    <p id="note">{!problem && hint()}</p>
     <Act class="pri" id="apply" hidden={!show} disabled={blocked()} busy={sending.value} act={commit}>{(d.on ? t.set.applyLive : t.set.apply) + what}</Act>
     <button id="undo" hidden={!show} onClick={undo}>{t.set.undo}</button>
   </div>;
@@ -125,6 +127,7 @@ export function Setpoints() {
   return <section id="set" aria-label={t.set.title}>
     <div class="sets two"><Setpoint k="vset" /><Setpoint k="iset" /></div>
     <div class="sets two small"><Setpoint k="ovp" /><Setpoint k="ocp" /></div>
+    <How />
     <Tools />
     <Bar />
   </section>;

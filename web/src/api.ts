@@ -29,6 +29,8 @@ export interface Dev {
   mqtt: number;
   /** The supply's Modbus address that the board uses. */
   addr: number;
+  /** Rises with every event, see GET /api/events. */
+  ev: number;
 }
 /** GET /api/mqtt. No host: off. The password itself never leaves the board. */
 export interface Mqtt { host: string; port: number; user: string; pass: boolean; prefix: string }

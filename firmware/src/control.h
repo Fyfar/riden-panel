@@ -5,6 +5,7 @@
 // - A change we refuse ourselves changes nothing.
 #pragma once
 #include <math.h>
+#include "events.h"
 #include "supply.h"
 
 enum { VSET, ISET, OVP, OCP, ON, BOOT, BUZZ, LIGHT, FIELDS };
@@ -58,6 +59,9 @@ class Control {
   bool updating = false;       // the firmware is being replaced: the output must stay off
   Why why = NONE;              // what switched the output off, NONE = the user or the supply itself
 
+  Events events;
+
+  void notice();  // records what has changed about the connection; call it after tick()
   void tick();  // polls the supply and applies every rule; call it all the time
   double maxOf(int field) const;
   // Register values, -1 = leave alone. False means not confirmed, and the output has been told to go off.
@@ -71,7 +75,7 @@ class Control {
   bool saveMemory(int n);             // stores the settings in use as M1..M9
   bool runSequence(End then);  // with the output off it only arms
   bool going(uint32_t run) const { return run == runs && (armed || step >= 0); }  // that run waits or is under way
-  void stopSequence() { armed = resting = false; step = -1; ccSince = 0; }
+  void stopSequence(Why reason = NONE);
   bool ramping() const { return step >= 0 && seq.step[step].kind == RAMP; }
   bool setByRamp(uint16_t v, uint16_t i) const { return glide.any && v == glide.seenV && i == glide.seenI; }
   // The supply locks its keypad while anything talks to it (writing R_LOCK is confirmed but ignored) and unlocks it after
@@ -93,6 +97,15 @@ class Control {
   uint32_t resumedAt = 0, onSince = 0, mahSeen = 0, mahUsed = 0, lowSince = 0, ccSince = 0;
   uint32_t stepAt = 0;     // when the running step began by the plan
   uint32_t changedAt = 0;  // and when the supply really had its values
+  // For the events
+  struct Cause { Source by; Why why; uint32_t at; } onBy = {}, offBy = {};  // who asked for it; at: stamp(), 0 = nobody
+  bool notedOn = false, notedRun = false, notedSilent = false;  // what the last events said
+  bool quiet = false;  // the output is switched for an Off step, which is no event
+  uint16_t notedTrip = 0;
+  uint32_t notedTroubles = 0, linkAt = 0;
+  void note();
+  void noteStart();
+  void noteEnd(Why reason);
   bool poll(bool all = false);
   bool atLimit() const;  // the measured current is what the limit allows
   struct Glide {  // the ramp under way

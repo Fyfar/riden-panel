@@ -15,6 +15,7 @@ class Scpi {
   std::string run(const std::string &line);
   bool refused = false;  // the last line was wrong, so nothing was done
   bool failed = false;   // the supply did not do what the last line asked
+  int code = 0;           // of the first error in the last line
   std::string errors();  // takes every waiting error
 
   // For the command functions in scpi.cpp
