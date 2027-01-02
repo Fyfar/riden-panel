@@ -1,7 +1,8 @@
 import { useSignal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
 import { fmt } from '../format';
-import { dev, link, released, seen, steps, tell } from '../state/supply';
+import { staged } from '../state/draft';
+import { dev, error, link, released, seen, steps, tell, turnOn } from '../state/supply';
 import { t } from '../text/en';
 import '../styles/output.css';
 
@@ -26,22 +27,29 @@ function Label() {
   return <>{t.output.on}<small id="sub">{step >= 0 ? t.output.step(step + 1, all, left) : t.output.press}</small>{more}</>;
 }
 
+/** With a change that the supply doesn't have, the output would go on with other values than the fields show. */
+function applied() {
+  if (staged.value.length) error.value = t.error.unapplied;
+  return !staged.value.length;
+}
+
 /** The one place on the page that switches the output on. */
 export function Output() {
   const asked = useSignal<'on' | 'off' | null>(null), slow = useSignal(false), count = useRef(0);
   async function press() {
     if (asked.value && !slow.value) return;
-    const to = asked.value || dev.value.on || dev.value.seq[0] >= 0 ? 'off' : 'on'; // also in an Off step; no answer yet: whatever was asked, the way out is off
+    // Also in an Off step. No answer yet, or no connection: whatever the state is, the way out is off.
+    const to = asked.value || !link.value.ok || dev.value.on || dev.value.seq[0] >= 0 ? 'off' : 'on';
     const n = ++count.current;
     asked.value = to;
     slow.value = false;
     const timer = setTimeout(() => { slow.value = true; }, PATIENCE);
-    await tell(to == 'on' ? 'OUTP ON' : 'OUTP OFF');
+    await (to == 'on' ? turnOn(() => n == count.current && applied()) : tell('OUTP OFF'));
     clearTimeout(timer);
     if (n == count.current) asked.value = null;
   }
   const waiting = asked.value && !slow.value;
-  return <section id="power" aria-label={t.output.title}>
+  return <section id="power" inert={!link.value.ok && !link.value.lost} aria-label={t.output.title}>
     <button id="out" class={[dev.value.on && link.value.ok && 'on', asked.value && 'wait'].filter(Boolean).join(' ')}
       aria-disabled={!!waiting} aria-busy={!!asked.value} onClick={press}>
       {asked.value ? <>{t.output.turning[asked.value]}<small>{slow.value ? t.output.slow[asked.value] : t.output.asked}</small></> : <Label />}

@@ -1,8 +1,8 @@
 #ifdef ARDUINO
 #include "storage.h"
-#include <EEPROM.h>
 #include "saver.h"
 #include "stored.h"
+#include "twice.h"
 
 const int WIFI_AT = 256;  // behind the settings, with room for them to grow
 const int PASS_AT = 384, TX_AT = 456, MQTT_AT = 464, ADDRESS_AT = 668, SPOT_AT = 676;
@@ -20,36 +20,37 @@ struct Address {
 static_assert(ADDRESS_AT + sizeof(Address) <= SPOT_AT, "the address would overwrite the place of the network");
 static_assert(SPOT_AT + sizeof(Spot) <= STEPS_AT, "the place of the network would overwrite the steps");
 
-static uint32_t erases;
-uint32_t flashErases() { return erases; }
+static_assert(STEPS_AT + sizeof(Steps) <= Twice::ROOM, "the steps would overwrite the tail");
 
-template <typename T> static bool kept(int at, const T &x) { return !memcmp(EEPROM.getConstDataPtr() + at, &x, sizeof x); }
+static Twice twice;
+uint32_t flashErases() { return twice.erases; }
+
+template <typename T> static bool kept(int at, const T &x) { return !memcmp(twice.data + at, &x, sizeof x); }
 
 // x: with its first values. False when nothing valid is stored, and then x means nothing.
 template <typename T> static bool load(int at, T &x) {
   const uint32_t magic = x.magic;
-  EEPROM.get(at, x);
+  memcpy(static_cast<void *>(&x), twice.data + at, sizeof x);
   return x.magic == magic;
 }
 
-// The only place that writes to flash, apart from an update. False when nothing has changed.
+// The only place that writes settings to flash. False when nothing has changed.
 template <typename T> static bool put(int at, const T &x) {
   if (kept(at, x)) return false;
-  EEPROM.put(at, x);
-  if (!EEPROM.commit()) EEPROM.commit();  // once more, or it would be lost at the next restart
-  erases++;
+  memcpy(twice.data + at, &x, sizeof x);
+  twice.save();
   return true;
 }
 
 void loadSaved(Control &out) {
-  EEPROM.begin(STEPS_AT + sizeof(Steps));
-  loadStored([](int at, auto &x) { EEPROM.get(at, x); }, [](int at, const auto &x) { put(at, x); }, out.saved, out.seq);
+  twice.begin();
+  loadStored([](int at, auto &x) { memcpy(static_cast<void *>(&x), twice.data + at, sizeof x); }, [](int at, const auto &x) { put(at, x); }, out.saved, out.seq);
 }
 
 // Both records with one erase.
 static Saver saver([](const Control &c) {
   if (kept(STEPS_AT, c.seq)) return put(SAVED_AT, c.saved);
-  EEPROM.put(SAVED_AT, c.saved);
+  memcpy(twice.data + SAVED_AT, &c.saved, sizeof c.saved);
   return put(STEPS_AT, c.seq);
 });
 void storeSaved(const Control &c) { saver.store(c); }

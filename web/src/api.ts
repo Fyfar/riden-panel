@@ -61,9 +61,9 @@ export async function api(path: string, form?: Record<string, string>) {
 /** The board refused the command and changed nothing. */
 export class Refused extends Error {}
 
-/** Runs one SCPI line, the same commands scripts use on port 5025. */
-export async function scpi(cmd: string) {
-  const r = await request('/scpi', { cmd }), text = await r.text();
+/** Runs one SCPI line, the same commands scripts use on port 5025. seen: the board's uptime in ms as last read. Then the board refuses the line if it arrives late. */
+export async function scpi(cmd: string, seen?: number) {
+  const r = await request('/scpi', { cmd, ...(seen != null && { seen: String(seen) }) }), text = await r.text();
   if (r.ok) return text;
   const reason = text.match(/;([^"]*)"/)?.[1] || text; // -222,"Data out of range;the reason"
   throw r.status == 400 || r.status == BUSY ? new Refused(reason) : Error(reason);

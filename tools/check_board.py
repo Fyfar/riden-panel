@@ -32,7 +32,7 @@ assert p.post("/api/address", address=s["addr"])[0] == 200 and p.state()["erases
 print("wrong addresses refused, the panel works on: ok")
 
 for bad in ("VOLT -1", "VOLT abc", "VOLT", "VOLT NAN", "VOLT 99", "VOLT 99;OUTP ON", "OUTP ON;FOO", "CURR 6.5", "OUTP 2 V",
-            "OUTP:PON ON", "*SAV 10", "FOO?", "VOLT 3.3;CURR 9", "SEQ:LIST 3,1"):
+            "OUTP:PON ON", "*SAV 10", "FOO?", "VOLT 3.3;CURR 9", "SEQ:ADD HOLD,3,1", "SEQ:LIST 3,1,5"):
     code, text = p.scpi(bad)
     assert code == 400 and text.startswith("-"), (bad, code, text)
 e = p.state()

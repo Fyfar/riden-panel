@@ -24,6 +24,9 @@ inline size_t lineAsk(const uint8_t *req, size_t n, uint8_t *reply, size_t len) 
 // The log's part of the flash: what the linker sets aside for files, and nothing else uses.
 const uint32_t LOG_AT = FS_PHYS_ADDR, LOG_SECTORS = 250;
 static_assert(LOG_SECTORS * 4096 <= 0xFA000, "the log would reach the settings");
+// The two sectors for the settings, see twice.h. Versions up to 0.4.0 used only the second. The first was free: it lies behind the log,
+// and an update ends before the log.
+const uint32_t SETTINGS_AT[] = {uint32_t(EEPROM_start) - 0x40200000 - 4096, uint32_t(EEPROM_start) - 0x40200000};
 inline uint32_t flashSize() { return ESP.getFlashChipRealSize(); }
 // Addresses and lengths in multiples of 4, data aligned to 4.
 inline bool flashErase(uint32_t at) { return ESP.flashEraseSector(at / 4096); }
@@ -35,10 +38,11 @@ inline bool flashRead(uint32_t at, void *data, size_t n) { return ESP.flashRead(
 #define PROGMEM
 #define PSTR(text) text
 #define vsnprintf_P vsnprintf
+#define snprintf_P snprintf
 #define memcpy_P memcpy
 unsigned long millis();
 size_t lineAsk(const uint8_t *req, size_t n, uint8_t *reply, size_t len);
-const uint32_t LOG_AT = 0x300000, LOG_SECTORS = 250;
+const uint32_t LOG_AT = 0x300000, LOG_SECTORS = 250, SETTINGS_AT[] = {0x3FA000, 0x3FB000};
 uint32_t flashSize();
 bool flashErase(uint32_t at);
 bool flashWrite(uint32_t at, const void *data, size_t n);

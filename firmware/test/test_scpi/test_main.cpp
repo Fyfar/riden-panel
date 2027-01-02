@@ -114,15 +114,15 @@ void auto_off() {
 }
 void sequence() {
   Rig r;
-  DO("SEQ:LIST 3,1,5, 4 V,1 A,5 s");
-  ASK("SEQ:LIST?", "3.00,1.000,5,4.00,1.000,5\n");
-  REFUSED("SEQ:LIST 3,1", "-109,");
-  REFUSED("SEQ:LIST 17,1,5;RUN", "-221,");
-  ASK("SEQ:LIST?", "3.00,1.000,5,4.00,1.000,5\n");
+  DO("SEQ:CLE;ADD HOLD,3,1,5;ADD HOLD,4 V,1 A,5 s");
+  ASK("SEQ:STEP?", "HOLD,3.00,1.000,5;HOLD,4.00,1.000,5\n");
+  for (const char *line : {"SEQ:LIST 3,1,5", "SEQ:LIST?"}) REFUSED(line, "-113,");  // up to version 0.4.0
+  REFUSED("SEQ:CLE;ADD HOLD,17,1,5;RUN", "-221,");
+  ASK("SEQ:STEP?", "HOLD,3.00,1.000,5;HOLD,4.00,1.000,5\n");
   ASK("SEQ:RUN;STAT?", "WAIT\n");
   r.run(10);
   TEST_ASSERT_EQUAL(0, onWrites);
-  REFUSED("SEQ:LIST 3,1,5", "-221,");
+  REFUSED("SEQ:CLE;ADD HOLD,3,1,5", "-221,");
   ASK("OUTP ON;:SEQ:STAT?", "1\n");
   r.run(7);
   ASK("SEQ:STAT?;:VOLT?", "2;4.00\n");
@@ -135,7 +135,6 @@ void sequence_step_by_step() {
   DO("SEQ:CLE");
   ASK("SEQ:COUN?", "0\n");
   ASK("SEQ:STEP?", "\n");
-  ASK("SEQ:LIST?", "\n");
   REFUSED("SEQ:RUN", "-221,");
   REFUSED("SEQ:ADD OFF,5", "-224,");
   DO("SEQ:ADD HOLD,5,1,10");
@@ -153,7 +152,6 @@ void sequence_step_by_step() {
   ASK("SEQ:STEP? 2", "RAMP,12.00,0.500,60\n");
   REFUSED("SEQ:STEP? 4", "-222,");
   REFUSED("SEQ:STEP? 0", "-222,");
-  REFUSED("SEQ:LIST?", "-221,");
   TEST_ASSERT_EQUAL(before + 4, stored);
   ASK("SEQ:RUN;STAT?", "WAIT\n");
   REFUSED("SEQ:CLE", "-221,");
@@ -168,8 +166,7 @@ void sequence_step_by_step() {
   REFUSED("SEQ:CLE;RUN", "-221,");
   ASK("SEQ:CLE;ADD HOLD,1,1,1.5;COUN?", "1\n");
   ASK("SEQ:STEP?", "HOLD,1.00,1.000,1.5\n");
-  ASK("SEQ:LIST?", "1.00,1.000,1.5\n");
-  for (const char *line : {"SEQ:RUN;CLE", "SEQ:RUN;ADD OFF,5", "SEQ:RUN;LIST 1,1,1"}) REFUSED(line, "-221,");
+  for (const char *line : {"SEQ:RUN;CLE", "SEQ:RUN;ADD OFF,5"}) REFUSED(line, "-221,");
   ASK("SEQ:STAT?", "IDLE\n");
 }
 void thirty_steps() {
@@ -186,15 +183,15 @@ void thirty_steps() {
   REFUSED("SEQ:ADD HOLD,1,1,1", "-223,");
   REFUSED("SEQ:STEP?;STEP? 1", "-223,");  // or a line full of these would use up the memory
   ASK("SEQ:STEP? 1;COUN?", "RAMP,15.25,6.100,86400;30\n");
-  DO("SEQ:LIST 1,1,1,2,1,1");
-  std::string many = "SEQ:LIST?";
-  for (int k = 0; k < 15; k++) many += ";LIST?";
+  DO("SEQ:CLE;ADD HOLD,1,1,1;ADD HOLD,2,1,1");
+  std::string many = "SEQ:STEP?";
+  for (int k = 0; k < 15; k++) many += ";STEP?";
   REFUSED(many.c_str(), "-223,");
   ASK("SEQ:COUN?", "2\n");
 }
 void sequence_ends() {
   Rig r;
-  DO("SEQ:LIST 3,1,2,4,1,2;RUN keep;:OUTP ON"), r.run(9);
+  DO("SEQ:CLE;ADD HOLD,3,1,2;ADD HOLD,4,1,2;RUN keep;:OUTP ON"), r.run(9);
   ASK("SEQ:STAT?;:OUTP?;:VOLT?", "IDLE;1;4.00\n");
   DO("SEQ:RUN LOOP"), r.run(9);
   TEST_ASSERT_GREATER_OR_EQUAL(0, r.c.step);
@@ -204,11 +201,11 @@ void sequence_ends() {
 }
 void sequence_with_off() {
   Rig r;
-  DO("SEQ:LIST 3,1,5,off,0,5,4,1,5");
-  ASK("SEQ:LIST?", "3.00,1.000,5,OFF,0.000,5,4.00,1.000,5\n");
-  REFUSED("SEQ:LIST OFF,1,5", "-224,");
-  REFUSED("SEQ:LIST -1,1,5", "-222,");
-  REFUSED("SEQ:LIST 3,OFF,5", "-");
+  DO("SEQ:CLE;ADD HOLD,3,1,5;ADD off,5;ADD HOLD,4,1,5");
+  ASK("SEQ:STEP?", "HOLD,3.00,1.000,5;OFF,5;HOLD,4.00,1.000,5\n");
+  REFUSED("SEQ:CLE;ADD OFF,5", "-224,");
+  REFUSED("SEQ:ADD HOLD,-1,1,5", "-222,");
+  REFUSED("SEQ:ADD HOLD,3,OFF,5", "-");
   REFUSED("VOLT OFF", "-");
   DO("SEQ:RUN;:OUTP ON"), r.run(7);
   ASK("SEQ:STAT?;:OUTP?;:OUTP:OFF:REAS?", "2;0;NONE\n");
@@ -222,13 +219,13 @@ void sequence_stop_on_cc() {
   ASK("SEQ:CCST ON;CCST?", "1\n");
   TEST_ASSERT_EQUAL(before + 1, stored);
   REFUSED("SEQ:CCST OFF;:FOO", "-113,");
-  DO("SEQ:LIST 3,1,5;RUN;:OUTP ON");
+  DO("SEQ:CLE;ADD HOLD,3,1,5;RUN;:OUTP ON");
   reg[R_I] = 1000, reg[R_CC] = 1, r.run(3);
   ASK("OUTP?;OUTP:OFF:REAS?;:SEQ:STAT?;CCST?", "0;CC;IDLE;1\n");
 }
 void waiting_sequence_beyond_new_limits() {
   Rig r;
-  DO("SEQ:LIST 5,1,5;RUN");
+  DO("SEQ:CLE;ADD HOLD,5,1,5;RUN");
   REFUSED("VOLT:PROT 4;:OUTP ON", "-221,");
   REFUSED("OUTP ON;:VOLT:PROT 4", "-221,");
   DO("VOLT:PROT 4");
@@ -345,6 +342,47 @@ void common_commands() {
   ASK("SYST:ERR?", "0,\"No error\"\n");
   DO("");
 }
+static std::string again(const char *what, size_t size) {
+  std::string line = what;
+  while (line.size() + strlen(what) < size) line += std::string(";") + what;
+  return line;
+}
+void a_long_line_does_not_hold_up_auto_off() {
+  for (const char *what : {"VOLT 1;VOLT 2", "*SAV 1", "*RCL 1"}) {
+    Rig r;
+    reg[R_MEMORY + 4] = 100, reg[R_MEMORY + 5] = 100;
+    DO("OUTP:AUTO:TIME 0.1;TIME:STAT ON;:OUTP ON");
+    const unsigned long start = now;
+    TEST_ASSERT_EQUAL_STRING("", r.p.run(again(what, 986) + ";:OUTP ON").c_str());
+    TEST_ASSERT_LESS_THAN(9000, now - start);  // 6 s, and the command under way
+    TEST_ASSERT_TRUE(r.p.failed || r.p.refused);
+    TEST_ASSERT_EQUAL_STRING_LEN("-221,", r.p.errors().c_str(), 5);
+    r.run(1);
+    TEST_ASSERT_TRUE(!reg[R_ON] && onWrites == 1 && r.c.why == RULE_TIME);
+    setUp();
+  }
+}
+void a_waiting_off_ends_a_long_line() {
+  for (const char *what : {"VOLT 1;VOLT 2", "*SAV 1", "*RCL 1"}) {
+    Rig r;
+    DO("OUTP ON");
+    r.c.offWaits = true;  // came in while the line runs
+    const unsigned long start = now;
+    r.p.run(again(what, 986) + ";:OUTP ON");
+    TEST_ASSERT_LESS_THAN(2000, now - start);
+    TEST_ASSERT_TRUE(r.p.failed || r.p.refused);
+    r.p.errors();
+    DO("OUTP OFF");  // is never held up by itself
+    TEST_ASSERT_TRUE(!reg[R_ON] && onWrites == 1);
+    setUp();
+  }
+}
+void a_long_line_lets_a_sequence_rest() {  // an Off step is no reason to skip anything
+  Rig r;
+  DO("SEQ:CLE;ADD HOLD,3,1,2;ADD OFF,60;RUN;:OUTP ON");
+  DO(again("*SAV 1", 200).c_str());
+  TEST_ASSERT_TRUE(r.c.resting && !reg[R_ON]);
+}
 
 int main() {
   UNITY_BEGIN();
@@ -370,5 +408,8 @@ int main() {
   RUN_TEST(off_goes_first_while_the_keypad_is_unlocked);
   RUN_TEST(supply_gone);
   RUN_TEST(common_commands);
+  RUN_TEST(a_long_line_does_not_hold_up_auto_off);
+  RUN_TEST(a_waiting_off_ends_a_long_line);
+  RUN_TEST(a_long_line_lets_a_sequence_rest);
   return UNITY_END();
 }

@@ -49,6 +49,7 @@ export const t = {
     close: 'Close',
     rule: 'Auto-off needs a number above zero.',
     step: (n: number) => `Not started: step ${n} is above the over-voltage cutoff or what the supply can deliver.`,
+    unapplied: 'Not switched on: apply or undo the change first.',
     steps: 'Not started: the board has other steps than this page showed. Check them, then run again.',
   },
   header: { input: 'Input', temperature: 'Temperature', off: 'Switch output off', connect: 'Connect', disconnect: 'Disconnect', settings: 'Settings' },
@@ -78,8 +79,8 @@ export const t = {
   output: {
     title: 'Output', waiting: 'Waiting for the supply', unknown: 'Output state not known', on: 'Output is on', turnOn: 'Turn output on',
     lost: {
-      silent: ['Supply not answering', 'If the output is on, the panel switches it off when the supply answers again'],
-      unreachable: ['Panel unreachable', 'The output may still be on'],
+      silent: ['Supply not answering', 'Press to turn the output off as soon as it answers'],
+      unreachable: ['Panel unreachable', 'The output may still be on. Press to try to turn it off'],
     },
     values: (v: string, i: string) => `${v} V, limited to ${i} A`,
     sequence: (n: number, v?: number, i?: number, ramp?: boolean) => `Runs ${n} step${n > 1 ? 's' : ''}, first ${ramp ? '0 to ' : ''}${v} V, ${i} A`,
@@ -198,7 +199,7 @@ export const t = {
     offline: 'Could not reach GitHub. This device needs internet access for it.',
     choose: 'Update from a file…', install: (v: string) => `Install ${v}`, hint: (v: string) => `Version ${v} is installed.`, where: 'All versions',
     offFirst: 'Turn the output off first.', connectFirst: 'Connect to the supply first.', wrong: 'This file is not Riden Panel firmware for this board.',
-    sending: 'Sending the file. The output stays off until the panel has restarted.', restarting: 'Checking and restarting. This takes about 20 seconds.',
+    sending: "Sending the file. The output stays off until the panel has restarted. Don't switch the supply off.", restarting: "Checking and restarting, about 20 seconds. Don't switch the supply off now, or the panel may not start again.",
     failed: (why: string) => `Not updated: ${why}.`, gone: 'the panel did not come back within a minute. Reload this page to check',
   },
   events: {

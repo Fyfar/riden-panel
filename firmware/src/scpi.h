@@ -27,6 +27,7 @@ class Scpi {
   bool fresh = false;     // this line has read the supply since the last change
   int32_t want[FIELDS];   // settings not sent yet
   bool keep = false;      // this line has changed something to be kept in flash
+  uint32_t turnAt = 0;    // when the rules had their last turn
   uint32_t told = 0;      // steps that this line asks for
   Steps checked;          // the sequence as this line would leave it
   bool busy = false;      // while checking: a sequence would wait or run at this point of the line
@@ -34,6 +35,7 @@ class Scpi {
   std::string out;
   void stage(int field, int32_t value);
   bool flush();
+  bool turn();  // gives the rules their turn within a long line. False: the output goes off, so the rest must not be done
   bool idle() const { return dry || failed; }
   scpi_result_t error(int code, const char *text);
 

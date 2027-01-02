@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { FIELD, fmt, smallLimit, type Key } from '../format';
 import { ask, blocked, commit, draft, sending, stage, staged, top, undo, waiting, want } from '../state/draft';
-import { dev, seen } from '../state/supply';
+import { dev, link, seen } from '../state/supply';
 import { t } from '../text/en';
 import { Act } from '../ui/Act';
 import { Tools } from './Tools';
@@ -124,7 +124,7 @@ function Bar() {
 }
 
 export function Setpoints() {
-  return <section id="set" aria-label={t.set.title}>
+  return <section id="set" inert={!link.value.ok} aria-label={t.set.title}>
     <div class="sets two"><Setpoint k="vset" /><Setpoint k="iset" /></div>
     <div class="sets two small"><Setpoint k="ovp" /><Setpoint k="ocp" /></div>
     <How />

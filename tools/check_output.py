@@ -1,5 +1,5 @@
 """Tests the output rules on a real board: python3 tools/check_output.py <ip> --nothing-connected
-SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about three minutes. Disconnect everything from the output first."""
+SWITCHES THE OUTPUT ON (3 to 5 V, briefly just below the input voltage; 0.1 A) for about four minutes. Disconnect everything from the output first."""
 import json, socket, sys, threading, time, urllib.request
 from panel import Panel
 
@@ -49,6 +49,37 @@ try:
     assert state()["on"] == 0 and state()["why"] == 0
     print("off by hand: ok")
 
+    def press(age):  # as the page switches on, with an uptime in ms that is so old
+        return p.scpi("OUTP ON", seen=round(state()["uptime"] * 1000) - age)
+    assert press(6000)[0] == 400 and not state()["on"], "a late press must be refused"
+    seen = round(state()["uptime"] * 1000)
+    p.do("OUTP OFF")
+    assert p.scpi("OUTP ON", seen=seen)[0] == 400 and not state()["on"], "a press from before the last off must be refused"
+    assert press(0)[0] == 200 and state()["on"]
+    print("a press that arrives late or after an off is refused, a fresh one switches on: ok")
+
+    long = "VOLT 3;VOLT 3.3" + ";VOLT 3;VOLT 3.3" * 55  # takes more than a minute
+    answer = []
+    t = time.time()
+    line = threading.Thread(target=lambda: answer.append(p.scpi(long + ";:OUTP ON")))
+    line.start()
+    time.sleep(2)
+    p.do("OUTP OFF")
+    t = time.time() - t - 2
+    line.join()
+    time.sleep(1)
+    assert t < 3 and not state()["on"] and answer[0][0] == 502 and "skipped" in answer[0][1], (t, answer)
+    print(f"OUTP OFF during a long line: off after {t:.1f} s, the rest of the line was skipped")
+
+    p.rule(0, 1, 0.1)
+    p.do("OUTP ON")
+    t = time.time()
+    code, text = p.post("/scpi", cmd=long + ";:OUTP ON")
+    t = time.time() - t
+    assert code == 502 and "skipped" in text and t < 9 and not state()["on"] and state()["why"] == 1, (t, code, text)
+    print(f"auto-off by time during a long line, 6 s: off after {t:.1f} s")
+    p.rule(0, 0, old["auto"][0][1])
+
     p.rule(0, 1, 0.1)  # minutes
     p.do("OUTP ON")
     for _ in range(3):  # must not hold anything up
@@ -81,7 +112,7 @@ try:
     p.do("SEQ:CCST OFF")
     print("ramp: waited for the button, rose from 0 V to 5 V with stop on CC, finished off")
 
-    p.do("SEQ:LIST 3,0.1,4,OFF,0,5,5,0.1,5;RUN")
+    p.do("SEQ:CLE;ADD HOLD,3,0.1,4;ADD OFF,5;ADD HOLD,5,0.1,5;RUN")
     p.do("OUTP ON")
     time.sleep(7)
     s = state()
@@ -102,7 +133,7 @@ try:
 
     def logged(end):
         """Starts two steps of 3 s with a log for them."""
-        p.do(f"SEQ:LIST 3,0.1,3,4,0.1,3;RUN {end}")
+        p.do(f"SEQ:CLE;ADD HOLD,3,0.1,3;ADD HOLD,4,0.1,3;RUN {end}")
         code, text = p.post("/api/log/start", every=1, time=int(time.time()), sequence=1, name=f"check {end}")
         assert code == 200, text
         p.do("OUTP ON")
@@ -134,7 +165,7 @@ try:
     assert not log_over()["on"]
     print("sequence with a log: turned off, stayed on at 4 V, repeated; each log ended with it")
 
-    p.do("SEQ:LIST 3,0.1,3,OFF,0,2,5,0.1,3,0,0.005,9;CCST ON;RUN;:OUTP ON")  # at 0 V it always reports CC, taken at 5 mA
+    p.do("SEQ:CLE;ADD HOLD,3,0.1,3;ADD OFF,2;ADD HOLD,5,0.1,3;ADD HOLD,0,0.005,9;CCST ON;RUN;:OUTP ON")  # at 0 V it always reports CC, taken at 5 mA
     time.sleep(9)
     assert state()["seq"][0] in (2, 3), "rising voltage must not count as CC"
     t, why = wait_off(7)
@@ -153,7 +184,7 @@ try:
     print("CC at 0 V: not shown at 100 mA, shown at 5 mA")
 
     p.do("OUTP ON")
-    p.do("SEQ:LIST 3,0.1,3,4,0.1,3;RUN LOOP")
+    p.do("SEQ:CLE;ADD HOLD,3,0.1,3;ADD HOLD,4,0.1,3;RUN LOOP")
     s = p.set(vset=3.5)
     assert s["on"] and s["seq"][0] == -1
     time.sleep(4)
